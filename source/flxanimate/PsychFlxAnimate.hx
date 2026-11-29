@@ -66,10 +66,15 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		else frames = FlxAnimateFrames.fromSparrow(cast myData, img);
 		origin = anim.curInstance.symbol.transformationPoint;
 	}
-
+	public var stableFlip:Bool = false;
 	override function draw()
 	{
 		if(anim.curInstance == null || anim.curSymbol == null) return;
+		if(stableFlip)
+		{
+			if(flipX) width = 2 * origin.x;
+			if(flipY) height = 2 * origin.y;
+		}
 		super.draw();
 	}
 
