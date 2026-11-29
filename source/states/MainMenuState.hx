@@ -14,6 +14,7 @@ enum MainMenuColumn {
 
 class MainMenuState extends MusicBeatState
 {
+	public static var resurrectionVersion:String = '0.6';
 	public static var psychEngineVersion:String = '1.0.4'; // This is also used for Discord RPC
 	public static var curSelected:Int = 0;
 	public static var curColumn:MainMenuColumn = CENTER;
@@ -38,6 +39,7 @@ class MainMenuState extends MusicBeatState
 	var camFollow:FlxObject;
 
 	static var showOutdatedWarning:Bool = true;
+	static var _checkedUpdates:Bool = false;
 	override function create()
 	{
 		super.create();
@@ -94,6 +96,10 @@ class MainMenuState extends MusicBeatState
 			rightItem.x -= rightItem.width;
 		}
 
+		var resurrectionVer:FlxText = new FlxText(12, FlxG.height - 64, 0, "Psych Engine Resurrection v" + resurrectionVersion, 12);
+		resurrectionVer.scrollFactor.set();
+		resurrectionVer.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		add(resurrectionVer);
 		var psychVer:FlxText = new FlxText(12, FlxG.height - 44, 0, "Psych Engine v" + psychEngineVersion, 12);
 		psychVer.scrollFactor.set();
 		psychVer.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
@@ -116,10 +122,10 @@ class MainMenuState extends MusicBeatState
 		#end
 
 		#if CHECK_FOR_UPDATES
-		if (showOutdatedWarning && ClientPrefs.data.checkForUpdates && substates.OutdatedSubState.updateVersion != psychEngineVersion) {
-			persistentUpdate = false;
-			showOutdatedWarning = false;
-			openSubState(new substates.OutdatedSubState());
+		if (!_checkedUpdates && ClientPrefs.data.checkForUpdates)
+		{
+			_checkedUpdates = true;
+			CoolUtil.checkForUpdates();
 		}
 		#end
 
@@ -146,7 +152,7 @@ class MainMenuState extends MusicBeatState
 	var timeNotMoving:Float = 0;
 	override function update(elapsed:Float)
 	{
-		if (FlxG.sound.music.volume < 0.8)
+		if (FlxG.sound.music != null && FlxG.sound.music.volume < 0.8)
 			FlxG.sound.music.volume = Math.min(FlxG.sound.music.volume + 0.5 * elapsed, 0.8);
 
 		if (!selectedSomethin)
@@ -157,8 +163,8 @@ class MainMenuState extends MusicBeatState
 			if (controls.UI_DOWN_P)
 				changeItem(1);
 
-			var allowMouse:Bool = allowMouse;
-			if (allowMouse && ((FlxG.mouse.deltaScreenX != 0 && FlxG.mouse.deltaScreenY != 0) || FlxG.mouse.justPressed)) //FlxG.mouse.deltaScreenX/Y checks is more accurate than FlxG.mouse.justMoved
+			var allowMouse:Bool = this.allowMouse;
+			if (allowMouse && (FlxG.mouse.deltaScreenX != 0 || FlxG.mouse.deltaScreenY != 0 || FlxG.mouse.justPressed)) //FlxG.mouse.deltaScreenX/Y checks is more accurate than FlxG.mouse.justMoved
 			{
 				allowMouse = false;
 				FlxG.mouse.visible = true;
@@ -262,8 +268,7 @@ class MainMenuState extends MusicBeatState
 				FlxG.sound.play(Paths.sound('cancelMenu'));
 				MusicBeatState.switchState(new TitleState());
 			}
-
-			if (controls.ACCEPT || (FlxG.mouse.justPressed && allowMouse))
+			else if (controls.ACCEPT || (FlxG.mouse.justPressed && allowMouse))
 			{
 				FlxG.sound.play(Paths.sound('confirmMenu'));
 				selectedSomethin = true;
@@ -311,7 +316,6 @@ class MainMenuState extends MusicBeatState
 						case 'credits':
 							MusicBeatState.switchState(new CreditsState());
 						case 'options':
-							MusicBeatState.switchState(new OptionsState());
 							OptionsState.onPlayState = false;
 							if (PlayState.SONG != null)
 							{
@@ -319,17 +323,28 @@ class MainMenuState extends MusicBeatState
 								PlayState.SONG.splashSkin = null;
 								PlayState.stageUI = 'normal';
 							}
+							MusicBeatState.switchState(new OptionsState());
 						case 'donate':
 							CoolUtil.browserLoad('https://ninja-muffin24.itch.io/funkin');
 							selectedSomethin = false;
 							item.visible = true;
+							for (memb in menuItems)
+							{
+								FlxTween.cancelTweensOf(memb);
+								memb.alpha = 1;
+							}
 						default:
 							trace('Menu Item ${option} doesn\'t do anything');
 							selectedSomethin = false;
 							item.visible = true;
+							for (memb in menuItems)
+							{
+								FlxTween.cancelTweensOf(memb);
+								memb.alpha = 1;
+							}
 					}
 				});
-				
+
 				for (memb in menuItems)
 				{
 					if(memb == item)
@@ -338,8 +353,9 @@ class MainMenuState extends MusicBeatState
 					FlxTween.tween(memb, {alpha: 0}, 0.4, {ease: FlxEase.quadOut});
 				}
 			}
+
 			#if desktop
-			if (controls.justPressed('debug_1'))
+			if (!selectedSomethin && controls.justPressed('debug_1'))
 			{
 				selectedSomethin = true;
 				FlxG.mouse.visible = false;
@@ -347,6 +363,18 @@ class MainMenuState extends MusicBeatState
 			}
 			#end
 		}
+
+		#if CHECK_FOR_UPDATES
+		if (showOutdatedWarning && !selectedSomethin && ClientPrefs.data.checkForUpdates
+			&& substates.OutdatedSubState.updateVersion.length > 0
+			&& substates.OutdatedSubState.updateVersion != resurrectionVersion)
+		{
+			persistentUpdate = false;
+			showOutdatedWarning = false;
+			openSubState(new substates.OutdatedSubState());
+			return;
+		}
+		#end
 
 		super.update(elapsed);
 	}
@@ -373,8 +401,17 @@ class MainMenuState extends MusicBeatState
 			case RIGHT:
 				selectedItem = rightItem;
 		}
-		selectedItem.animation.play('selected');
-		selectedItem.centerOffsets();
-		camFollow.y = selectedItem.getGraphicMidpoint().y;
+
+		if (selectedItem == null)
+		{
+			curColumn = CENTER;
+			selectedItem = menuItems.members[curSelected];
+		}
+		if (selectedItem != null)
+		{
+			selectedItem.animation.play('selected');
+			selectedItem.centerOffsets();
+			camFollow.y = selectedItem.getGraphicMidpoint().y;
+		}
 	}
 }

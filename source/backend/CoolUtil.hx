@@ -11,7 +11,7 @@ class CoolUtil
 		if (url == null || url.length == 0)
 			url = "https://raw.githubusercontent.com/zokxy/FNF-PsychEngine-Resurrection/main/gitVersion.txt";
 
-		var version:String = states.MainMenuState.psychEngineVersion.trim();
+		var version:String = states.MainMenuState.resurrectionVersion.trim();
 		if (!ClientPrefs.data.checkForUpdates)
 			return version;
 
@@ -21,8 +21,12 @@ class CoolUtil
 			http.onData = function(data:String)
 			{
 				var newVersion:String = data.split('\n')[0].trim();
-				if (newVersion != version && onResult != null)
-					onResult(newVersion);
+				if (newVersion.length > 0 && newVersion != version)
+				{
+					substates.OutdatedSubState.updateVersion = newVersion;
+					if (onResult != null)
+						onResult(newVersion);
+				}
 			}
 			http.onError = function(error)
 			{

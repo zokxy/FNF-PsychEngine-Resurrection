@@ -1,0 +1,27 @@
+{
+	"songs": [
+		[
+			"Test",
+			"dad",
+			[
+				146,
+				113,
+				253
+			]
+		]
+	],
+	"hiddenUntilUnlocked": false,
+	"hideFreeplay": false,
+	"weekBackground": "stage",
+	"difficulties": "Normal",
+	"weekCharacters": [
+		"dad",
+		"bf",
+		"gf"
+	],
+	"storyName": "Daddy Dearest",
+	"weekName": "Week 1",
+	"hideStoryMode": false,
+	"weekBefore": "",
+	"startUnlocked": true
+}
