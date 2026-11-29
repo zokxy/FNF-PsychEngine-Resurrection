@@ -567,7 +567,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			player2: 'dad',
 			gfVersion: 'gf',
 			stage: 'stage',
-			format: 'psych_v1'
+			format: 'psych_v1',
+			vsliceSustains: true
 		};
 		Song.chartPath = null;
 		loadChart(song);
@@ -619,6 +620,9 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		gameOverRetryInputText.text = PlayState.SONG.gameOverEnd;
 
 		noRGBCheckBox.checked = (PlayState.SONG.disableNoteRGB == true);
+		if (PlayState.SONG.vsliceSustains == null)
+			PlayState.SONG.vsliceSustains = true;
+		vsliceSustainsCheckBox.checked = (PlayState.SONG.vsliceSustains != false);
 
 		noteTextureInputText.text = PlayState.SONG.arrowSkin;
 		noteSplashesInputText.text = PlayState.SONG.splashSkin;
@@ -2624,6 +2628,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	var gameOverLoopInputText:PsychUIInputText;
 	var gameOverRetryInputText:PsychUIInputText;
 	var noRGBCheckBox:PsychUICheckBox;
+	var vsliceSustainsCheckBox:PsychUICheckBox;
 	var noteTextureInputText:PsychUIInputText;
 	var noteSplashesInputText:PsychUIInputText;
 	function addDataTab()
@@ -2662,6 +2667,10 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 		objY += 35;
 		noRGBCheckBox = new PsychUICheckBox(objX, objY, 'Disable Note RGB', 100, updateNotesRGB);
+		vsliceSustainsCheckBox = new PsychUICheckBox(objX + 140, objY, 'V-Slice Sustains', 110, function()
+		{
+			PlayState.SONG.vsliceSustains = vsliceSustainsCheckBox.checked;
+		});
 		
 		objY += 40;
 		noteTextureInputText = new PsychUIInputText(objX, objY, 120, '');
@@ -2712,6 +2721,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		tab_group.add(gameOverLoopInputText);
 		tab_group.add(gameOverRetryInputText);
 		tab_group.add(noRGBCheckBox);
+		tab_group.add(vsliceSustainsCheckBox);
 
 		tab_group.add(new FlxText(noteTextureInputText.x, noteTextureInputText.y - 15, 100, 'Note Texture:'));
 		tab_group.add(new FlxText(noteSplashesInputText.x, noteSplashesInputText.y - 15, 120, 'Note Splashes Texture:'));

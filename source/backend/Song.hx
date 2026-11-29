@@ -27,6 +27,7 @@ typedef SwagSong =
 	@:optional var gameOverEnd:String;
 	
 	@:optional var disableNoteRGB:Bool;
+	@:optional var vsliceSustains:Bool;
 
 	@:optional var arrowSkin:String;
 	@:optional var splashSkin:String;
@@ -209,6 +210,9 @@ class Song
 					}
 			}
 		}
+		if (songJson.vsliceSustains == null)
+			songJson.vsliceSustains = true;
+
 		return songJson;
 	}
 }
