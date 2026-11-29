@@ -162,6 +162,7 @@ class Character extends FlxSprite
 		else
 		{
 			atlas = new FlxAnimate();
+			atlas.stableFlip = true;
 			atlas.showPivot = false;
 			try
 			{

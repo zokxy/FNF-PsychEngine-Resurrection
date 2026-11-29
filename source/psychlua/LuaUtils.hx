@@ -58,7 +58,8 @@ class LuaUtils
 
 				for (i in 1...splitProps.length)
 				{
-					var j:Dynamic = splitProps[i].substr(0, splitProps[i].length - 1);
+				    if (target == null) return null;
+				    var j:Dynamic = splitProps[i].substr(0, splitProps[i].length - 1);
 					if(i >= splitProps.length-1) //Last array
 						target[j] = value;
 					else //Anything else
@@ -102,8 +103,9 @@ class LuaUtils
 
 				for (i in 1...splitProps.length)
 				{
-					var j:Dynamic = splitProps[i].substr(0, splitProps[i].length - 1);
-					target = target[j];
+				    if (target == null) return null;
+				    var j:Dynamic = splitProps[i].substr(0, splitProps[i].length - 1);
+				    target = target[j];
 				}
 				return target;
 			}
@@ -205,8 +207,9 @@ class LuaUtils
 		}*/
 
 		//trace(variable);
-		if(variable.exists != null && variable.keyValueIterator != null) return true;
-		return false;
+		if (variable == null) return false;
+	    if(variable.exists != null && variable.keyValueIterator != null) return true;
+	    return false;
 	}
 
 	public static function setGroupStuff(leArray:Dynamic, variable:String, value:Dynamic, ?allowMaps:Bool = false) {
