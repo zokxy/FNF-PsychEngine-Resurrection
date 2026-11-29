@@ -619,12 +619,8 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		imageInputText = new PsychUIInputText(15, 30, 200, character.imageFile, 8);
 		var reloadImage:PsychUIButton = new PsychUIButton(imageInputText.x + 210, imageInputText.y - 3, "Reload Image", function()
 		{
-			var lastAnim = character.getAnimationName();
-			character.imageFile = imageInputText.text;
+			character.imageFile = imageInputText.text.trim();
 			reloadCharacterImage();
-			if(!character.isAnimationNull()) {
-				character.playAnim(lastAnim, true);
-			}
 		});
 
 		var decideIconColor:PsychUIButton = new PsychUIButton(reloadImage.x, reloadImage.y + 30, "Get Icon Color", function()
@@ -789,48 +785,120 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		}
 	}
 
+	function hasValidAtlas(imagePath:String):Bool
+	{
+		if (!Paths.fileExists('images/$imagePath.png', IMAGE))
+			return false;
+
+		return Paths.fileExists('images/$imagePath.xml', TEXT)
+			|| Paths.fileExists('images/$imagePath.json', TEXT)
+			|| Paths.fileExists('images/$imagePath.txt', TEXT);
+	}
+
 	function reloadCharacterImage()
 	{
 		var lastAnim:String = character.getAnimationName();
 		var anims:Array<AnimArray> = character.animationsArray.copy();
+		var imagePath:String = character.imageFile != null ? character.imageFile.trim() : '';
 
-		character.atlas = FlxDestroyUtil.destroy(character.atlas);
-		character.isAnimateAtlas = false;
-		character.color = FlxColor.WHITE;
-		character.alpha = 1;
-
-		if(Paths.fileExists('images/' + character.imageFile + '/Animation.json', TEXT))
+		if (imagePath.length == 0)
 		{
-			character.atlas = new FlxAnimate();
-			character.atlas.showPivot = false;
+			FlxG.sound.play(Paths.sound('cancelMenu'));
+			return;
+		}
+
+		if (Paths.fileExists('images/$imagePath/Animation.json', TEXT))
+		{
+			var newAtlas:FlxAnimate = new FlxAnimate();
+			newAtlas.showPivot = false;
 			try
 			{
-				Paths.loadAnimateAtlas(character.atlas, character.imageFile);
+				Paths.loadAnimateAtlas(newAtlas, imagePath);
 			}
-			catch(e:Dynamic)
+			catch (e:Dynamic)
 			{
-				FlxG.log.warn('Could not load atlas ${character.imageFile}: $e');
+				FlxG.log.warn('Could not load atlas $imagePath: $e');
+				FlxDestroyUtil.destroy(newAtlas);
+				FlxG.sound.play(Paths.sound('cancelMenu'));
+				return;
 			}
+
+			if (newAtlas.anim == null)
+			{
+				FlxDestroyUtil.destroy(newAtlas);
+				FlxG.sound.play(Paths.sound('cancelMenu'));
+				return;
+			}
+
+			character.atlas = FlxDestroyUtil.destroy(character.atlas);
+			character.atlas = newAtlas;
 			character.isAnimateAtlas = true;
 		}
 		else
 		{
-			character.frames = Paths.getMultiAtlas(character.imageFile.split(','));
+			var splitImages:Array<String> = [];
+			for (part in imagePath.split(','))
+			{
+				var trimmed:String = part.trim();
+				if (trimmed.length > 0)
+					splitImages.push(trimmed);
+			}
+
+			if (splitImages.length == 0)
+			{
+				FlxG.sound.play(Paths.sound('cancelMenu'));
+				return;
+			}
+
+			for (part in splitImages)
+			{
+				if (!hasValidAtlas(part))
+				{
+					FlxG.sound.play(Paths.sound('cancelMenu'));
+					return;
+				}
+			}
+
+			var newFrames:flixel.graphics.frames.FlxAtlasFrames = Paths.getMultiAtlas(splitImages);
+			if (newFrames == null || newFrames.frames == null || newFrames.frames.length == 0)
+			{
+				FlxG.sound.play(Paths.sound('cancelMenu'));
+				return;
+			}
+
+			character.atlas = FlxDestroyUtil.destroy(character.atlas);
+			character.isAnimateAtlas = false;
+			character.frames = newFrames;
 		}
 
-		for (anim in anims) {
+		character.color = FlxColor.WHITE;
+		character.alpha = 1;
+
+		for (anim in anims)
+		{
 			var animAnim:String = '' + anim.anim;
 			var animName:String = '' + anim.name;
 			var animFps:Int = anim.fps;
-			var animLoop:Bool = !!anim.loop; //Bruh
+			var animLoop:Bool = !!anim.loop;
 			var animIndices:Array<Int> = anim.indices;
 			addAnimation(animAnim, animName, animFps, animLoop, animIndices);
 		}
 
-		if(anims.length > 0)
+		if (anims.length > 0)
 		{
-			if(lastAnim != '') character.playAnim(lastAnim, true);
-			else character.dance();
+			var canPlayLast:Bool = false;
+			if (lastAnim != '')
+			{
+				if (!character.isAnimateAtlas)
+					canPlayLast = character.animation.exists(lastAnim);
+				else if (character.atlas != null && character.atlas.anim != null)
+					canPlayLast = @:privateAccess character.atlas.anim.animsMap.exists(lastAnim);
+			}
+
+			if (canPlayLast)
+				character.playAnim(lastAnim, true);
+			else
+				character.dance();
 		}
 	}
 
@@ -1186,22 +1254,24 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 
 	function addAnimation(anim:String, name:String, fps:Float, loop:Bool, indices:Array<Int>)
 	{
-		if(!character.isAnimateAtlas)
+		if (!character.isAnimateAtlas)
 		{
-			if(indices != null && indices.length > 0)
+			if (character.frames == null) return;
+			if (indices != null && indices.length > 0)
 				character.animation.addByIndices(anim, name, indices, "", fps, loop);
 			else
 				character.animation.addByPrefix(anim, name, fps, loop);
 		}
 		else
 		{
-			if(indices != null && indices.length > 0)
+			if (character.atlas == null || character.atlas.anim == null) return;
+			if (indices != null && indices.length > 0)
 				character.atlas.anim.addBySymbolIndices(anim, name, indices, fps, loop);
 			else
 				character.atlas.anim.addBySymbol(anim, name, fps, loop);
 		}
 
-		if(!character.hasAnimation(anim))
+		if (!character.hasAnimation(anim))
 			character.addOffset(anim, 0, 0);
 	}
 

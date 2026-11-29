@@ -9,6 +9,8 @@ import shaders.RGBPalette.RGBShaderReference;
 import objects.StrumNote;
 
 import flixel.math.FlxRect;
+import flixel.graphics.frames.FlxFrame;
+import openfl.Vector;
 
 using StringTools;
 
@@ -22,7 +24,7 @@ typedef EventNote = {
 typedef NoteSplashData = {
 	disabled:Bool,
 	texture:String,
-	useGlobalShader:Bool, //breaks r/g/b but makes it copy default colors for your custom note
+	useGlobalShader:Bool,
 	useRGBShader:Bool,
 	antialiasing:Bool,
 	r:FlxColor,
@@ -31,17 +33,10 @@ typedef NoteSplashData = {
 	a:Float
 }
 
-/**
- * The note object used as a data structure to spawn and manage notes during gameplay.
- * 
- * If you want to make a custom note type, you should search for: "function set_noteType"
-**/
 class Note extends FlxSprite
 {
-	//This is needed for the hardcoded note types to appear on the Chart Editor,
-	//It's also used for backwards compatibility with 0.1 - 0.3.2 charts.
 	public static final defaultNoteTypes:Array<String> = [
-		'', //Always leave this one empty pls
+		'',
 		'Alt Animation',
 		'Hey!',
 		'Hurt Note',
@@ -71,10 +66,10 @@ class Note extends FlxSprite
 
 	public var spawned:Bool = false;
 
-	public var tail:Array<Note> = []; // for sustains
+	public var tail:Array<Note> = [];
 	public var parent:Note;
-	
-	public var blockHit:Bool = false; // only works for player
+
+	public var blockHit:Bool = false;
 
 	public var sustainLength:Float = 0;
 	public var isSustainNote:Bool = false;
@@ -126,7 +121,7 @@ class Note extends FlxSprite
 	public var hitHealth:Float = 0.02;
 	public var missHealth:Float = 0.1;
 	public var rating:String = 'unknown';
-	public var ratingMod:Float = 0; //9 = unknown, 0.25 = shit, 0.5 = bad, 0.75 = good, 1 = sick
+	public var ratingMod:Float = 0;
 	public var ratingDisabled:Bool = false;
 
 	public var texture(default, set):String = null;
@@ -134,13 +129,10 @@ class Note extends FlxSprite
 	public var noAnimation:Bool = false;
 	public var noMissAnimation:Bool = false;
 	public var hitCausesMiss:Bool = false;
-	public var distance:Float = 2000; //plan on doing scroll directions soon -bb
+	public var distance:Float = 2000;
 
 	public var hitsoundDisabled:Bool = false;
 	public var hitsoundChartEditor:Bool = true;
-	/**
-	 * Forces the hitsound to be played even if the user's hitsound volume is set to 0
-	**/
 	public var hitsoundForce:Bool = false;
 	public var hitsoundVolume(get, default):Float = 1.0;
 	function get_hitsoundVolume():Float {
@@ -150,14 +142,28 @@ class Note extends FlxSprite
 	}
 	public var hitsound:String = 'hitsound';
 
+	public var lastStrum:StrumNote;
+	public var lastSongSpeed:Float = 1;
+
+	static var _sustainVertsFull:Vector<Float>;
+	static var _sustainUVsFull:Vector<Float>;
+	static var _sustainIndicesFull:Vector<Int>;
+	static var _sustainVertsSingle:Vector<Float>;
+	static var _sustainUVsSingle:Vector<Float>;
+	static var _sustainIndicesSingle:Vector<Int>;
+
+	inline function useVSliceSustain():Bool
+	{
+		return PlayState.SONG == null || PlayState.SONG.vsliceSustains != false;
+	}
+
 	private function set_multSpeed(value:Float):Float {
 		resizeByRatio(value / multSpeed);
 		multSpeed = value;
-		//trace('fuck cock');
 		return value;
 	}
 
-	public function resizeByRatio(ratio:Float) //haha funny twitter shit
+	public function resizeByRatio(ratio:Float)
 	{
 		if(isSustainNote && animation.curAnim != null && !animation.curAnim.name.endsWith('end'))
 		{
@@ -200,21 +206,15 @@ class Note extends FlxSprite
 			switch(value) {
 				case 'Hurt Note':
 					ignoreNote = mustPress;
-					//reloadNote('HURTNOTE_assets');
-					//this used to change the note texture to HURTNOTE_assets.png,
-					//but i've changed it to something more optimized with the implementation of RGBPalette:
 
-					// note colors
 					rgbShader.r = 0xFF101010;
 					rgbShader.g = 0xFFFF0000;
 					rgbShader.b = 0xFF990022;
 
-					// splash data and colors
 					noteSplashData.r = 0xFFFF0000;
 					noteSplashData.g = 0xFF101010;
 					noteSplashData.texture = 'noteSplashes/noteSplashes-electric';
 
-					// gameplay data
 					lowPriority = true;
 					missHealth = isSustainNote ? 0.25 : 0.1;
 					hitCausesMiss = true;
@@ -229,7 +229,7 @@ class Note extends FlxSprite
 					gfNote = true;
 			}
 			if (value != null && value.length > 1) NoteTypesConfig.applyNoteTypeData(this, value);
-			if (hitsound != 'hitsound' && hitsoundVolume > 0) Paths.sound(hitsound); //precache new sound for being idiot-proof
+			if (hitsound != 'hitsound' && hitsoundVolume > 0) Paths.sound(hitsound);
 			noteType = value;
 		}
 		return value;
@@ -253,7 +253,6 @@ class Note extends FlxSprite
 		this.moves = false;
 
 		x += (ClientPrefs.data.middleScroll ? PlayState.STRUM_X_MIDDLESCROLL : PlayState.STRUM_X) + 50;
-		// MAKE SURE ITS DEFINITELY OFF SCREEN?
 		y -= 2000;
 		this.strumTime = strumTime;
 		if(!inEditor) this.strumTime += ClientPrefs.data.noteOffset;
@@ -267,14 +266,11 @@ class Note extends FlxSprite
 			texture = '';
 
 			x += swagWidth * (noteData);
-			if(!isSustainNote && noteData < colArray.length) { //Doing this 'if' check to fix the warnings on Senpai songs
-				var animToPlay:String = '';
-				animToPlay = colArray[noteData % colArray.length];
+			if(!isSustainNote && noteData < colArray.length) {
+				var animToPlay:String = colArray[noteData % colArray.length];
 				animation.play(animToPlay + 'Scroll');
 			}
 		}
-
-		// trace(prevNote);
 
 		if(prevNote != null)
 			prevNote.nextNote = this;
@@ -307,10 +303,9 @@ class Note extends FlxSprite
 
 				if(PlayState.isPixelStage) {
 					prevNote.scale.y *= 1.19;
-					prevNote.scale.y *= (6 / height); //Auto adjust note size
+					prevNote.scale.y *= (6 / height);
 				}
 				prevNote.updateHitbox();
-				// prevNote.setGraphicSize();
 			}
 
 			if(PlayState.isPixelStage)
@@ -334,7 +329,7 @@ class Note extends FlxSprite
 		{
 			var newRGB:RGBPalette = new RGBPalette();
 			var arr:Array<FlxColor> = (!PlayState.isPixelStage) ? ClientPrefs.data.arrowRGB[noteData] : ClientPrefs.data.arrowRGBPixel[noteData];
-			
+
 			if (arr != null && noteData > -1 && noteData <= arr.length)
 			{
 				newRGB.r = arr[0];
@@ -347,16 +342,16 @@ class Note extends FlxSprite
 				newRGB.g = 0xFF00FF00;
 				newRGB.b = 0xFF0000FF;
 			}
-			
+
 			globalRgbShaders[noteData] = newRGB;
 		}
 		return globalRgbShaders[noteData];
 	}
 
 	var _lastNoteOffX:Float = 0;
-	static var _lastValidChecked:String; //optimization
+	static var _lastValidChecked:String;
 	public var originalHeight:Float = 6;
-	public var correctionOffset:Float = 0; //dont mess with this
+	public var correctionOffset:Float = 0;
 	public function reloadNote(texture:String = '', postfix:String = '') {
 		if(texture == null) texture = '';
 		if(postfix == null) postfix = '';
@@ -438,7 +433,7 @@ class Note extends FlxSprite
 
 		if (isSustainNote)
 		{
-			attemptToAddAnimationByPrefix('purpleholdend', 'pruple end hold', 24, true); // this fixes some retarded typo from the original note .FLA
+			attemptToAddAnimationByPrefix('purpleholdend', 'pruple end hold', 24, true);
 			animation.addByPrefix(colArray[noteData] + 'holdend', colArray[noteData] + ' hold end', 24, true);
 			animation.addByPrefix(colArray[noteData] + 'hold', colArray[noteData] + ' hold piece', 24, true);
 		}
@@ -463,7 +458,7 @@ class Note extends FlxSprite
 	{
 		var animFrames = [];
 		@:privateAccess
-		animation.findByPrefix(animFrames, prefix); // adds valid frames to animFrames
+		animation.findByPrefix(animFrames, prefix);
 		if(animFrames.length < 1) return;
 
 		animation.addByPrefix(name, prefix, framerate, doLoop);
@@ -501,12 +496,16 @@ class Note extends FlxSprite
 
 	override public function destroy()
 	{
+		lastStrum = null;
 		super.destroy();
 		_lastValidChecked = '';
 	}
 
 	public function followStrumNote(myStrum:StrumNote, fakeCrochet:Float, songSpeed:Float = 1)
 	{
+		lastStrum = myStrum;
+		lastSongSpeed = songSpeed;
+
 		var strumX:Float = myStrum.x;
 		var strumY:Float = myStrum.y;
 		var strumAngle:Float = myStrum.angle;
@@ -541,6 +540,9 @@ class Note extends FlxSprite
 
 	public function clipToStrumNote(myStrum:StrumNote)
 	{
+		if (useVSliceSustain() && isSustainNote && !inEditor && parent != null && parent.tail != null && parent.tail.length > 0)
+			return;
+
 		var center:Float = myStrum.y + offsetY + (Note.swagWidth * lineScale) / 2;
 		if((mustPress || !ignoreNote) && (wasGoodHit || (prevNote.wasGoodHit && !canBeHit)))
 		{
@@ -563,6 +565,215 @@ class Note extends FlxSprite
 				swagRect.height = (height / scale.y) - swagRect.y;
 			}
 			clipRect = swagRect;
+		}
+	}
+
+	static function ensureSustainBuffers():Void
+	{
+		if (_sustainIndicesFull != null)
+			return;
+
+		_sustainVertsFull = new Vector<Float>(16, true);
+		_sustainUVsFull = new Vector<Float>(16, true);
+		_sustainIndicesFull = new Vector<Int>(12, true);
+		_sustainIndicesFull[0] = 0;  _sustainIndicesFull[1] = 1;  _sustainIndicesFull[2] = 2;
+		_sustainIndicesFull[3] = 1;  _sustainIndicesFull[4] = 3;  _sustainIndicesFull[5] = 2;
+		_sustainIndicesFull[6] = 4;  _sustainIndicesFull[7] = 5;  _sustainIndicesFull[8] = 6;
+		_sustainIndicesFull[9] = 5;  _sustainIndicesFull[10] = 7; _sustainIndicesFull[11] = 6;
+
+		_sustainVertsSingle = new Vector<Float>(8, true);
+		_sustainUVsSingle = new Vector<Float>(8, true);
+		_sustainIndicesSingle = new Vector<Int>(6, true);
+		_sustainIndicesSingle[0] = 0; _sustainIndicesSingle[1] = 1; _sustainIndicesSingle[2] = 2;
+		_sustainIndicesSingle[3] = 1; _sustainIndicesSingle[4] = 3; _sustainIndicesSingle[5] = 2;
+	}
+
+	function isSustainMeshLeader():Bool
+	{
+		var tail:Array<Note> = parent.tail;
+		var lastIdx:Int = tail.length - 1;
+		for (i in 0...tail.length)
+		{
+			var n:Note = tail[i];
+			if (n == null || !n.exists || !n.alive || !n.spawned)
+				continue;
+
+			if (i < lastIdx && n.wasGoodHit && Conductor.songPosition >= tail[i + 1].strumTime)
+				continue;
+
+			return n == this;
+		}
+		return false;
+	}
+
+	override public function draw():Void
+	{
+		if (!useVSliceSustain() || !isSustainNote || inEditor || parent == null || parent.tail == null || parent.tail.length == 0)
+		{
+			super.draw();
+			return;
+		}
+
+		if (alpha <= 0 || !visible || lastStrum == null || graphic == null || frames == null || noteData < 0)
+			return;
+
+		if (!isSustainMeshLeader())
+			return;
+
+		drawSustainMesh();
+	}
+
+	function drawSustainMesh():Void
+	{
+		var col:String = colArray[noteData % colArray.length];
+		var holdAnim = animation.getByName(col + 'hold');
+		var endAnim = animation.getByName(col + 'holdend');
+		if (holdAnim == null || endAnim == null)
+		{
+			super.draw();
+			return;
+		}
+
+		@:privateAccess var holdFrames:Array<Int> = holdAnim.frames;
+		@:privateAccess var endFrames:Array<Int> = endAnim.frames;
+		if (holdFrames == null || endFrames == null || holdFrames.length == 0 || endFrames.length == 0)
+		{
+			super.draw();
+			return;
+		}
+
+		var holdIdx:Int = (holdFrames.length > 1)
+			? holdFrames[Std.int(Math.max(0, Conductor.songPosition) * 0.001 * holdAnim.frameRate) % holdFrames.length]
+			: holdFrames[0];
+		var endIdx:Int = (endFrames.length > 1)
+			? endFrames[Std.int(Math.max(0, Conductor.songPosition) * 0.001 * endAnim.frameRate) % endFrames.length]
+			: endFrames[0];
+
+		var holdFrame:FlxFrame = frames.frames[holdIdx];
+		var endFrame:FlxFrame = frames.frames[endIdx];
+		if (holdFrame == null || endFrame == null)
+			return;
+
+		var tail:Array<Note> = parent.tail;
+		var lastSeg:Note = tail[tail.length - 1];
+
+		var pxPerMs:Float = 0.45 * lastSongSpeed * multSpeed;
+		var scaleX:Float = Math.abs(scale.x);
+		var halfW:Float = (holdFrame.frame.width * scaleX) * 0.5;
+		var endCapLen:Float = endFrame.frame.height * scaleX;
+
+		var shouldClip:Bool = (mustPress || !ignoreNote) && (wasGoodHit || (prevNote != null && prevNote.wasGoodHit && !canBeHit && !tooLate && !missed));
+		var dStart:Float = shouldClip
+			? Math.max(0, (parent.strumTime - Conductor.songPosition) * pxPerMs)
+			: (strumTime - Conductor.songPosition) * pxPerMs;
+		var dBodyEnd:Float = (lastSeg.strumTime - Conductor.songPosition) * pxPerMs;
+		var dTip:Float = dBodyEnd + endCapLen;
+
+		if (dStart >= dTip)
+			return;
+
+		ensureSustainBuffers();
+
+		var angleDir:Float = lastStrum.direction * Math.PI / 180;
+		var scrollSign:Float = lastStrum.downScroll ? -1.0 : 1.0;
+		var dirX:Float = Math.cos(angleDir) * scrollSign;
+		var dirY:Float = Math.sin(angleDir) * scrollSign;
+		var perpX:Float = Math.sin(angleDir);
+		var perpY:Float = -Math.cos(angleDir);
+
+		var holdInsetV:Float = (!PlayState.isPixelStage && graphic.height > 0 && holdFrame.frame.height > 4) ? (1.5 / graphic.height) : 0.0;
+		var endInsetV:Float = (!PlayState.isPixelStage && graphic.height > 0 && endFrame.frame.height > 4) ? (1.5 / graphic.height) : 0.0;
+
+		var hU0:Float = holdFrame.uv.x;
+		var hV0:Float = holdFrame.uv.y + holdInsetV;
+		var hU1:Float = holdFrame.uv.width;
+		var hV1:Float = holdFrame.uv.height - holdInsetV;
+
+		var eU0:Float = endFrame.uv.x;
+		var eV0:Float = endFrame.uv.y + endInsetV;
+		var eU1:Float = endFrame.uv.width;
+		var eV1:Float = endFrame.uv.height;
+
+		var verts:Vector<Float>;
+		var uvs:Vector<Float>;
+		var indices:Vector<Int>;
+
+		if (dStart < dBodyEnd)
+		{
+			verts = _sustainVertsFull;
+			uvs = _sustainUVsFull;
+			indices = _sustainIndicesFull;
+
+			var sLX:Float = dirX * dStart - perpX * halfW;
+			var sLY:Float = dirY * dStart - perpY * halfW;
+			var sRX:Float = dirX * dStart + perpX * halfW;
+			var sRY:Float = dirY * dStart + perpY * halfW;
+
+			var mLX:Float = dirX * dBodyEnd - perpX * halfW;
+			var mLY:Float = dirY * dBodyEnd - perpY * halfW;
+			var mRX:Float = dirX * dBodyEnd + perpX * halfW;
+			var mRY:Float = dirY * dBodyEnd + perpY * halfW;
+
+			var tLX:Float = dirX * dTip - perpX * halfW;
+			var tLY:Float = dirY * dTip - perpY * halfW;
+			var tRX:Float = dirX * dTip + perpX * halfW;
+			var tRY:Float = dirY * dTip + perpY * halfW;
+
+			verts[0] = sLX;  verts[1] = sLY;
+			verts[2] = sRX;  verts[3] = sRY;
+			verts[4] = mLX;  verts[5] = mLY;
+			verts[6] = mRX;  verts[7] = mRY;
+
+			verts[8] = mLX;  verts[9] = mLY;
+			verts[10] = mRX; verts[11] = mRY;
+			verts[12] = tLX; verts[13] = tLY;
+			verts[14] = tRX; verts[15] = tRY;
+
+			uvs[0] = hU0;  uvs[1] = hV0;
+			uvs[2] = hU1;  uvs[3] = hV0;
+			uvs[4] = hU0;  uvs[5] = hV1;
+			uvs[6] = hU1;  uvs[7] = hV1;
+
+			uvs[8] = eU0;  uvs[9] = eV0;
+			uvs[10] = eU1; uvs[11] = eV0;
+			uvs[12] = eU0; uvs[13] = eV1;
+			uvs[14] = eU1; uvs[15] = eV1;
+		}
+		else
+		{
+			verts = _sustainVertsSingle;
+			uvs = _sustainUVsSingle;
+			indices = _sustainIndicesSingle;
+
+			var clipRatio:Float = (endCapLen > 0) ? (dStart - dBodyEnd) / endCapLen : 0;
+			var clippedEV0:Float = eV0 + (eV1 - eV0) * clipRatio;
+
+			verts[0] = dirX * dStart - perpX * halfW;
+			verts[1] = dirY * dStart - perpY * halfW;
+			verts[2] = dirX * dStart + perpX * halfW;
+			verts[3] = dirY * dStart + perpY * halfW;
+
+			verts[4] = dirX * dTip - perpX * halfW;
+			verts[5] = dirY * dTip - perpY * halfW;
+			verts[6] = dirX * dTip + perpX * halfW;
+			verts[7] = dirY * dTip + perpY * halfW;
+
+			uvs[0] = eU0; uvs[1] = clippedEV0;
+			uvs[2] = eU1; uvs[3] = clippedEV0;
+			uvs[4] = eU0; uvs[5] = eV1;
+			uvs[6] = eU1; uvs[7] = eV1;
+		}
+
+		var centerX:Float = (copyX ? (lastStrum.x + offsetX) : x) + (width * 0.5);
+		var centerY:Float = lastStrum.y + offsetY + (Note.swagWidth * lineScale * 0.5);
+
+		for (camera in cameras)
+		{
+			if (!camera.visible || !camera.exists)
+				continue;
+
+			_point.set(centerX - camera.scroll.x * scrollFactor.x, centerY - camera.scroll.y * scrollFactor.y);
+			camera.drawTriangles(graphic, verts, indices, uvs, null, _point, blend, false, antialiasing, colorTransform, shader);
 		}
 	}
 

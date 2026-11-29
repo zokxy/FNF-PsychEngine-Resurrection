@@ -129,6 +129,14 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 		addOption(option);
 		option.onChange = onChangeFPSCounter;
 		#end
+
+		#if !mobile
+		var option:Option = new Option('VRAM Counter',
+			'If checked, displays real GPU VRAM usage under the FPS counter.',
+			'showVRAM',
+			BOOL);
+		addOption(option);
+		#end
 		
 		var option:Option = new Option('Pause Music:',
 			"What song do you prefer for the Pause Screen?",

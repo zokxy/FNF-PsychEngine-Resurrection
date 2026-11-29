@@ -8,6 +8,7 @@ class FPSCounter extends TextField
 {
 	public var currentFPS(default, null):Int;
 	public var memoryMegas(get, never):Float;
+	public var updateInterval:Float = 50.0;
 
 	@:noCompletion private var times:Array<Float>;
 	var _timesHead:Int = 0;
@@ -24,8 +25,11 @@ class FPSCounter extends TextField
 		selectable = false;
 		mouseEnabled = false;
 		defaultTextFormat = new TextFormat("_sans", 14, color);
-		autoSize = LEFT;
+		autoSize = NONE;
+		wordWrap = false;
 		multiline = true;
+		width = 360;
+		height = 90;
 		text = "FPS: ";
 
 		times = [];
@@ -46,22 +50,30 @@ class FPSCounter extends TextField
 			_timesHead = 0;
 		}
 
-		deltaTimeout += deltaTime;
-		if (deltaTimeout < 200)
-			return;
+		if (updateInterval > 0)
+		{
+			deltaTimeout += deltaTime;
+			if (deltaTimeout < updateInterval)
+				return;
+			deltaTimeout = 0.0;
+		}
 
 		var count:Int = times.length - _timesHead;
 		currentFPS = count < FlxG.updateFramerate ? count : FlxG.updateFramerate;
 		updateText();
-		deltaTimeout = 0.0;
 	}
 
 	public dynamic function updateText():Void
 	{
 		var newText:String = 'FPS: ${currentFPS}\nMemory: ${flixel.util.FlxStringUtil.formatBytes(memoryMegas)}';
-		if (ClientPrefs.data.showFPS)
-			newText += '\nTex: ${flixel.util.FlxStringUtil.formatBytes(backend.MemoryManager.estimateTextureBytes())}'
-				+ ' | FX: ${flixel.util.FlxStringUtil.formatBytes(backend.MemoryManager.estimateFilterBufferBytes())}';
+		if (ClientPrefs.data != null && ClientPrefs.data.showVRAM)
+		{
+			var vram:Float = backend.VRAMMonitor.getProcessVRAM();
+			var glVram:Float = backend.VRAMMonitor.getOpenFLVRAM();
+			newText += '\nVRAM: ${flixel.util.FlxStringUtil.formatBytes(vram)}';
+			if (glVram > 0 && glVram != vram)
+				newText += ' (GL: ${flixel.util.FlxStringUtil.formatBytes(glVram)})';
+		}
 		if (text != newText)
 			text = newText;
 
