@@ -1,5 +1,7 @@
 package states.play;
 
+import flixel.text.FlxText.FlxTextFormat;
+import flixel.text.FlxText.FlxTextFormatMarkerPair;
 import flixel.util.FlxStringUtil;
 import objects.Bar;
 import objects.Character;
@@ -21,9 +23,23 @@ class PlayHUD extends FlxSpriteGroup
 	public var scoreTxtTween:FlxTween;
 	var _lastTimeSeconds:Int = -1;
 
+	static var _fcPairs:Map<String, FlxTextFormatMarkerPair> = null;
+	static var _defaultFcPair:FlxTextFormatMarkerPair = null;
+
 	public function new(bf:Character, dad:Character, songTitle:String, getHealth:Void->Float, isBotplay:Bool)
 	{
 		super();
+
+		if (_fcPairs == null)
+		{
+			_fcPairs = [
+				'SFC' => new FlxTextFormatMarkerPair(new FlxTextFormat(0xFF66E3FF), '~'),
+				'GFC' => new FlxTextFormatMarkerPair(new FlxTextFormat(0xFFFFB74D), '~'),
+				'FC' => new FlxTextFormatMarkerPair(new FlxTextFormat(0xFF7AE582), '~'),
+				'SDCB' => new FlxTextFormatMarkerPair(new FlxTextFormat(0xFFFF8A65), '~')
+			];
+			_defaultFcPair = new FlxTextFormatMarkerPair(new FlxTextFormat(0xFFB0BEC5), '~');
+		}
 
 		var showTime:Bool = (ClientPrefs.data.timeBarType != 'Disabled');
 		timeTxt = new FlxText(PlayState.STRUM_X + (FlxG.width / 2) - 248, 19, 400, "", 32);
@@ -70,10 +86,11 @@ class PlayHUD extends FlxSpriteGroup
 		iconP2.alpha = ClientPrefs.data.healthBarAlpha;
 		add(iconP2);
 
-		scoreTxt = new FlxText(0, healthBar.y + 40, FlxG.width, "", 20);
-		scoreTxt.setFormat(Paths.font("vcr.ttf"), 20, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		scoreTxt = new FlxText(0, healthBar.y + 38, FlxG.width, "", 20);
+		scoreTxt.setFormat(Paths.font("fredoka.ttf"), 20, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		scoreTxt.scrollFactor.set();
-		scoreTxt.borderSize = 1.25;
+		scoreTxt.borderSize = 2.5;
+		scoreTxt.borderQuality = 2;
 		scoreTxt.visible = !ClientPrefs.data.hideHud;
 		add(scoreTxt);
 
@@ -87,16 +104,62 @@ class PlayHUD extends FlxSpriteGroup
 			botplayTxt.y = healthBar.y + 70;
 	}
 
+	public function setScoreDisplay(score:Int, misses:Int, accuracy:Float, fc:String, ratingName:String, instakill:Bool = false):Void
+	{
+		var scoreStr:String = formatNumber(score);
+		var missesPart:String = instakill ? '' : ' • MISSES: $misses';
+
+		if (ratingName == '?')
+		{
+			scoreTxt.clearFormats();
+			scoreTxt.text = 'SCORE: $scoreStr$missesPart • ACCURACY: ?';
+			return;
+		}
+
+		var accVal:Float = FlxMath.roundDecimal(accuracy * 100, 2);
+		var accStr:String = '$accVal%';
+		if (fc == null || fc.length < 1)
+		{
+			scoreTxt.clearFormats();
+			scoreTxt.text = 'SCORE: $scoreStr$missesPart • ACCURACY: $accStr';
+			return;
+		}
+
+		var pair:FlxTextFormatMarkerPair = _fcPairs.exists(fc) ? _fcPairs.get(fc) : _defaultFcPair;
+		scoreTxt.applyMarkup('SCORE: $scoreStr$missesPart • ACCURACY: $accStr [~$fc~]', [pair]);
+	}
+
+	static function formatNumber(v:Int):String
+	{
+		var raw:String = Std.string(v);
+		var neg:Bool = raw.charAt(0) == '-';
+		var s:String = neg ? raw.substr(1) : raw;
+		var out:String = '';
+		var len:Int = s.length;
+		for (i in 0...len)
+		{
+			if (i > 0 && (len - i) % 3 == 0) out += ',';
+			out += s.charAt(i);
+		}
+		return neg ? '-$out' : out;
+	}
+
 	public function reloadHealthBarColors(dad:Character, bf:Character):Void
 	{
-		healthBar.setColors(
-			FlxColor.fromRGB(dad.healthColorArray[0], dad.healthColorArray[1], dad.healthColorArray[2]),
-			FlxColor.fromRGB(bf.healthColorArray[0], bf.healthColorArray[1], bf.healthColorArray[2])
-		);
+		var dadColor:FlxColor = (dad != null && dad.healthColorArray != null && dad.healthColorArray.length >= 3)
+			? FlxColor.fromRGB(dad.healthColorArray[0], dad.healthColorArray[1], dad.healthColorArray[2])
+			: 0xFFFF0000;
+
+		var bfColor:FlxColor = (bf != null && bf.healthColorArray != null && bf.healthColorArray.length >= 3)
+			? FlxColor.fromRGB(bf.healthColorArray[0], bf.healthColorArray[1], bf.healthColorArray[2])
+			: 0xFF66FF33;
+
+		healthBar.setColors(dadColor, bfColor);
 	}
 
 	public function fadeInTime():Void
 	{
+		if (!timeBar.visible) return;
 		FlxTween.tween(timeBar, {alpha: 1}, 0.5, {ease: FlxEase.circOut});
 		FlxTween.tween(timeTxt, {alpha: 1}, 0.5, {ease: FlxEase.circOut});
 	}
@@ -104,7 +167,7 @@ class PlayHUD extends FlxSpriteGroup
 	public function updateTime(songPos:Float, songLength:Float):Void
 	{
 		var curTime:Float = Math.max(0, songPos - ClientPrefs.data.noteOffset);
-		songPercent = (songLength > 0) ? (curTime / songLength) : 0;
+		songPercent = (songLength > 0) ? FlxMath.bound(curTime / songLength, 0, 1) : 0;
 
 		if (!timeTxt.visible || ClientPrefs.data.timeBarType == 'Song Name') return;
 
@@ -122,7 +185,7 @@ class PlayHUD extends FlxSpriteGroup
 	public function updateBotplay(elapsed:Float):Void
 	{
 		if (botplayTxt == null || !botplayTxt.visible) return;
-		botplaySine += 180 * elapsed;
+		botplaySine = (botplaySine + 180 * elapsed) % 360;
 		botplayTxt.alpha = 1 - Math.sin((Math.PI * botplaySine) / 180);
 	}
 
@@ -131,8 +194,9 @@ class PlayHUD extends FlxSpriteGroup
 		if (!ClientPrefs.data.scoreZoom) return;
 		if (scoreTxtTween != null) scoreTxtTween.cancel();
 
-		scoreTxt.scale.set(1.075, 1.075);
-		scoreTxtTween = FlxTween.tween(scoreTxt.scale, {x: 1, y: 1}, 0.2, {
+		scoreTxt.scale.set(1.05, 1.05);
+		scoreTxtTween = FlxTween.tween(scoreTxt.scale, {x: 1, y: 1}, 0.16, {
+			ease: FlxEase.quadOut,
 			onComplete: function(_) scoreTxtTween = null
 		});
 	}
@@ -166,11 +230,10 @@ class PlayHUD extends FlxSpriteGroup
 	public function updateHealth():Void
 	{
 		if (healthBar == null || !healthBar.enabled || healthBar.valueFunction == null) return;
-		var newPercent:Null<Float> = FlxMath.remapToRange(
+		var target:Float = FlxMath.remapToRange(
 			FlxMath.bound(healthBar.valueFunction(), healthBar.bounds.min, healthBar.bounds.max),
 			healthBar.bounds.min, healthBar.bounds.max, 0, 100
 		);
-		var target:Float = (newPercent != null ? newPercent : 0);
 		if (healthBar.percent == target) return;
 
 		healthBar.percent = target;
@@ -179,5 +242,15 @@ class PlayHUD extends FlxSpriteGroup
 			iconP1.animation.curAnim.curFrame = (healthBar.percent < 20) ? 1 : 0;
 		if (iconP2 != null && iconP2.animation.curAnim != null)
 			iconP2.animation.curAnim.curFrame = (healthBar.percent > 80) ? 1 : 0;
+	}
+
+	override public function destroy():Void
+	{
+		if (scoreTxtTween != null)
+		{
+			scoreTxtTween.cancel();
+			scoreTxtTween = null;
+		}
+		super.destroy();
 	}
 }

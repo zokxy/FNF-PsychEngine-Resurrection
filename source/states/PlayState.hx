@@ -647,7 +647,7 @@ class PlayState extends MusicBeatState
 		cachePopUpScore();
 
 		Paths.clearUnusedMemory();
-		MemoryManager.report();
+		//MemoryManager.report();
 		MemoryManager.enterGameplay();
 
 		if(eventNotes.length < 1) checkEventNote();
@@ -1152,7 +1152,7 @@ class PlayState extends MusicBeatState
 
 	public dynamic function updateScoreText()
 	{
-		scoreTxt.text = judgement.formatScoreText(instakillOnMiss);
+		hud.setScoreDisplay(songScore, songMisses, ratingPercent, ratingFC, ratingName, instakillOnMiss);
 	}
 
 	public dynamic function fullComboFunction()
