@@ -39,7 +39,7 @@ class Paths
 	{
 		for (key in currentTrackedAssets.keys())
 		{
-			if (!_localTrackedSet.exists(key) && !dumpExclusions.contains(key))
+			if (!_localTrackedSet.exists(key) && !localTrackedAssets.contains(key) && !dumpExclusions.contains(key))
 			{
 				var obj:FlxGraphic = currentTrackedAssets.get(key);
 				if (obj != null)
@@ -53,7 +53,6 @@ class Paths
 		MemoryManager.collect(true);
 	}
 
-	// define the locally tracked assets
 	public static var localTrackedAssets:Array<String> = [];
 	static var _localTrackedSet:Map<String, Bool> = [];
 
@@ -62,7 +61,7 @@ class Paths
 		if (!_localTrackedSet.exists(key))
 		{
 			_localTrackedSet.set(key, true);
-			trackAsset(key);
+			localTrackedAssets.push(key);
 		}
 	}
 
@@ -79,7 +78,7 @@ class Paths
 
 		for (key => asset in currentTrackedSounds)
 		{
-			if (asset != null && !_localTrackedSet.exists(key) && !dumpExclusions.contains(key))
+			if (asset != null && !_localTrackedSet.exists(key) && !localTrackedAssets.contains(key) && !dumpExclusions.contains(key))
 			{
 				MemoryManager.disposeSound(asset, key);
 				currentTrackedSounds.remove(key);
@@ -349,8 +348,8 @@ class Paths
 	
 	static public function getMultiAtlas(keys:Array<String>, ?parentFolder:String = null, ?allowGPU:Bool = true):FlxAtlasFrames
 	{
-		
-		var parentFrames:FlxAtlasFrames = Paths.getAtlas(keys[0].trim());
+		var parentFrames:FlxAtlasFrames = Paths.getAtlas(keys[0].trim(), parentFolder, allowGPU);
+		if (parentFrames == null) return null;
 		if(keys.length > 1)
 		{
 			var original:FlxAtlasFrames = parentFrames;
@@ -366,21 +365,21 @@ class Paths
 		return parentFrames;
 	}
 
-	inline static public function getSparrowAtlas(key:String, ?library:String = null, ?allowGPU:Bool = true):FlxAtlasFrames
+	inline static public function getSparrowAtlas(key:String, ?parentFolder:String = null, ?allowGPU:Bool = true):FlxAtlasFrames
 	{
-		var imageLoaded:FlxGraphic = image(key, library, allowGPU);
+		var imageLoaded:FlxGraphic = image(key, parentFolder, allowGPU);
 		if (imageLoaded == null) return null;
 
 		var cached:FlxAtlasFrames = FlxAtlasFrames.findFrame(imageLoaded);
 		if (cached != null) return cached;
 
 		#if MODS_ALLOWED
-		var xmlExists:Bool = false;
 		var xml:String = modsXml(key);
-		if (FileSystem.exists(xml)) xmlExists = true;
-		return FlxAtlasFrames.fromSparrow(imageLoaded, (xmlExists ? File.getContent(xml) : getPath('images/$key.xml', library)));
+		return FlxAtlasFrames.fromSparrow(imageLoaded, FileSystem.exists(xml)
+			? File.getContent(xml)
+			: getPath(Language.getFileTranslation('images/$key') + '.xml', TEXT, parentFolder));
 		#else
-		return FlxAtlasFrames.fromSparrow(imageLoaded, getPath('images/$key.xml', library));
+		return FlxAtlasFrames.fromSparrow(imageLoaded, getPath(Language.getFileTranslation('images/$key') + '.xml', TEXT, parentFolder));
 		#end
 	}
 
@@ -445,7 +444,7 @@ class Paths
 				return FlxAssets.getSound('flixel/sounds/beep');
 			}
 		}
-		localTrackedAssets.push(file);
+		trackAsset(file);
 		return currentTrackedSounds.get(file);
 	}
 

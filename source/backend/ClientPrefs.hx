@@ -20,7 +20,7 @@ import states.TitleState;
 	public var splashAlpha:Float = 0.6;
 	public var lowQuality:Bool = false;
 	public var shaders:Bool = true;
-	public var cacheOnGPU:Bool = true;
+	public var cacheOnGPU:Bool = false;
 	public var framerate:Int = 60;
 	public var camZooms:Bool = true;
 	public var hideHud:Bool = false;
@@ -37,7 +37,7 @@ import states.TitleState;
 		[0xFFFF884E, 0xFFFFFAF5, 0xFF6C0000]];
 
 	public var ghostTapping:Bool = true;
-	public var timeBarType:String = 'Time Left';
+	public var timeBarType:String = 'Disabled';
 	public var scoreZoom:Bool = true;
 	public var noReset:Bool = false;
 	public var healthBarAlpha:Float = 1;
@@ -166,12 +166,6 @@ class ClientPrefs {
 			if (key != 'gameplaySettings' && Reflect.hasField(FlxG.save.data, key))
 				Reflect.setField(data, key, Reflect.field(FlxG.save.data, key));
 
-		if (FlxG.save.data.gpuCacheDefaultMigrated != true)
-		{
-			data.cacheOnGPU = true;
-			FlxG.save.data.gpuCacheDefaultMigrated = true;
-		}
-
 		if(Main.fpsVar != null)
 			Main.fpsVar.visible = data.showFPS;
 
@@ -193,6 +187,12 @@ class ClientPrefs {
 		{
 			FlxG.drawFramerate = data.framerate;
 			FlxG.updateFramerate = data.framerate;
+		}
+
+		if (FlxG.save.data.timeBarDefaultMigrated != true)
+		{
+			data.timeBarType = 'Disabled';
+			FlxG.save.data.timeBarDefaultMigrated = true;
 		}
 
 		if(FlxG.save.data.gameplaySettings != null)

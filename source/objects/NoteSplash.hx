@@ -52,7 +52,7 @@ class NoteSplash extends FlxSprite
 
 		animation = new PsychAnimationController(this);
 
-		rgbShader = new PixelSplashShaderRef();
+		rgbShader = new PixelSplashShaderRef(this);
 		shader = rgbShader.shader;
 
 		loadSplash(splash);
@@ -276,7 +276,7 @@ class NoteSplash extends FlxSprite
 		}
 		var useRGBShader:Bool = (tempShader != null);
 		rgbShader.copyValues(tempShader);
-		shader = useRGBShader ? rgbShader.shader : null;
+		rgbShader.enabled = useRGBShader;
 
 		rgbShader.pixelAmount = !config.allowPixel ? 1 : (PlayState.isPixelStage ? PlayState.daPixelZoom : 1);
 
@@ -445,6 +445,8 @@ class PixelSplashShaderRef
 
 	public var shader:PixelSplashShader;
 	public var pixelAmount:Float = 1;
+	public var enabled(default, set):Bool = true;
+	var _owner:NoteSplash;
 
 	public function copyValues(tempShader:RGBPalette)
 	{
@@ -483,8 +485,24 @@ class PixelSplashShaderRef
 		shader = cached;
 	}
 
-	public function new()
+	function set_enabled(value:Bool):Bool
 	{
+		enabled = value;
+		if (_owner != null)
+			_owner.shader = enabled ? shader : null;
+		return value;
+	}
+
+	public function reset():Void
+	{
+		shader = null;
+		if (_owner != null)
+			_owner.shader = null;
+	}
+
+	public function new(?owner:NoteSplash)
+	{
+		_owner = owner;
 		shader = null;
 	}
 }
