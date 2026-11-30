@@ -154,7 +154,7 @@ class Note extends FlxSprite
 
 	inline function useVSliceSustain():Bool
 	{
-		return PlayState.SONG == null || PlayState.SONG.vsliceSustains != false;
+		return PlayState.SONG != null && PlayState.SONG.vsliceSustains == true;
 	}
 
 	private function set_multSpeed(value:Float):Float {

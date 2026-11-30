@@ -307,6 +307,8 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 					animateGhost.anim.pause();
 
 					animateGhostImage = character.imageFile;
+					animateGhost.stableFlip = character.stableFlip;
+					animateGhost.resetFlipBounds();
 				}
 				
 				var spr:FlxSprite = !character.isAnimateAtlas ? ghost : animateGhost;
@@ -608,6 +610,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 
 	var flipXCheckBox:PsychUICheckBox;
 	var noAntialiasingCheckBox:PsychUICheckBox;
+	var stableFlipCheckBox:PsychUICheckBox;
 
 	var healthColorStepperR:PsychUINumericStepper;
 	var healthColorStepperG:PsychUINumericStepper;
@@ -658,6 +661,22 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 			character.noAntialiasing = noAntialiasingCheckBox.checked;
 		};
 
+		stableFlipCheckBox = new PsychUICheckBox(reloadImage.x, vocalsInputText.y, "Stable Flip", 80);
+		stableFlipCheckBox.checked = character.stableFlip;
+		stableFlipCheckBox.onClick = function() {
+			character.stableFlip = stableFlipCheckBox.checked;
+			if (character.atlas != null)
+			{
+				character.atlas.stableFlip = character.stableFlip;
+				character.atlas.resetFlipBounds();
+			}
+			if (animateGhost != null)
+			{
+				animateGhost.stableFlip = character.stableFlip;
+				animateGhost.resetFlipBounds();
+			}
+		};
+
 		positionXStepper = new PsychUINumericStepper(flipXCheckBox.x + 110, flipXCheckBox.y, 10, character.positionArray[0], -9000, 9000, 0);
 		positionYStepper = new PsychUINumericStepper(positionXStepper.x + 70, positionXStepper.y, 10, character.positionArray[1], -9000, 9000, 0);
 
@@ -689,6 +708,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		tab_group.add(scaleStepper);
 		tab_group.add(flipXCheckBox);
 		tab_group.add(noAntialiasingCheckBox);
+		tab_group.add(stableFlipCheckBox);
 		tab_group.add(positionXStepper);
 		tab_group.add(positionYStepper);
 		tab_group.add(positionCameraXStepper);
@@ -810,6 +830,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		if (Paths.fileExists('images/$imagePath/Animation.json', TEXT))
 		{
 			var newAtlas:FlxAnimate = new FlxAnimate();
+			newAtlas.stableFlip = character.stableFlip;
 			newAtlas.showPivot = false;
 			try
 			{
@@ -913,6 +934,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		scaleStepper.value = character.jsonScale;
 		flipXCheckBox.checked = character.originalFlipX;
 		noAntialiasingCheckBox.checked = character.noAntialiasing;
+		stableFlipCheckBox.checked = character.stableFlip;
 		positionXStepper.value = character.positionArray[0];
 		positionYStepper.value = character.positionArray[1];
 		positionCameraXStepper.value = character.cameraPosition[0];
@@ -1370,6 +1392,8 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 			"_editor_isPlayer": character.isPlayer
 		};
 
+		if (character.stableFlip)
+			json.stable_flip = true;
 		var data:String = PsychJsonPrinter.print(json, ['offsets', 'position', 'healthbar_colors', 'camera_position', 'indices']);
 
 		if (data.length > 0)

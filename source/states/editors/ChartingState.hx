@@ -622,7 +622,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		noRGBCheckBox.checked = (PlayState.SONG.disableNoteRGB == true);
 		if (PlayState.SONG.vsliceSustains == null)
 			PlayState.SONG.vsliceSustains = true;
-		vsliceSustainsCheckBox.checked = (PlayState.SONG.vsliceSustains != false);
+		vsliceSustainsCheckBox.checked = (PlayState.SONG.vsliceSustains == true);
 
 		noteTextureInputText.text = PlayState.SONG.arrowSkin;
 		noteSplashesInputText.text = PlayState.SONG.splashSkin;

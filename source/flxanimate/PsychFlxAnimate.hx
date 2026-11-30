@@ -65,33 +65,58 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		if(!isXml) frames = FlxAnimateFrames.fromSpriteMap(cast myData, img);
 		else frames = FlxAnimateFrames.fromSparrow(cast myData, img);
 		origin = anim.curInstance.symbol.transformationPoint;
-	}
-	public var stableFlip:Bool = false;
-	override function draw()
-	{
-		if(anim.curInstance == null || anim.curSymbol == null) return;
-		if(stableFlip)
-		{
-			if(flipX) width = 2 * origin.x;
-			if(flipY) height = 2 * origin.y;
-		}
-		super.draw();
+		resetFlipBounds();
 	}
 
-	override function destroy()
+	public var stableFlip:Bool = false;
+	var _flipBaseW:Float = 0;
+	var _flipBaseH:Float = 0;
+	var _flipBoundReady:Bool = false;
+
+	public function resetFlipBounds():Void
 	{
-		try
+		_flipBaseW = 0;
+		_flipBaseH = 0;
+		_flipBoundReady = false;
+	}
+
+	override function draw()
+	{
+		if (anim.curInstance == null || anim.curSymbol == null) return;
+
+		if (!stableFlip)
 		{
-			super.destroy();
+			super.draw();
+			return;
 		}
-		catch(e:haxe.Exception)
+
+		var sx:Float = Math.abs(scale.x);
+		var sy:Float = Math.abs(scale.y);
+		if (sx == 0) sx = 1;
+		if (sy == 0) sy = 1;
+
+		if (!_flipBoundReady)
 		{
-			anim.curInstance = FlxDestroyUtil.destroy(anim.curInstance);
-			anim.stageInstance = FlxDestroyUtil.destroy(anim.stageInstance);
-			//anim.metadata = FlxDestroyUtil.destroy(anim.metadata);
-			anim.metadata.destroy();
-			anim.symbolDictionary = null;
+			super.draw();
+			if (width > 0 && height > 0)
+			{
+				_flipBaseW = width / sx;
+				_flipBaseH = height / sy;
+				_flipBoundReady = true;
+			}
+			return;
 		}
+
+		var prevW:Float = width;
+		var prevH:Float = height;
+
+		if (flipX && _flipBaseW > 0) width = _flipBaseW * sx;
+		if (flipY && _flipBaseH > 0) height = _flipBaseH * sy;
+
+		super.draw();
+
+		if (flipX) width = prevW;
+		if (flipY) height = prevH;
 	}
 
 	function _removeBOM(str:String) //Removes BOM byte order indicator
