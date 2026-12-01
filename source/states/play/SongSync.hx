@@ -23,22 +23,22 @@ class SongSync
 	{
 		voiceTracks = [];
 		lineVoices = [];
-		var trackCache:Map<String, FlxSound> = new Map();
+		var trackCache = new Map<String, FlxSound>();
 
 		function getOrLoadVoice(suffix:String, fallbackToMain:Bool):FlxSound
 		{
 			if (suffix == null) return null;
-			var trimmed:String = suffix.trim();
+			var trimmed = suffix.trim();
 			if (trimmed == '-' || trimmed.toLowerCase() == 'none') return null;
 
-			var key:String = (trimmed.length > 0) ? trimmed.toLowerCase() : '__main__';
+			var key = trimmed.length > 0 ? trimmed.toLowerCase() : '__main__';
 			if (trackCache.exists(key))
 				return trackCache.get(key);
 
 			var snd:Sound = null;
 			try
 			{
-				snd = (trimmed.length > 0) ? Paths.voices(songData.song, trimmed) : Paths.voices(songData.song);
+				snd = trimmed.length > 0 ? Paths.voices(songData.song, trimmed) : Paths.voices(songData.song);
 				if ((snd == null || snd.length <= 0) && fallbackToMain && trimmed.length > 0)
 				{
 					key = '__main__';
@@ -47,12 +47,12 @@ class SongSync
 					snd = Paths.voices(songData.song);
 				}
 			}
-			catch (e:Dynamic) {}
+			catch (_:Dynamic) {}
 
 			if (snd == null || snd.length <= 0)
 				return null;
 
-			var track:FlxSound = new FlxSound();
+			var track = new FlxSound();
 			track.loadEmbedded(snd);
 			#if FLX_PITCH
 			track.pitch = rate;
@@ -65,14 +65,14 @@ class SongSync
 
 		if (songData.needsVoices)
 		{
-			var playerFile:String = (bfVocals == null || bfVocals.length < 1) ? 'Player' : bfVocals;
-			var oppFile:String = (dadVocals == null || dadVocals.length < 1) ? 'Opponent' : dadVocals;
+			var playerFile = (bfVocals == null || bfVocals.length < 1) ? 'Player' : bfVocals;
+			var oppFile = (dadVocals == null || dadVocals.length < 1) ? 'Opponent' : dadVocals;
 			var lines = songData.strumLines;
-			var lineCount:Int = (lines != null && lines.length >= 2) ? lines.length : 2;
+			var lineCount = (lines != null && lines.length >= 2) ? lines.length : 2;
 
 			for (i in 0...lineCount)
 			{
-				var customSuffix:String = (lines != null && lines[i] != null) ? lines[i].vocalsSuffix : null;
+				var customSuffix = (lines != null && lines[i] != null) ? lines[i].vocalsSuffix : null;
 				var track:FlxSound = null;
 
 				if (customSuffix != null)
@@ -98,7 +98,7 @@ class SongSync
 		{
 			inst.loadEmbedded(Paths.inst(songData.song));
 		}
-		catch (e:Dynamic) {}
+		catch (_:Dynamic) {}
 		FlxG.sound.list.add(inst);
 	}
 
@@ -106,14 +106,14 @@ class SongSync
 	{
 		if (lineID >= 0 && lineID < lineVoices.length && lineVoices[lineID] != null)
 			return lineVoices[lineID];
-		if (vocals != null && vocals.length > 0 && (opponentVocals == null || opponentVocals.length <= 0))
+		if (vocals.length > 0 && opponentVocals.length <= 0)
 			return vocals;
 		return null;
 	}
 
 	public function setLineVolume(lineID:Int, vol:Float):Void
 	{
-		var track:FlxSound = getLineVoice(lineID);
+		var track = getLineVoice(lineID);
 		if (track != null) track.volume = vol;
 	}
 
@@ -150,7 +150,7 @@ class SongSync
 
 	public function setTime(time:Float, rate:Float):Void
 	{
-		var audioTime:Float = time - Conductor.offset;
+		var audioTime = time - Conductor.offset;
 		pause();
 
 		FlxG.sound.music.play(true, audioTime);
@@ -177,7 +177,7 @@ class SongSync
 	{
 		#if FLX_PITCH
 		for (track in voiceTracks)
-			if (track != null) track.pitch = rate;
+			track.pitch = rate;
 		if (FlxG.sound.music != null) FlxG.sound.music.pitch = rate;
 		#end
 	}
@@ -186,14 +186,14 @@ class SongSync
 	{
 		if (FlxG.sound.music != null) FlxG.sound.music.pause();
 		for (track in voiceTracks)
-			if (track != null) track.pause();
+			track.pause();
 	}
 
 	public function stop():Void
 	{
 		if (FlxG.sound.music != null) FlxG.sound.music.stop();
 		for (track in voiceTracks)
-			if (track != null) track.stop();
+			track.stop();
 	}
 
 	public function muteAndPause():Void
@@ -201,11 +201,8 @@ class SongSync
 		if (FlxG.sound.music != null) FlxG.sound.music.volume = 0;
 		for (track in voiceTracks)
 		{
-			if (track != null)
-			{
-				track.volume = 0;
-				track.pause();
-			}
+			track.volume = 0;
+			track.pause();
 		}
 	}
 }

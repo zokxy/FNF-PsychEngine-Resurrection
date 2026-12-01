@@ -10,7 +10,21 @@ class StrumNote extends FlxSprite
 	public var rgbShader:RGBShaderReference;
 	public var resetAnim:Float = 0;
 	private var noteData:Int = 0;
-	public var direction:Float = 90;
+	public var direction(default, set):Float = 90;
+	public var directionCos(default, null):Float = 0;
+	public var directionSin(default, null):Float = 1;
+
+	function set_direction(value:Float):Float
+	{
+		if (direction != value)
+		{
+			direction = value;
+			var rad:Float = value * Math.PI / 180;
+			directionCos = Math.cos(rad);
+			directionSin = Math.sin(rad);
+		}
+		return value;
+	}
 	public var downScroll:Bool = false;
 	public var sustainReduce:Bool = true;
 	private var player:Int;
@@ -32,10 +46,10 @@ class StrumNote extends FlxSprite
 		rgbShader.enabled = false;
 		if(PlayState.SONG != null && PlayState.SONG.disableNoteRGB) useRGBShader = false;
 		
-		var arr:Array<FlxColor> = ClientPrefs.data.arrowRGB[leData];
-		if(PlayState.isPixelStage) arr = ClientPrefs.data.arrowRGBPixel[leData];
-		
-		if(leData <= arr.length)
+		var rgbList:Array<Array<FlxColor>> = PlayState.isPixelStage ? ClientPrefs.data.arrowRGBPixel : ClientPrefs.data.arrowRGB;
+		var arr:Array<FlxColor> = (rgbList != null && rgbList.length > 0 && leData >= 0) ? rgbList[leData % rgbList.length] : null;
+
+		if (arr != null && arr.length >= 3)
 		{
 			@:bypassAccessor
 			{

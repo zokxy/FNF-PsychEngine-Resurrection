@@ -26,6 +26,8 @@ class MusicBeatSubstate extends FlxSubState
 	public var scripts:StateScriptManager;
 	public var allowStateScripts:Null<Bool> = null;
 	var _scriptsPostCalled:Bool = false;
+	var _updateArgs:Array<Dynamic> = [0.0];
+	var _beatArgs:Array<Dynamic> = [0];
 	private var controls(get, never):Controls;
 
 	inline function get_controls():Controls
@@ -93,7 +95,8 @@ class MusicBeatSubstate extends FlxSubState
 		{
 			ensureScriptsPost();
 			scripts.flushReload();
-			if (scripts.call('onUpdate', [elapsed]) == StateScript.Function_Stop)
+			_updateArgs[0] = elapsed;
+			if (scripts.call('onUpdate', _updateArgs) == StateScript.Function_Stop)
 				return;
 		}
 
@@ -107,15 +110,20 @@ class MusicBeatSubstate extends FlxSubState
 
 		if (scripts != null)
 		{
-			scripts.call('onUpdatePost', [elapsed]);
+			_updateArgs[0] = elapsed;
+			scripts.call('onUpdatePost', _updateArgs);
 			scripts.flushReload();
 		}
 	}
 
 	public function stepHit():Void
 	{
-		if (scripts != null && scripts.call('onStepHit', [curStep]) == StateScript.Function_Stop)
-			return;
+		if (scripts != null)
+		{
+			_beatArgs[0] = curStep;
+			if (scripts.call('onStepHit', _beatArgs) == StateScript.Function_Stop)
+				return;
+		}
 
 		if (curStep % 4 == 0)
 			beatHit();
@@ -123,12 +131,22 @@ class MusicBeatSubstate extends FlxSubState
 
 	public function beatHit():Void
 	{
-		if (scripts != null) scripts.call('onBeatHit', [curBeat]);
+		if (scripts != null)
+		{
+			_beatArgs[0] = curBeat;
+			if (scripts.call('onBeatHit', _beatArgs) == StateScript.Function_Stop)
+				return;
+		}
 	}
 
 	public function sectionHit():Void
 	{
-		if (scripts != null) scripts.call('onSectionHit', [curSection]);
+		if (scripts != null)
+		{
+			_beatArgs[0] = curSection;
+			if (scripts.call('onSectionHit', _beatArgs) == StateScript.Function_Stop)
+				return;
+		}
 	}
 
 	private function updateSection():Void

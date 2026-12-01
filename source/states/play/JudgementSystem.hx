@@ -38,7 +38,7 @@ class JudgementSystem extends FlxSpriteGroup
 
 	public function cachePopUps():Void
 	{
-		var uiFolder:String = (PlayState.stageUI != "normal") ? PlayState.uiPrefix + "UI/" : "";
+		var uiFolder = PlayState.stageUI != "normal" ? PlayState.uiPrefix + "UI/" : "";
 		for (rating in ratingsData)
 			Paths.image(uiFolder + rating.image + PlayState.uiPostfix);
 		for (i in 0...10)
@@ -47,7 +47,7 @@ class JudgementSystem extends FlxSpriteGroup
 
 	function acquirePopUp(graphicPath:String, antialias:Bool):FlxSprite
 	{
-		var spr:FlxSprite = recycle(FlxSprite);
+		var spr = recycle(FlxSprite);
 		FlxTween.cancelTweensOf(spr);
 		spr.loadGraphic(Paths.image(graphicPath));
 		spr.alpha = 1;
@@ -62,7 +62,7 @@ class JudgementSystem extends FlxSpriteGroup
 
 	public function popUpScore(note:Note, playbackRate:Float, cpuControlled:Bool, onSplash:Note->Void, onRecalc:Void->Void):Void
 	{
-		var noteDiff:Float = Math.abs(note.strumTime - Conductor.songPosition + ClientPrefs.data.ratingOffset);
+		var noteDiff = Math.abs(note.strumTime - Conductor.songPosition + ClientPrefs.data.ratingOffset);
 
 		if (!ClientPrefs.data.comboStacking && members.length > 0)
 		{
@@ -76,7 +76,7 @@ class JudgementSystem extends FlxSpriteGroup
 			}
 		}
 
-		var daRating:Rating = Conductor.judgeNote(ratingsData, noteDiff / playbackRate);
+		var daRating = Conductor.judgeNote(ratingsData, noteDiff / playbackRate);
 
 		totalNotesHit += daRating.ratingMod;
 		note.ratingMod = daRating.ratingMod;
@@ -102,23 +102,23 @@ class JudgementSystem extends FlxSpriteGroup
 
 	function spawnPopUpSprites(daRating:Rating, playbackRate:Float):Void
 	{
-		var placement:Float = FlxG.width * 0.35;
-		var uiFolder:String = "";
-		var antialias:Bool = ClientPrefs.data.antialiasing;
+		var placement = FlxG.width * 0.35;
+		var uiFolder = "";
+		var antialias = ClientPrefs.data.antialiasing;
 		if (PlayState.stageUI != "normal")
 		{
 			uiFolder = PlayState.uiPrefix + "UI/";
 			antialias = !PlayState.isPixelStage;
 		}
 
-		var rating:FlxSprite = acquirePopUp(uiFolder + daRating.image + PlayState.uiPostfix, antialias);
+		var rating = acquirePopUp(uiFolder + daRating.image + PlayState.uiPostfix, antialias);
 		rating.screenCenter();
 		rating.x = placement - 40 + ClientPrefs.data.comboOffset[0];
 		rating.y -= 60 + ClientPrefs.data.comboOffset[1];
 		rating.acceleration.y = 550 * playbackRate * playbackRate;
 		rating.velocity.y = -FlxG.random.int(140, 175) * playbackRate;
 		rating.velocity.x = -FlxG.random.int(0, 10) * playbackRate;
-		rating.visible = (!ClientPrefs.data.hideHud && showRating);
+		rating.visible = !ClientPrefs.data.hideHud && showRating;
 
 		if (!PlayState.isPixelStage)
 			rating.setGraphicSize(Std.int(rating.width * 0.7));
@@ -131,16 +131,15 @@ class JudgementSystem extends FlxSpriteGroup
 			startDelay: Conductor.crochet * 0.001 / playbackRate
 		});
 
-		var xThing:Float = 0;
+		var xThing = 0.0;
 		if (showComboNum)
 		{
-			var daLoop:Int = 0;
-			var separatedScore:String = Std.string(combo).lpad('0', 3);
+			var separatedScore = Std.string(combo).lpad('0', 3);
 			for (i in 0...separatedScore.length)
 			{
-				var numScore:FlxSprite = acquirePopUp(uiFolder + 'num' + Std.parseInt(separatedScore.charAt(i)) + PlayState.uiPostfix, antialias);
+				var numScore = acquirePopUp(uiFolder + 'num' + separatedScore.charAt(i) + PlayState.uiPostfix, antialias);
 				numScore.screenCenter();
-				numScore.x = placement + (43 * daLoop) - 90 + ClientPrefs.data.comboOffset[2];
+				numScore.x = placement + (43 * i) - 90 + ClientPrefs.data.comboOffset[2];
 				numScore.y += 80 - ClientPrefs.data.comboOffset[3];
 
 				if (!PlayState.isPixelStage) numScore.setGraphicSize(Std.int(numScore.width * 0.5));
@@ -156,14 +155,13 @@ class JudgementSystem extends FlxSpriteGroup
 					startDelay: Conductor.crochet * 0.002 / playbackRate
 				});
 
-				daLoop++;
 				if (numScore.x > xThing) xThing = numScore.x;
 			}
 		}
 
 		if (showCombo)
 		{
-			var comboSpr:FlxSprite = acquirePopUp(uiFolder + 'combo' + PlayState.uiPostfix, antialias);
+			var comboSpr = acquirePopUp(uiFolder + 'combo' + PlayState.uiPostfix, antialias);
 			comboSpr.screenCenter();
 			comboSpr.x = xThing > 0 ? xThing + 50 : placement + ClientPrefs.data.comboOffset[0];
 			comboSpr.y += 60 - ClientPrefs.data.comboOffset[1];
@@ -214,10 +212,10 @@ class JudgementSystem extends FlxSpriteGroup
 
 	public function calcFullCombo():Void
 	{
-		var sicks:Int = ratingsData[0].hits;
-		var goods:Int = ratingsData[1].hits;
-		var bads:Int = ratingsData[2].hits;
-		var shits:Int = ratingsData[3].hits;
+		var sicks = ratingsData[0].hits;
+		var goods = ratingsData[1].hits;
+		var bads = ratingsData[2].hits;
+		var shits = ratingsData[3].hits;
 
 		ratingFC = "";
 		if (songMisses == 0)
@@ -234,10 +232,10 @@ class JudgementSystem extends FlxSpriteGroup
 
 	public function formatScoreText(instakillOnMiss:Bool):String
 	{
-		var str:String = Language.getPhrase('rating_$ratingName', ratingName);
+		var str = Language.getPhrase('rating_$ratingName', ratingName);
 		if (totalPlayed != 0)
 		{
-			var percent:Float = CoolUtil.floorDecimal(ratingPercent * 100, 2);
+			var percent = CoolUtil.floorDecimal(ratingPercent * 100, 2);
 			str += ' (${percent}%) - ' + Language.getPhrase(ratingFC);
 		}
 
@@ -248,52 +246,67 @@ class JudgementSystem extends FlxSpriteGroup
 
 	public function findHitNote(notes:FlxTypedGroup<Note>, key:Int, onInvalidate:Note->Void, ?canHitNote:Note->Bool):Note
 	{
-		var inputNotes:Array<Note> = notes.members.filter(function(n:Note):Bool
-		{
-			var canHit:Bool = n != null && !strumsBlocked[n.noteData] && n.canBeHit && n.mustPress && !n.tooLate && !n.wasGoodHit && !n.blockHit;
-			if (canHit && canHitNote != null && !canHitNote(n)) return false;
-			return canHit && !n.isSustainNote && n.noteData == key;
-		});
-		if (inputNotes.length == 0) return null;
+		if (strumsBlocked[key] == true) return null;
 
-		inputNotes.sort(sortHitNotes);
-		var frontNote:Note = inputNotes[0];
+		var members = notes.members;
+		var first:Note = null;
+		var second:Note = null;
 
-		if (inputNotes.length > 1)
+		for (i in 0...members.length)
 		{
-			var doubleNote:Note = inputNotes[1];
-			if (doubleNote.noteData == frontNote.noteData)
+			var n = members[i];
+			if (n == null || n.isSustainNote || n.noteData != key || !n.canBeHit || !n.mustPress || n.tooLate || n.wasGoodHit || n.blockHit)
+				continue;
+			if (canHitNote != null && !canHitNote(n))
+				continue;
+
+			if (first == null || sortHitNotes(n, first) < 0)
 			{
-				if (Math.abs(doubleNote.strumTime - frontNote.strumTime) < 1.0)
-					onInvalidate(doubleNote);
-				else if (doubleNote.strumTime < frontNote.strumTime)
-					frontNote = doubleNote;
+				second = first;
+				first = n;
+			}
+			else if (second == null || sortHitNotes(n, second) < 0)
+			{
+				second = n;
 			}
 		}
-		return frontNote;
+
+		if (first == null) return null;
+
+		if (second != null)
+		{
+			if (Math.abs(second.strumTime - first.strumTime) < 1.0)
+				onInvalidate(second);
+			else if (second.strumTime < first.strumTime)
+				first = second;
+		}
+		return first;
 	}
 
 	public function checkSustainHolds(notes:FlxTypedGroup<Note>, holdArray:Array<Bool>, guitarHeroSustains:Bool, onHit:Note->Void, ?canHitNote:Note->Bool):Void
 	{
 		if (notes.length <= 0) return;
-		for (n in notes)
+		var members = notes.members;
+		for (i in 0...members.length)
 		{
-			var canHit:Bool = (n != null && !strumsBlocked[n.noteData] && n.canBeHit
-				&& n.mustPress && !n.tooLate && !n.wasGoodHit && !n.blockHit);
+			var n = members[i];
+			if (n == null || !n.isSustainNote || !n.canBeHit || !n.mustPress || n.tooLate || n.wasGoodHit || n.blockHit)
+				continue;
+			if (!holdArray[n.noteData] || strumsBlocked[n.noteData] == true)
+				continue;
+			if (guitarHeroSustains && (n.parent == null || !n.parent.wasGoodHit))
+				continue;
+			if (canHitNote != null && !canHitNote(n))
+				continue;
 
-			if (canHit && canHitNote != null && !canHitNote(n)) continue;
-			if (guitarHeroSustains)
-				canHit = canHit && n.parent != null && n.parent.wasGoodHit;
-
-			if (canHit && n.isSustainNote && holdArray[n.noteData])
-				onHit(n);
+			onHit(n);
 		}
 	}
 
 	public static function sortHitNotes(a:Note, b:Note):Int
 	{
 		if (a.lowPriority && !b.lowPriority) return 1;
-		else if (!a.lowPriority && b.lowPriority) return -1;
+		if (!a.lowPriority && b.lowPriority) return -1;
 		return FlxSort.byValues(FlxSort.ASCENDING, a.strumTime, b.strumTime);
 	}
 
@@ -303,7 +316,8 @@ class JudgementSystem extends FlxSpriteGroup
 		{
 			for (i in 0...arr.length)
 			{
-				var note:Array<FlxKey> = Controls.instance.keyboardBinds[arr[i]];
+				var note = Controls.instance.keyboardBinds[arr[i]];
+				if (note == null) continue;
 				for (noteKey in note)
 					if (key == noteKey) return i;
 			}

@@ -40,7 +40,7 @@ class MemoryManager
 		if (bitmap == null || !ClientPrefs.data.cacheOnGPU) return false;
 		if (FlxG.stage == null || FlxG.stage.context3D == null) return false;
 		if (isCPUProtected(key)) return false;
-		return (bitmap.width >= minGPUTextureSize || bitmap.height >= minGPUTextureSize);
+		return bitmap.width >= minGPUTextureSize || bitmap.height >= minGPUTextureSize;
 	}
 
 	public static function tryPushToGPU(key:String, bitmap:BitmapData):Bool
@@ -50,7 +50,7 @@ class MemoryManager
 		{
 			bitmap.lock();
 			@:privateAccess
-			if (bitmap.__texture == null)
+			if (bitmap.__texture == null && bitmap.image != null)
 			{
 				bitmap.image.premultiplied = true;
 				bitmap.getTexture(FlxG.stage.context3D);
@@ -63,7 +63,7 @@ class MemoryManager
 			bitmap.unlock();
 			return true;
 		}
-		catch (e:Dynamic)
+		catch (_:Dynamic)
 		{
 			try { bitmap.unlock(); } catch (_:Dynamic) {}
 			return false;
@@ -74,19 +74,17 @@ class MemoryManager
 	{
 		if (graphic == null) return;
 
-		var key:String = cacheKey != null ? cacheKey : graphic.key;
+		var key = cacheKey != null ? cacheKey : graphic.key;
 		graphic.persist = false;
 		graphic.destroyOnNoUse = true;
 
 		if (graphic.bitmap != null)
 		{
 			@:privateAccess
+			if (graphic.bitmap.__texture != null)
 			{
-				if (graphic.bitmap.__texture != null)
-				{
-					try { graphic.bitmap.__texture.dispose(); } catch (_:Dynamic) {}
-					graphic.bitmap.__texture = null;
-				}
+				try { graphic.bitmap.__texture.dispose(); } catch (_:Dynamic) {}
+				graphic.bitmap.__texture = null;
 			}
 			try { graphic.bitmap.disposeImage(); } catch (_:Dynamic) {}
 			try { graphic.bitmap.dispose(); } catch (_:Dynamic) {}
@@ -102,12 +100,10 @@ class MemoryManager
 	{
 		if (sound == null) return;
 		@:privateAccess
+		if (sound.__buffer != null)
 		{
-			if (sound.__buffer != null)
-			{
-				try { sound.__buffer.dispose(); } catch (_:Dynamic) {}
-				sound.__buffer = null;
-			}
+			try { sound.__buffer.dispose(); } catch (_:Dynamic) {}
+			sound.__buffer = null;
 		}
 		try { sound.close(); } catch (_:Dynamic) {}
 		if (cacheKey != null)
@@ -116,7 +112,7 @@ class MemoryManager
 
 	public static function estimateTextureBytes():Float
 	{
-		var total:Float = 0;
+		var total = 0.0;
 		@:privateAccess
 		for (g in FlxG.bitmap._cache)
 		{
@@ -128,7 +124,7 @@ class MemoryManager
 
 	public static function estimateFilterBufferBytes():Float
 	{
-		var total:Float = 0;
+		var total = 0.0;
 		function count(s:openfl.display.DisplayObject):Void
 		{
 			if (s == null) return;
@@ -146,9 +142,9 @@ class MemoryManager
 		return total;
 	}
 
-	public static function report(topN:Int = 30):Void //checkcheckerchek
+	public static function report(topN:Int = 30):Void
 	{
-		#if sys
+		#if (sys && debug)
 		try
 		{
 			var list:Array<{key:String, w:Int, h:Int, bytes:Float}> = [];
@@ -158,10 +154,10 @@ class MemoryManager
 				if (g == null || g.bitmap == null) continue;
 				list.push({key: key, w: g.bitmap.width, h: g.bitmap.height, bytes: g.bitmap.width * g.bitmap.height * 4.0});
 			}
-			list.sort(function(a, b) return a.bytes < b.bytes ? 1 : (a.bytes > b.bytes ? -1 : 0));
+			list.sort((a, b) -> a.bytes < b.bytes ? 1 : (a.bytes > b.bytes ? -1 : 0));
 
-			var mb = function(b:Float) return Std.string(Math.round(b / 1048576 * 10) / 10) + ' MB';
-			var out:String = 'Window: ${FlxG.stage.stageWidth}x${FlxG.stage.stageHeight} | game: ${FlxG.width}x${FlxG.height}\n';
+			var mb = (b:Float) -> '${Math.round(b / 1048576 * 10) / 10} MB';
+			var out = 'Window: ${FlxG.stage.stageWidth}x${FlxG.stage.stageHeight} | game: ${FlxG.width}x${FlxG.height}\n';
 			out += 'Textures in cache: ${list.length} (~${mb(estimateTextureBytes())})\n';
 			out += 'Filter/shader camera buffers: ~${mb(estimateFilterBufferBytes())}\n';
 			out += 'Haxe heap: ${mb(getMemoryUsageBytes())}\n\n--- heaviest textures ---\n';
@@ -201,19 +197,15 @@ class MemoryManager
 			Gc.enable(true);
 			gcPausedInGameplay = false;
 		}
-		collect(compact);
-		#else
-		collect(compact);
 		#end
+		collect(compact);
 	}
 
 	public static function checkGameplayBudget():Void
 	{
 		#if cpp
 		if (!gcPausedInGameplay) return;
-		var current:Float = Gc.memInfo64(Gc.MEM_INFO_USAGE);
-		var capBytes:Float = gameplayMemoryCapMB * 1024.0 * 1024.0;
-		if (current - _gameplayBaselineBytes > capBytes)
+		if (Gc.memInfo64(Gc.MEM_INFO_USAGE) - _gameplayBaselineBytes > gameplayMemoryCapMB * 1048576.0)
 		{
 			Gc.enable(true);
 			Gc.run(false);
@@ -226,7 +218,7 @@ class MemoryManager
 	public static function collect(compact:Bool = false):Void
 	{
 		#if cpp
-		var wasPaused:Bool = gcPausedInGameplay;
+		var wasPaused = gcPausedInGameplay;
 		if (wasPaused) Gc.enable(true);
 		Gc.run(true);
 		if (compact) Gc.compact();

@@ -35,30 +35,30 @@ class AudioSync
 			return songPosition;
 		}
 
-		var now:Float = Timer.stamp();
-		var dt:Float = lastStamp > 0 ? (now - lastStamp) : 0;
+		var now = Timer.stamp();
+		var dt = lastStamp > 0 ? now - lastStamp : 0.0;
 		lastStamp = now;
 
-		var spike:Bool = dt < 0 || dt > 0.1;
+		var spike = dt < 0 || dt > 0.1;
 		if (!spike)
 		{
 			songPosition += dt * 1000.0 * playbackRate;
 			if (pendingDrift != 0)
 			{
-				var nextDrift:Float = CoolUtil.expLerp(pendingDrift, 0, softCorrectionRate, dt);
+				var nextDrift = CoolUtil.expLerp(pendingDrift, 0, softCorrectionRate, dt);
 				songPosition += pendingDrift - nextDrift;
 				pendingDrift = Math.abs(nextDrift) < 0.05 ? 0 : nextDrift;
 			}
 		}
 
-		var musicTime:Float = music.time;
-		var targetPos:Float = musicTime + offset;
+		var musicTime = music.time;
+		var targetPos = musicTime + offset;
 
 		if (spike || musicTime != lastMusicTime)
 		{
 			lastMusicTime = musicTime;
-			var drift:Float = targetPos - songPosition;
-			var absDrift:Float = Math.abs(drift);
+			var drift = targetPos - songPosition;
+			var absDrift = Math.abs(drift);
 
 			if (spike || absDrift >= hardSnapMs)
 			{
@@ -66,14 +66,9 @@ class AudioSync
 				pendingDrift = 0;
 				checkVocals(music, voiceTracks, playbackRate, now, true);
 			}
-			else if (absDrift >= softDeadzoneMs)
-			{
-				pendingDrift = drift;
-				checkVocals(music, voiceTracks, playbackRate, now, false);
-			}
 			else
 			{
-				pendingDrift = 0;
+				pendingDrift = absDrift >= softDeadzoneMs ? drift : 0;
 				checkVocals(music, voiceTracks, playbackRate, now, false);
 			}
 		}
@@ -88,8 +83,8 @@ class AudioSync
 		if (!force && now - lastResyncStamp < resyncCooldown)
 			return false;
 
-		var musicTime:Float = music.time;
-		var synced:Bool = false;
+		var musicTime = music.time;
+		var synced = false;
 
 		for (track in voiceTracks)
 		{
@@ -118,7 +113,7 @@ class AudioSync
 		music.pitch = playbackRate;
 		#end
 
-		var musicTime:Float = music.time;
+		var musicTime = music.time;
 		if (voiceTracks != null)
 		{
 			for (track in voiceTracks)

@@ -620,10 +620,6 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		gameOverRetryInputText.text = PlayState.SONG.gameOverEnd;
 
 		noRGBCheckBox.checked = (PlayState.SONG.disableNoteRGB == true);
-		if (PlayState.SONG.vsliceSustains == null)
-			PlayState.SONG.vsliceSustains = true;
-		vsliceSustainsCheckBox.checked = (PlayState.SONG.vsliceSustains == true);
-
 		noteTextureInputText.text = PlayState.SONG.arrowSkin;
 		noteSplashesInputText.text = PlayState.SONG.splashSkin;
 
@@ -5740,6 +5736,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 	// Ported from the old chart editor
 	var wavData:Array<Array<Array<Float>>> = [[[0], [0]], [[0], [0]]];
+	var _waveRect:Rectangle = new Rectangle();
 	function drawWaveformStrip(sound:FlxSound, startX:Int, stripWidth:Int, height:Int, color:FlxColor):Void
 	{
 		#if (lime_cffi && !macro)
@@ -5752,23 +5749,27 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		wavData[1][1].resize(0);
 
 		@:privateAccess
-		var buffer:AudioBuffer = sound._sound.__buffer;
+		var buffer = sound._sound.__buffer;
 		wavData = waveformData(buffer, cachedSectionTimes[curSec] - Conductor.offset, cachedSectionTimes[curSec + 1] - Conductor.offset, 1, wavData, height);
 
-		var hSize:Int = Std.int(stripWidth / 2);
-		var leftLength:Int = (wavData[0][0].length > wavData[0][1].length ? wavData[0][0].length : wavData[0][1].length);
-		var rightLength:Int = (wavData[1][0].length > wavData[1][1].length ? wavData[1][0].length : wavData[1][1].length);
-		var length:Int = leftLength > rightLength ? leftLength : rightLength;
+		var hSize = Std.int(stripWidth / 2);
+		var leftLength = wavData[0][0].length > wavData[0][1].length ? wavData[0][0].length : wavData[0][1].length;
+		var rightLength = wavData[1][0].length > wavData[1][1].length ? wavData[1][0].length : wavData[1][1].length;
+		var length = leftLength > rightLength ? leftLength : rightLength;
+		var scale = stripWidth / 1.12;
 
+		waveformSprite.pixels.lock();
 		for (index in 0...length)
 		{
-			var lmin:Float = FlxMath.bound(((index < wavData[0][0].length) ? wavData[0][0][index] : 0) * (stripWidth / 1.12), -hSize, hSize) / 2;
-			var lmax:Float = FlxMath.bound(((index < wavData[0][1].length) ? wavData[0][1][index] : 0) * (stripWidth / 1.12), -hSize, hSize) / 2;
-			var rmin:Float = FlxMath.bound(((index < wavData[1][0].length) ? wavData[1][0][index] : 0) * (stripWidth / 1.12), -hSize, hSize) / 2;
-			var rmax:Float = FlxMath.bound(((index < wavData[1][1].length) ? wavData[1][1][index] : 0) * (stripWidth / 1.12), -hSize, hSize) / 2;
+			var lmin = FlxMath.bound((index < wavData[0][0].length ? wavData[0][0][index] : 0) * scale, -hSize, hSize) / 2;
+			var lmax = FlxMath.bound((index < wavData[0][1].length ? wavData[0][1][index] : 0) * scale, -hSize, hSize) / 2;
+			var rmin = FlxMath.bound((index < wavData[1][0].length ? wavData[1][0][index] : 0) * scale, -hSize, hSize) / 2;
+			var rmax = FlxMath.bound((index < wavData[1][1].length ? wavData[1][1][index] : 0) * scale, -hSize, hSize) / 2;
 
-			waveformSprite.pixels.fillRect(new Rectangle(startX + hSize - (lmin + rmin), index, (lmin + rmin) + (lmax + rmax), 1), color);
+			_waveRect.setTo(startX + hSize - (lmin + rmin), index, (lmin + rmin) + (lmax + rmax), 1);
+			waveformSprite.pixels.fillRect(_waveRect, color);
 		}
+		waveformSprite.pixels.unlock();
 		#end
 	}
 
@@ -5789,9 +5790,10 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		{
 			waveformSprite.pixels.dispose();
 			waveformSprite.pixels.disposeImage();
-			waveformSprite.makeGraphic(width, height, 0x00FFFFFF);
+			waveformSprite.makeGraphic(width, height, 0x00FFFFFF, true);
 		}
-		waveformSprite.pixels.fillRect(new Rectangle(0, 0, width, height), 0x00FFFFFF);
+		_waveRect.setTo(0, 0, width, height);
+		waveformSprite.pixels.fillRect(_waveRect, 0x00FFFFFF);
 
 		if(waveformTarget == PER_LINE)
 		{

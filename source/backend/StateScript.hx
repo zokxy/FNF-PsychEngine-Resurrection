@@ -50,6 +50,33 @@ class StateScript
 	public static final Function_Continue:Dynamic = "##STATE_SCRIPT_CONTINUE";
 	public static var allowFileSystem:Bool = #if debug true #else false #end;
 
+	static final _emptyArgs:Array<Dynamic> = [];
+	static final _axes = {X: FlxAxes.X, Y: FlxAxes.Y, XY: FlxAxes.XY};
+	static final _textAlign = {LEFT: FlxTextAlign.LEFT, CENTER: FlxTextAlign.CENTER, RIGHT: FlxTextAlign.RIGHT, JUSTIFY: FlxTextAlign.JUSTIFY};
+	static final _borderStyle = {NONE: FlxTextBorderStyle.NONE, SHADOW: FlxTextBorderStyle.SHADOW, OUTLINE: FlxTextBorderStyle.OUTLINE, OUTLINE_FAST: FlxTextBorderStyle.OUTLINE_FAST};
+	static final _colors = {
+		TRANSPARENT: FlxColor.TRANSPARENT,
+		WHITE: FlxColor.WHITE,
+		GRAY: FlxColor.GRAY,
+		BLACK: FlxColor.BLACK,
+		GREEN: FlxColor.GREEN,
+		LIME: FlxColor.LIME,
+		YELLOW: FlxColor.YELLOW,
+		ORANGE: FlxColor.ORANGE,
+		RED: FlxColor.RED,
+		PURPLE: FlxColor.PURPLE,
+		BLUE: FlxColor.BLUE,
+		BROWN: FlxColor.BROWN,
+		PINK: FlxColor.PINK,
+		MAGENTA: FlxColor.MAGENTA,
+		CYAN: FlxColor.CYAN,
+		fromRGB: FlxColor.fromRGB,
+		fromRGBFloat: FlxColor.fromRGBFloat,
+		fromHSB: FlxColor.fromHSB,
+		fromString: FlxColor.fromString,
+		interpolate: FlxColor.interpolate
+	};
+
 	public var path:String;
 	public var target:FlxState;
 	public var active:Bool = true;
@@ -69,7 +96,7 @@ class StateScript
 		#if HSCRIPT_ALLOWED
 		try
 		{
-			var code:String = #if sys File.getContent(path) #else Assets.getText(path) #end;
+			var code = #if sys File.getContent(path) #else Assets.getText(path) #end;
 			var cfg:RawIrisConfig = {name: path, autoRun: false, autoPreset: true};
 			iris = new Iris(code, cfg);
 			bindGlobals();
@@ -99,14 +126,30 @@ class StateScript
 
 	function trackTween(twn:FlxTween):FlxTween
 	{
-		if (twn != null && !trackedTweens.contains(twn))
+		if (twn == null) return null;
+		var i = trackedTweens.length - 1;
+		while (i >= 0)
+		{
+			if (trackedTweens[i].finished)
+				trackedTweens.splice(i, 1);
+			i--;
+		}
+		if (!trackedTweens.contains(twn))
 			trackedTweens.push(twn);
 		return twn;
 	}
 
 	function trackTimer(tmr:FlxTimer):FlxTimer
 	{
-		if (tmr != null && !trackedTimers.contains(tmr))
+		if (tmr == null) return null;
+		var i = trackedTimers.length - 1;
+		while (i >= 0)
+		{
+			if (trackedTimers[i].finished)
+				trackedTimers.splice(i, 1);
+			i--;
+		}
+		if (!trackedTimers.contains(tmr))
 			trackedTimers.push(tmr);
 		return tmr;
 	}
@@ -114,8 +157,6 @@ class StateScript
 	function bindGlobals():Void
 	{
 		#if HSCRIPT_ALLOWED
-		if (iris == null) return;
-
 		iris.set('Function_Stop', Function_Stop);
 		iris.set('Function_Continue', Function_Continue);
 
@@ -188,31 +229,10 @@ class StateScript
 			completeTweensOf: FlxTween.completeTweensOf
 		});
 
-		iris.set('FlxAxes', {X: FlxAxes.X, Y: FlxAxes.Y, XY: FlxAxes.XY});
-		iris.set('FlxTextAlign', {LEFT: FlxTextAlign.LEFT, CENTER: FlxTextAlign.CENTER, RIGHT: FlxTextAlign.RIGHT, JUSTIFY: FlxTextAlign.JUSTIFY});
-		iris.set('FlxTextBorderStyle', {NONE: FlxTextBorderStyle.NONE, SHADOW: FlxTextBorderStyle.SHADOW, OUTLINE: FlxTextBorderStyle.OUTLINE, OUTLINE_FAST: FlxTextBorderStyle.OUTLINE_FAST});
-		iris.set('FlxColor', {
-			TRANSPARENT: FlxColor.TRANSPARENT,
-			WHITE: FlxColor.WHITE,
-			GRAY: FlxColor.GRAY,
-			BLACK: FlxColor.BLACK,
-			GREEN: FlxColor.GREEN,
-			LIME: FlxColor.LIME,
-			YELLOW: FlxColor.YELLOW,
-			ORANGE: FlxColor.ORANGE,
-			RED: FlxColor.RED,
-			PURPLE: FlxColor.PURPLE,
-			BLUE: FlxColor.BLUE,
-			BROWN: FlxColor.BROWN,
-			PINK: FlxColor.PINK,
-			MAGENTA: FlxColor.MAGENTA,
-			CYAN: FlxColor.CYAN,
-			fromRGB: FlxColor.fromRGB,
-			fromRGBFloat: FlxColor.fromRGBFloat,
-			fromHSB: FlxColor.fromHSB,
-			fromString: FlxColor.fromString,
-			interpolate: FlxColor.interpolate
-		});
+		iris.set('FlxAxes', _axes);
+		iris.set('FlxTextAlign', _textAlign);
+		iris.set('FlxTextBorderStyle', _borderStyle);
+		iris.set('FlxColor', _colors);
 
 		iris.set('Paths', Paths);
 		iris.set('MemoryManager', MemoryManager);
@@ -256,7 +276,7 @@ class StateScript
 	public function set(name:String, value:Dynamic):Void
 	{
 		#if HSCRIPT_ALLOWED
-		if (active && iris != null)
+		if (active)
 			iris.set(name, value);
 		#end
 	}
@@ -264,7 +284,7 @@ class StateScript
 	public function exists(funcName:String):Bool
 	{
 		#if HSCRIPT_ALLOWED
-		return active && iris != null && iris.exists(funcName);
+		return active && iris.exists(funcName);
 		#else
 		return false;
 		#end
@@ -273,12 +293,12 @@ class StateScript
 	public function call(funcName:String, ?args:Array<Dynamic>):Dynamic
 	{
 		#if HSCRIPT_ALLOWED
-		if (!active || iris == null || !iris.exists(funcName))
+		if (!active || !iris.exists(funcName))
 			return Function_Continue;
 
 		try
 		{
-			var res = iris.call(funcName, args != null ? args : []);
+			var res = iris.call(funcName, args != null ? args : _emptyArgs);
 			return res != null ? res.returnValue : Function_Continue;
 		}
 		catch (e:IrisError)
@@ -301,19 +321,18 @@ class StateScript
 		active = false;
 
 		for (twn in trackedTweens)
-			if (twn != null && !twn.finished) twn.cancel();
+			if (!twn.finished) twn.cancel();
 		trackedTweens = [];
 
 		for (tmr in trackedTimers)
-			if (tmr != null && !tmr.finished) tmr.cancel();
+			if (!tmr.finished) tmr.cancel();
 		trackedTimers = [];
 
 		if (removeTracked && target != null)
 		{
 			for (obj in trackedObjects)
 			{
-				if (obj == null) continue;
-				var inState:Bool = target.members != null && target.members.contains(obj);
+				var inState = target.members != null && target.members.contains(obj);
 				if (inState) target.remove(obj, true);
 				if (inState || obj.exists)
 				{
@@ -323,6 +342,7 @@ class StateScript
 			}
 		}
 		trackedObjects = [];
+		target = null;
 
 		#if HSCRIPT_ALLOWED
 		if (iris != null)

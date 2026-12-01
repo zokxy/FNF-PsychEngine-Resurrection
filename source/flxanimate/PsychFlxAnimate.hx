@@ -1,6 +1,5 @@
 package flxanimate;
 
-import flixel.util.FlxDestroyUtil;
 import flixel.system.FlxAssets.FlxGraphicAsset;
 import flxanimate.frames.FlxAnimateFrames;
 import flxanimate.data.AnimationData;
@@ -8,39 +7,40 @@ import flxanimate.FlxAnimate as OriginalFlxAnimate;
 
 class PsychFlxAnimate extends OriginalFlxAnimate
 {
+	public var stableFlip:Bool = false;
+	var _flipBaseW:Float = 0;
+	var _flipBaseH:Float = 0;
+	var _flipBoundReady:Bool = false;
+
 	public function loadAtlasEx(img:FlxGraphicAsset, pathOrStr:String = null, myJson:Dynamic = null)
 	{
-		var animJson:AnimAtlas = null;
-		if(myJson is String)
+		var animJson:AnimAtlas;
+		if (myJson is String)
 		{
-			var trimmed:String = pathOrStr.trim();
-			trimmed = trimmed.substr(trimmed.length - 5).toLowerCase();
-
-			if(trimmed == '.json') myJson = File.getContent(myJson); //is a path
-			animJson = cast haxe.Json.parse(_removeBOM(myJson));
+			var str:String = myJson;
+			if (str.trim().toLowerCase().endsWith('.json'))
+				str = File.getContent(str);
+			animJson = cast haxe.Json.parse(_removeBOM(str));
 		}
 		else animJson = cast myJson;
 
 		var isXml:Null<Bool> = null;
 		var myData:Dynamic = pathOrStr;
+		var lower = pathOrStr.trim().toLowerCase();
 
-		var trimmed:String = pathOrStr.trim();
-		trimmed = trimmed.substr(trimmed.length - 5).toLowerCase();
-
-		if(trimmed == '.json') //Path is json
+		if (lower.endsWith('.json'))
 		{
 			myData = File.getContent(pathOrStr);
 			isXml = false;
 		}
-		else if (trimmed.substr(1) == '.xml') //Path is xml
+		else if (lower.endsWith('.xml'))
 		{
 			myData = File.getContent(pathOrStr);
 			isXml = true;
 		}
 		myData = _removeBOM(myData);
 
-		// Automatic if everything else fails
-		switch(isXml)
+		switch (isXml)
 		{
 			case true:
 				myData = Xml.parse(myData);
@@ -51,27 +51,19 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 				{
 					myData = haxe.Json.parse(myData);
 					isXml = false;
-					//trace('JSON parsed successfully!');
 				}
-				catch(e)
+				catch (_)
 				{
 					myData = Xml.parse(myData);
 					isXml = true;
-					//trace('XML parsed successfully!');
 				}
 		}
 
 		anim._loadAtlas(animJson);
-		if(!isXml) frames = FlxAnimateFrames.fromSpriteMap(cast myData, img);
-		else frames = FlxAnimateFrames.fromSparrow(cast myData, img);
+		frames = isXml ? FlxAnimateFrames.fromSparrow(cast myData, img) : FlxAnimateFrames.fromSpriteMap(cast myData, img);
 		origin = anim.curInstance.symbol.transformationPoint;
 		resetFlipBounds();
 	}
-
-	public var stableFlip:Bool = false;
-	var _flipBaseW:Float = 0;
-	var _flipBaseH:Float = 0;
-	var _flipBoundReady:Bool = false;
 
 	public function resetFlipBounds():Void
 	{
@@ -90,8 +82,8 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 			return;
 		}
 
-		var sx:Float = Math.abs(scale.x);
-		var sy:Float = Math.abs(scale.y);
+		var sx = Math.abs(scale.x);
+		var sy = Math.abs(scale.y);
 		if (sx == 0) sx = 1;
 		if (sy == 0) sy = 1;
 
@@ -107,11 +99,11 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 			return;
 		}
 
-		var prevW:Float = width;
-		var prevH:Float = height;
+		var prevW = width;
+		var prevH = height;
 
-		if (flipX && _flipBaseW > 0) width = _flipBaseW * sx;
-		if (flipY && _flipBaseH > 0) height = _flipBaseH * sy;
+		if (flipX) width = _flipBaseW * sx;
+		if (flipY) height = _flipBaseH * sy;
 
 		super.draw();
 
@@ -119,20 +111,21 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 		if (flipY) height = prevH;
 	}
 
-	function _removeBOM(str:String) //Removes BOM byte order indicator
+	function _removeBOM(str:String)
 	{
-		if (str.charCodeAt(0) == 0xFEFF) str = str.substr(1); //myData = myData.substr(2);
+		if (str.charCodeAt(0) == 0xFEFF) str = str.substr(1);
 		return str;
 	}
 
 	public function pauseAnimation()
 	{
-		if(anim.curInstance == null || anim.curSymbol == null) return;
+		if (anim.curInstance == null || anim.curSymbol == null) return;
 		anim.pause();
 	}
+
 	public function resumeAnimation()
 	{
-		if(anim.curInstance == null || anim.curSymbol == null) return;
+		if (anim.curInstance == null || anim.curSymbol == null) return;
 		anim.play();
 	}
 }

@@ -7,11 +7,11 @@ class PsychCamera extends FlxCamera
 
 	inline function applyFilters():Void
 	{
-		var wanted:Array<openfl.filters.BitmapFilter> = filtersEnabled ? filters : null;
-		var wantedLen:Int = wanted == null ? 0 : wanted.length;
-		var curLen:Int = _appliedFilters == null ? 0 : _appliedFilters.length;
-		var changed:Bool = wantedLen != curLen;
-		if (!changed && wantedLen > 0)
+		var wanted = filtersEnabled ? filters : null;
+		var wantedLen = wanted == null ? 0 : wanted.length;
+		var curLen = _appliedFilters == null ? 0 : _appliedFilters.length;
+		var changed = wantedLen != curLen;
+		if (!changed)
 		{
 			for (i in 0...wantedLen)
 				if (wanted[i] != _appliedFilters[i]) { changed = true; break; }
@@ -19,7 +19,13 @@ class PsychCamera extends FlxCamera
 		if (!changed) return;
 
 		flashSprite.filters = wanted;
-		_appliedFilters = (wantedLen > 0) ? wanted.copy() : null;
+		_appliedFilters = wantedLen > 0 ? wanted.copy() : null;
+	}
+
+	override public function destroy():Void
+	{
+		_appliedFilters = null;
+		super.destroy();
 	}
 
 	override public function update(elapsed:Float):Void

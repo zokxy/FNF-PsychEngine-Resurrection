@@ -19,6 +19,8 @@ class MusicBeatState extends FlxState
 	public var scripts:StateScriptManager;
 	public var allowStateScripts:Null<Bool> = null;
 	var _scriptsPostCalled:Bool = false;
+	var _updateArgs:Array<Dynamic> = [0.0];
+	var _beatArgs:Array<Dynamic> = [0];
 
 	public var controls(get, never):Controls;
 	private function get_controls()
@@ -112,7 +114,8 @@ class MusicBeatState extends FlxState
 		{
 			if (!_scriptsPostCalled) callStateScriptsPost();
 			scripts.flushReload();
-			if (scripts.call('onUpdate', [elapsed]) == StateScript.Function_Stop)
+			_updateArgs[0] = elapsed;
+			if (scripts.call('onUpdate', _updateArgs) == StateScript.Function_Stop)
 				return;
 		}
 
@@ -144,7 +147,8 @@ class MusicBeatState extends FlxState
 		super.update(elapsed);
 		if (scripts != null)
 		{
-			scripts.call('onUpdatePost', [elapsed]);
+			_updateArgs[0] = elapsed;
+			scripts.call('onUpdatePost', _updateArgs);
 			scripts.flushReload();
 		}
 	}
@@ -236,8 +240,12 @@ class MusicBeatState extends FlxState
 
 	public function stepHit():Void
 	{
-		if (scripts != null && scripts.call('onStepHit', [curStep]) == StateScript.Function_Stop)
-			return;
+		if (scripts != null)
+		{
+			_beatArgs[0] = curStep;
+			if (scripts.call('onStepHit', _beatArgs) == StateScript.Function_Stop)
+				return;
+		}
 
 		stagesFunc(function(stage:BaseStage) {
 			stage.curStep = curStep;
@@ -252,8 +260,12 @@ class MusicBeatState extends FlxState
 	public var stages:Array<BaseStage> = [];
 	public function beatHit():Void
 	{
-		if (scripts != null && scripts.call('onBeatHit', [curBeat]) == StateScript.Function_Stop)
-			return;
+		if (scripts != null)
+		{
+			_beatArgs[0] = curBeat;
+			if (scripts.call('onBeatHit', _beatArgs) == StateScript.Function_Stop)
+				return;
+		}
 
 		stagesFunc(function(stage:BaseStage) {
 			stage.curBeat = curBeat;
@@ -264,8 +276,12 @@ class MusicBeatState extends FlxState
 
 	public function sectionHit():Void
 	{
-		if (scripts != null && scripts.call('onSectionHit', [curSection]) == StateScript.Function_Stop)
-			return;
+		if (scripts != null)
+		{
+			_beatArgs[0] = curSection;
+			if (scripts.call('onSectionHit', _beatArgs) == StateScript.Function_Stop)
+				return;
+		}
 
 		stagesFunc(function(stage:BaseStage) {
 			stage.curSection = curSection;

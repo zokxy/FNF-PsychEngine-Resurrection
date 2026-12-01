@@ -67,8 +67,8 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 
 		for (i in 0...dataList.length)
 		{
-			var data:StrumLineData = dataList[i];
-			var line:StrumLine = (i < strumLines.length) ? strumLines[i] : addStrumLine(data.type == 1);
+			var data = dataList[i];
+			var line = (i < strumLines.length) ? strumLines[i] : addStrumLine(data.type == 1);
 			line.applyData(data);
 
 			if (data.characters != null && data.characters.length > 0)
@@ -76,7 +76,7 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 				var chars:Array<Character> = [];
 				for (name in data.characters)
 				{
-					var c:Character = resolveChar(name, data.type);
+					var c = resolveChar(name, data.type);
 					if (c != null && !chars.contains(c)) chars.push(c);
 				}
 				if (chars.length > 0) line.characters = chars;
@@ -86,7 +86,7 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 
 	public inline function getStrumLine(note:Note):StrumLine
 	{
-		var id:Int = note.strumLineID;
+		var id = note.strumLineID;
 		if (id < 0 || id >= strumLines.length)
 			id = note.mustPress ? 1 : 0;
 		return strumLines[id];
@@ -94,13 +94,13 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 
 	public inline function isNoteControllable(note:Note):Bool
 	{
-		var line:StrumLine = getStrumLine(note);
+		var line = getStrumLine(note);
 		return line != null && line.isPlayer && !line.cpuControlled;
 	}
 
 	public function getMaxPlayerKeys():Int
 	{
-		var maxKeys:Int = totalColumns;
+		var maxKeys = totalColumns;
 		for (line in strumLines)
 			if (line.isPlayer && line.keysCount > maxKeys)
 				maxKeys = line.keysCount;
@@ -122,18 +122,18 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 
 	public function layoutLines(?scale:Null<Float>, margin:Float = 32):Void
 	{
-		var active:Array<StrumLine> = [for (l in strumLines) if (l.visible) l];
+		var active = [for (l in strumLines) if (l.visible) l];
 		if (active.length <= 0) return;
 
-		var autoScale:Float = scale != null ? scale : (active.length > 2 ? Math.min(1.0, (FlxG.width - margin * (active.length + 1)) / (active.length * totalColumns * Note.swagWidth)) : 1.0);
-		var totalLinesWidth:Float = 0;
+		var autoScale = scale != null ? scale : (active.length > 2 ? Math.min(1.0, (FlxG.width - margin * (active.length + 1)) / (active.length * totalColumns * Note.swagWidth)) : 1.0);
+		var totalLinesWidth = 0.0;
 		for (l in active) totalLinesWidth += l.keysCount * l.spacing * autoScale;
 
-		var gap:Float = (FlxG.width - totalLinesWidth) / (active.length + 1);
-		var curX:Float = gap;
+		var gap = (FlxG.width - totalLinesWidth) / (active.length + 1);
+		var curX = gap;
 		for (l in active)
 		{
-			var y:Float = l.customY != null ? l.customY : (l.isDownScroll() ? FlxG.height - 150 : 50);
+			var y = l.customY != null ? l.customY : (l.isDownScroll() ? FlxG.height - 150 : 50);
 			l.setPosition(curX, y, null, autoScale);
 			curX += (l.keysCount * l.spacing * autoScale) + gap;
 		}
@@ -142,10 +142,10 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 	public function assignNotesToLine(lineID:Int, filter:Note->Bool):Void
 	{
 		if (lineID < 0 || lineID >= strumLines.length) return;
-		var line:StrumLine = strumLines[lineID];
+		var line = strumLines[lineID];
 		for (i in _unspawnIndex...unspawnNotes.length)
 		{
-			var n:Note = unspawnNotes[i];
+			var n = unspawnNotes[i];
 			if (n != null && filter(n))
 			{
 				n.strumLineID = lineID;
@@ -167,52 +167,60 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 		_unspawnIndex = 0;
 		var noteTypes:Array<String> = [];
 		var oldNote:Note = null;
-		var sectionsData:Array<SwagSection> = songData.notes;
-		var ghostNotesCaught:Int = 0;
-		var daBpm:Float = Conductor.bpm;
+		var ghostNotesCaught = 0;
+		var daBpm = Conductor.bpm;
 
-		var ghostLookup:Map<String, Array<Note>> = new Map();
-		var removedNotes:Map<Note, Bool> = new Map();
+		var ghostLookup = new Map<String, Array<Note>>();
+		var removedNotes = new Map<Note, Bool>();
 
-		for (section in sectionsData)
+		for (section in songData.notes)
 		{
-			if (section.changeBPM != null && section.changeBPM && section.bpm != null && daBpm != section.bpm)
+			if (section.changeBPM == true && section.bpm != null && daBpm != section.bpm)
 				daBpm = section.bpm;
 
 			for (i in 0...section.sectionNotes.length)
 			{
 				final songNotes:Array<Dynamic> = section.sectionNotes[i];
 				var noteTime:Float = songNotes[0];
-				var rawData:Int = Std.int(songNotes[1]);
-				var noteColumn:Int = rawData % totalColumns;
+				var rawData = Std.int(songNotes[1]);
+				if (rawData < 0) continue;
+
+				var noteColumn = rawData % totalColumns;
 				var holdLength:Float = songNotes[2];
-				var noteType:String = !Std.isOfType(songNotes[3], String) ? Note.defaultNoteTypes[songNotes[3]] : songNotes[3];
 				if (Math.isNaN(holdLength)) holdLength = 0.0;
 
-				var lineID:Int = (rawData < totalColumns) ? 1 : (rawData < totalColumns * 2 ? 0 : Std.int(rawData / totalColumns));
+				var rawType:Dynamic = songNotes[3];
+				var noteType = '';
+				if (Std.isOfType(rawType, String))
+					noteType = rawType;
+				else if (rawType != null)
+				{
+					var typeIdx = Std.int(rawType);
+					if (typeIdx >= 0 && typeIdx < Note.defaultNoteTypes.length)
+						noteType = Note.defaultNoteTypes[typeIdx];
+				}
+
+				var lineID = (rawData < totalColumns) ? 1 : (rawData < totalColumns * 2 ? 0 : Std.int(rawData / totalColumns));
 				while (strumLines.length <= lineID)
 					addStrumLine(false);
 
-				var line:StrumLine = strumLines[lineID];
-				var gottaHitNote:Bool = line.isPlayer;
+				var line = strumLines[lineID];
+				var gottaHitNote = line.isPlayer;
 
-				var bucketKey:String = '$lineID:$noteColumn:${Math.round(noteTime)}';
-				var bucket:Array<Note> = ghostLookup.get(bucketKey);
+				var bucketKey = '$lineID:$noteColumn:${Math.round(noteTime)}';
+				var bucket = ghostLookup.get(bucketKey);
 				if (i != 0 && bucket != null)
 				{
-					var bi:Int = bucket.length - 1;
+					var bi = bucket.length - 1;
 					while (bi >= 0)
 					{
-						var evilNote:Note = bucket[bi];
+						var evilNote = bucket[bi];
 						if (evilNote.noteType == noteType && Math.abs(noteTime - evilNote.strumTime) < FlxMath.EPSILON)
 						{
-							if (evilNote.tail.length > 0)
+							for (tail in evilNote.tail)
 							{
-								for (tail in evilNote.tail)
-								{
-									removedNotes.set(tail, true);
-									tail.destroy();
-								}
+								removedNotes.set(tail, true);
+								tail.destroy();
 							}
 							if (oldNote == evilNote) oldNote = null;
 							removedNotes.set(evilNote, true);
@@ -224,10 +232,9 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 					}
 				}
 
-				var swagNote:Note = new Note(noteTime, noteColumn, oldNote);
-				var isAlt:Bool = section.altAnim && !gottaHitNote;
+				var swagNote = new Note(noteTime, noteColumn, oldNote);
 				swagNote.gfNote = (section.gfSection && gottaHitNote == section.mustHitSection);
-				swagNote.animSuffix = isAlt ? "-alt" : "";
+				swagNote.animSuffix = (section.altAnim && !gottaHitNote) ? "-alt" : "";
 				swagNote.mustPress = gottaHitNote;
 				swagNote.strumLineID = lineID;
 				swagNote.sustainLength = holdLength;
@@ -242,15 +249,15 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 				}
 				bucket.push(swagNote);
 
-				var curStepCrochet:Float = 60 / daBpm * 1000 / 4.0;
-				final roundSus:Int = Math.round(swagNote.sustainLength / curStepCrochet);
+				var curStepCrochet = 60 / daBpm * 1000 / 4.0;
+				final roundSus = Math.round(swagNote.sustainLength / curStepCrochet);
 				if (roundSus > 0)
 				{
 					for (susNote in 0...roundSus)
 					{
 						oldNote = unspawnNotes[unspawnNotes.length - 1];
 
-						var sustainNote:Note = new Note(noteTime + (curStepCrochet * susNote), noteColumn, oldNote, true);
+						var sustainNote = new Note(noteTime + (curStepCrochet * susNote), noteColumn, oldNote, true);
 						sustainNote.animSuffix = swagNote.animSuffix;
 						sustainNote.mustPress = swagNote.mustPress;
 						sustainNote.strumLineID = lineID;
@@ -317,7 +324,7 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 			if (note != null) note.resizeByRatio(ratio);
 		for (i in _unspawnIndex...unspawnNotes.length)
 		{
-			var note:Note = unspawnNotes[i];
+			var note = unspawnNotes[i];
 			if (note != null) note.resizeByRatio(ratio);
 		}
 	}
@@ -326,16 +333,16 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 	{
 		while (_unspawnIndex < unspawnNotes.length)
 		{
-			var dunceNote:Note = unspawnNotes[_unspawnIndex];
+			var dunceNote = unspawnNotes[_unspawnIndex];
 			if (dunceNote == null)
 			{
 				_unspawnIndex++;
 				continue;
 			}
 
-			var line:StrumLine = getStrumLine(dunceNote);
-			var lineSpeed:Float = (line != null && line.scrollSpeed != null) ? line.scrollSpeed : songSpeed;
-			var time:Float = spawnTime * playbackRate;
+			var line = getStrumLine(dunceNote);
+			var lineSpeed = (line != null && line.scrollSpeed != null) ? line.scrollSpeed : songSpeed;
+			var time = spawnTime * playbackRate;
 			if (lineSpeed < 1) time /= lineSpeed;
 			if (dunceNote.multSpeed < 1) time /= dunceNote.multSpeed;
 
@@ -354,7 +361,7 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 
 	function syncNoteScale(note:Note, line:StrumLine, strum:StrumNote):Void
 	{
-		var ratio:Float = line.scaleMult / note.lineScale;
+		var ratio = line.scaleMult / note.lineScale;
 		note.lineScale = line.scaleMult;
 
 		note.scale.x *= ratio;
@@ -395,18 +402,19 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 			return;
 		}
 
-		var i:Int = 0;
+		var invPlayback = 1.0 / playbackRate;
+		var i = 0;
 		while (i < notes.length)
 		{
-			var daNote:Note = notes.members[i];
+			var daNote = notes.members[i];
 			if (daNote == null)
 			{
 				i++;
 				continue;
 			}
 
-			var line:StrumLine = getStrumLine(daNote);
-			var strum:StrumNote = line != null ? line.getStrum(daNote.noteData) : null;
+			var line = getStrumLine(daNote);
+			var strum = line != null ? line.getStrum(daNote.noteData) : null;
 			if (strum == null)
 			{
 				i++;
@@ -415,10 +423,10 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 			if (!line.visible) daNote.visible = false;
 			if (daNote.lineScale != line.scaleMult)
 				syncNoteScale(daNote, line, strum);
-			var lineSpeed:Float = (line.scrollSpeed != null) ? line.scrollSpeed : songSpeed;
-			daNote.followStrumNote(strum, fakeCrochet, lineSpeed / playbackRate);
+			var lineSpeed = line.scrollSpeed != null ? line.scrollSpeed : songSpeed;
+			daNote.followStrumNote(strum, fakeCrochet, lineSpeed * invPlayback);
 
-			var isBot:Bool = cpuControlled || line.cpuControlled;
+			var isBot = cpuControlled || line.cpuControlled;
 			if (line.isPlayer)
 			{
 				if (isBot && !daNote.blockHit && daNote.canBeHit && (daNote.isSustainNote || daNote.strumTime <= Conductor.songPosition))
@@ -426,6 +434,8 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 			}
 			else if (daNote.wasGoodHit && !daNote.hitByOpponent && !daNote.ignoreNote)
 				onOppHit(daNote);
+
+			if (!daNote.exists) continue;
 
 			if (daNote.isSustainNote && strum.sustainReduce) daNote.clipToStrumNote(strum);
 
@@ -450,10 +460,10 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 	public function clearBefore(time:Float):Void
 	{
 		flushUnspawned();
-		var i:Int = unspawnNotes.length - 1;
+		var i = unspawnNotes.length - 1;
 		while (i >= 0)
 		{
-			var daNote:Note = unspawnNotes[i];
+			var daNote = unspawnNotes[i];
 			if (daNote != null && daNote.strumTime - 350 < time)
 			{
 				daNote.active = false;
@@ -469,7 +479,7 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 		i = notes.length - 1;
 		while (i >= 0)
 		{
-			var daNote:Note = notes.members[i];
+			var daNote = notes.members[i];
 			if (daNote != null && daNote.strumTime - 350 < time)
 			{
 				daNote.active = false;
@@ -483,10 +493,10 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 
 	public function killAll():Void
 	{
-		var i:Int = notes.length - 1;
+		var i = notes.length - 1;
 		while (i >= 0)
 		{
-			var daNote:Note = notes.members[i];
+			var daNote = notes.members[i];
 			if (daNote != null)
 			{
 				daNote.active = false;
@@ -497,7 +507,7 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 		}
 		for (idx in _unspawnIndex...unspawnNotes.length)
 		{
-			var n:Note = unspawnNotes[idx];
+			var n = unspawnNotes[idx];
 			if (n != null) n.destroy();
 		}
 		unspawnNotes = [];
@@ -513,12 +523,13 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 
 	public function sortByY(downScroll:Bool):Void
 	{
+		if (notes.length < 2) return;
 		notes.sort(FlxSort.byY, downScroll ? FlxSort.ASCENDING : FlxSort.DESCENDING);
 	}
 
 	public function precacheSplash():Void
 	{
-		var splash:NoteSplash = new NoteSplash();
+		var splash = new NoteSplash();
 		grpNoteSplashes.add(splash);
 		splash.kill();
 	}
@@ -526,16 +537,16 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 	public function spawnSplashOnNote(note:Note):Void
 	{
 		if (note == null) return;
-		var line:StrumLine = getStrumLine(note);
+		var line = getStrumLine(note);
 		if (line == null || !line.visible) return;
-		var strum:StrumNote = line.getStrum(note.noteData);
+		var strum = line.getStrum(note.noteData);
 		if (strum != null)
 			spawnSplash(strum.x, strum.y, note.noteData, note, strum, line.scaleMult);
 	}
 
 	public function spawnSplash(x:Float = 0, y:Float = 0, ?data:Int = 0, ?note:Note, ?strum:StrumNote, lineScale:Float = 1):Void
 	{
-		var splash:NoteSplash = grpNoteSplashes.recycle(NoteSplash);
+		var splash = grpNoteSplashes.recycle(NoteSplash);
 		splash.lineScale = lineScale;
 		splash.babyArrow = strum;
 		splash.spawnSplashNote(x, y, data, note);
@@ -543,7 +554,7 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 
 	public function strumPlayAnim(isDad:Bool, id:Int, time:Float, ?lineID:Int):Void
 	{
-		var line:StrumLine = (lineID != null && strumLines[lineID] != null) ? strumLines[lineID] : (isDad ? opponentLine : playerLine);
+		var line = (lineID != null && strumLines[lineID] != null) ? strumLines[lineID] : (isDad ? opponentLine : playerLine);
 		line.playAnim(id, time);
 	}
 }

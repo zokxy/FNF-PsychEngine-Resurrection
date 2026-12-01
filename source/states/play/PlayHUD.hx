@@ -23,8 +23,8 @@ class PlayHUD extends FlxSpriteGroup
 	public var scoreTxtTween:FlxTween;
 	var _lastTimeSeconds:Int = -1;
 
-	static var _fcPairs:Map<String, FlxTextFormatMarkerPair> = null;
-	static var _defaultFcPair:FlxTextFormatMarkerPair = null;
+	static var _fcPairs:Map<String, FlxTextFormatMarkerPair>;
+	static var _defaultFcPair:FlxTextFormatMarkerPair;
 
 	public function new(bf:Character, dad:Character, songTitle:String, getHealth:Void->Float, isBotplay:Bool)
 	{
@@ -33,15 +33,15 @@ class PlayHUD extends FlxSpriteGroup
 		if (_fcPairs == null)
 		{
 			_fcPairs = [
-				'SFC' => new FlxTextFormatMarkerPair(new FlxTextFormat(0xFF66E3FF), '~'),
-				'GFC' => new FlxTextFormatMarkerPair(new FlxTextFormat(0xFFFFB74D), '~'),
-				'FC' => new FlxTextFormatMarkerPair(new FlxTextFormat(0xFF7AE582), '~'),
-				'SDCB' => new FlxTextFormatMarkerPair(new FlxTextFormat(0xFFFF8A65), '~')
+				'SFC' => new FlxTextFormatMarkerPair(new FlxTextFormat(FlxColor.CYAN), '~'),
+				'GFC' => new FlxTextFormatMarkerPair(new FlxTextFormat(FlxColor.ORANGE), '~'),
+				'FC' => new FlxTextFormatMarkerPair(new FlxTextFormat(FlxColor.LIME), '~'),
+				'SDCB' => new FlxTextFormatMarkerPair(new FlxTextFormat(FlxColor.RED), '~')
 			];
-			_defaultFcPair = new FlxTextFormatMarkerPair(new FlxTextFormat(0xFFB0BEC5), '~');
+			_defaultFcPair = new FlxTextFormatMarkerPair(new FlxTextFormat(FlxColor.GRAY), '~');
 		}
 
-		var showTime:Bool = (ClientPrefs.data.timeBarType != 'Disabled');
+		var showTime = ClientPrefs.data.timeBarType != 'Disabled';
 		timeTxt = new FlxText(PlayState.STRUM_X + (FlxG.width / 2) - 248, 19, 400, "", 32);
 		timeTxt.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		timeTxt.scrollFactor.set();
@@ -106,8 +106,8 @@ class PlayHUD extends FlxSpriteGroup
 
 	public function setScoreDisplay(score:Int, misses:Int, accuracy:Float, fc:String, ratingName:String, instakill:Bool = false):Void
 	{
-		var scoreStr:String = formatNumber(score);
-		var missesPart:String = instakill ? '' : ' • MISSES: $misses';
+		var scoreStr = formatNumber(score);
+		var missesPart = instakill ? '' : ' • MISSES: $misses';
 
 		if (ratingName == '?')
 		{
@@ -116,26 +116,25 @@ class PlayHUD extends FlxSpriteGroup
 			return;
 		}
 
-		var accVal:Float = FlxMath.roundDecimal(accuracy * 100, 2);
-		var accStr:String = '$accVal%';
+		var acc = CoolUtil.floorDecimal(accuracy * 100, 2);
 		if (fc == null || fc.length < 1)
 		{
 			scoreTxt.clearFormats();
-			scoreTxt.text = 'SCORE: $scoreStr$missesPart • ACCURACY: $accStr';
+			scoreTxt.text = 'SCORE: $scoreStr$missesPart • ACCURACY: $acc%';
 			return;
 		}
 
-		var pair:FlxTextFormatMarkerPair = _fcPairs.exists(fc) ? _fcPairs.get(fc) : _defaultFcPair;
-		scoreTxt.applyMarkup('SCORE: $scoreStr$missesPart • ACCURACY: $accStr [~$fc~]', [pair]);
+		var pair = _fcPairs.exists(fc) ? _fcPairs.get(fc) : _defaultFcPair;
+		scoreTxt.applyMarkup('SCORE: $scoreStr$missesPart • ACCURACY: $acc% [~$fc~]', [pair]);
 	}
 
 	static function formatNumber(v:Int):String
 	{
-		var raw:String = Std.string(v);
-		var neg:Bool = raw.charAt(0) == '-';
-		var s:String = neg ? raw.substr(1) : raw;
-		var out:String = '';
-		var len:Int = s.length;
+		var raw = Std.string(v);
+		var neg = raw.charAt(0) == '-';
+		var s = neg ? raw.substr(1) : raw;
+		var out = '';
+		var len = s.length;
 		for (i in 0...len)
 		{
 			if (i > 0 && (len - i) % 3 == 0) out += ',';
@@ -146,15 +145,10 @@ class PlayHUD extends FlxSpriteGroup
 
 	public function reloadHealthBarColors(dad:Character, bf:Character):Void
 	{
-		var dadColor:FlxColor = (dad != null && dad.healthColorArray != null && dad.healthColorArray.length >= 3)
-			? FlxColor.fromRGB(dad.healthColorArray[0], dad.healthColorArray[1], dad.healthColorArray[2])
-			: 0xFFFF0000;
-
-		var bfColor:FlxColor = (bf != null && bf.healthColorArray != null && bf.healthColorArray.length >= 3)
-			? FlxColor.fromRGB(bf.healthColorArray[0], bf.healthColorArray[1], bf.healthColorArray[2])
-			: 0xFF66FF33;
-
-		healthBar.setColors(dadColor, bfColor);
+		healthBar.setColors(
+			FlxColor.fromRGB(dad.healthColorArray[0], dad.healthColorArray[1], dad.healthColorArray[2]),
+			FlxColor.fromRGB(bf.healthColorArray[0], bf.healthColorArray[1], bf.healthColorArray[2])
+		);
 	}
 
 	public function fadeInTime():Void
@@ -166,13 +160,13 @@ class PlayHUD extends FlxSpriteGroup
 
 	public function updateTime(songPos:Float, songLength:Float):Void
 	{
-		var curTime:Float = Math.max(0, songPos - ClientPrefs.data.noteOffset);
+		var curTime = Math.max(0, songPos - ClientPrefs.data.noteOffset);
 		songPercent = (songLength > 0) ? FlxMath.bound(curTime / songLength, 0, 1) : 0;
 
 		if (!timeTxt.visible || ClientPrefs.data.timeBarType == 'Song Name') return;
 
-		var songCalc:Float = (ClientPrefs.data.timeBarType == 'Time Elapsed') ? curTime : (songLength - curTime);
-		var secondsTotal:Int = Math.floor(songCalc / 1000);
+		var songCalc = (ClientPrefs.data.timeBarType == 'Time Elapsed') ? curTime : (songLength - curTime);
+		var secondsTotal = Math.floor(songCalc / 1000);
 		if (secondsTotal < 0) secondsTotal = 0;
 
 		if (secondsTotal != _lastTimeSeconds)
@@ -184,7 +178,7 @@ class PlayHUD extends FlxSpriteGroup
 
 	public function updateBotplay(elapsed:Float):Void
 	{
-		if (botplayTxt == null || !botplayTxt.visible) return;
+		if (!botplayTxt.visible) return;
 		botplaySine = (botplaySine + 180 * elapsed) % 360;
 		botplayTxt.alpha = 1 - Math.sin((Math.PI * botplaySine) / 180);
 	}
@@ -211,7 +205,7 @@ class PlayHUD extends FlxSpriteGroup
 
 	public function updateIconsScale(elapsed:Float, playbackRate:Float):Void
 	{
-		var mult:Float = CoolUtil.expLerp(iconP1.scale.x, 1, 9 * playbackRate, elapsed);
+		var mult = CoolUtil.expLerp(iconP1.scale.x, 1, 9 * playbackRate, elapsed);
 		iconP1.scale.set(mult, mult);
 		iconP1.updateHitbox();
 
@@ -222,15 +216,15 @@ class PlayHUD extends FlxSpriteGroup
 
 	public function updateIconsPosition():Void
 	{
-		var iconOffset:Int = 26;
+		var iconOffset = 26;
 		iconP1.x = healthBar.barCenter + (150 * iconP1.scale.x - 150) / 2 - iconOffset;
 		iconP2.x = healthBar.barCenter - (150 * iconP2.scale.x) / 2 - iconOffset * 2;
 	}
 
 	public function updateHealth():Void
 	{
-		if (healthBar == null || !healthBar.enabled || healthBar.valueFunction == null) return;
-		var target:Float = FlxMath.remapToRange(
+		if (!healthBar.enabled || healthBar.valueFunction == null) return;
+		var target = FlxMath.remapToRange(
 			FlxMath.bound(healthBar.valueFunction(), healthBar.bounds.min, healthBar.bounds.max),
 			healthBar.bounds.min, healthBar.bounds.max, 0, 100
 		);
@@ -238,9 +232,9 @@ class PlayHUD extends FlxSpriteGroup
 
 		healthBar.percent = target;
 
-		if (iconP1 != null && iconP1.animation.curAnim != null)
+		if (iconP1.animation.curAnim != null)
 			iconP1.animation.curAnim.curFrame = (healthBar.percent < 20) ? 1 : 0;
-		if (iconP2 != null && iconP2.animation.curAnim != null)
+		if (iconP2.animation.curAnim != null)
 			iconP2.animation.curAnim.curFrame = (healthBar.percent > 80) ? 1 : 0;
 	}
 
