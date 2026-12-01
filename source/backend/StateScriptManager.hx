@@ -27,21 +27,19 @@ class StateScriptManager
 	{
 		#if (HSCRIPT_ALLOWED && sys)
 		var loaded:Array<String> = [];
-		var baseFolder:String = isSubState ? 'scripts/substates/' : 'scripts/states/';
+		var baseFolder = isSubState ? 'scripts/substates/' : 'scripts/states/';
 
 		if (!isSubState)
 			loadFromDirectory('scripts/global/', loaded);
 
-		var dirs:Array<String> = Mods.directoriesWithFile(Paths.getSharedPath(), baseFolder);
-
-		for (rawDir in dirs)
+		for (rawDir in Mods.directoriesWithFile(Paths.getSharedPath(), baseFolder))
 		{
-			var dir:String = haxe.io.Path.addTrailingSlash(rawDir);
-			var singleFile:String = dir + scriptName + '.hx';
+			var dir = haxe.io.Path.addTrailingSlash(rawDir);
+			var singleFile = dir + scriptName + '.hx';
 			if (FileSystem.exists(singleFile) && !FileSystem.isDirectory(singleFile))
 				addScript(singleFile, loaded);
 
-			var subDir:String = dir + scriptName + '/';
+			var subDir = dir + scriptName + '/';
 			if (FileSystem.exists(subDir) && FileSystem.isDirectory(subDir))
 				loadFolderFiles(subDir, loaded);
 		}
@@ -57,15 +55,15 @@ class StateScriptManager
 
 	function loadFolderFiles(rawDir:String, loaded:Array<String>):Void
 	{
-		var dir:String = haxe.io.Path.addTrailingSlash(rawDir);
+		var dir = haxe.io.Path.addTrailingSlash(rawDir);
 		if (!FileSystem.exists(dir) || !FileSystem.isDirectory(dir)) return;
-		var files:Array<String> = FileSystem.readDirectory(dir);
+		var files = FileSystem.readDirectory(dir);
 		files.sort((a, b) -> a < b ? -1 : (a > b ? 1 : 0));
 
 		for (file in files)
 		{
 			if (!file.toLowerCase().endsWith('.hx')) continue;
-			var fullPath:String = dir + file;
+			var fullPath = dir + file;
 			if (!FileSystem.isDirectory(fullPath))
 				addScript(fullPath, loaded);
 		}
@@ -73,11 +71,11 @@ class StateScriptManager
 
 	function addScript(fullPath:String, loaded:Array<String>):Void
 	{
-		var norm:String = fullPath.replace('\\', '/');
+		var norm = fullPath.replace('\\', '/');
 		if (loaded.contains(norm)) return;
 		loaded.push(norm);
 
-		var script:StateScript = new StateScript(norm, target, extraVars);
+		var script = new StateScript(norm, target, extraVars);
 		if (script.active)
 		{
 			script.set('reloadScripts', requestReload);
@@ -111,8 +109,9 @@ class StateScriptManager
 
 	public function set(name:String, value:Dynamic):Void
 	{
+		if (scripts.length == 0) return;
 		for (script in scripts)
-			if (script != null && script.active)
+			if (script.active)
 				script.set(name, value);
 	}
 
@@ -121,15 +120,21 @@ class StateScriptManager
 		if (scripts.length == 0) return StateScript.Function_Continue;
 
 		var ret:Dynamic = StateScript.Function_Continue;
-		var list:Array<StateScript> = scripts.copy();
-		for (script in list)
+		var list = scripts;
+		var i = 0;
+		while (i < list.length)
 		{
-			if (script == null || !script.active) continue;
-			var val:Dynamic = script.call(funcName, args);
+			var script = list[i++];
+			if (!script.active) continue;
+
+			var val = script.call(funcName, args);
 			if (val == StateScript.Function_Stop)
 				return StateScript.Function_Stop;
 			if (val != null && val != StateScript.Function_Continue)
 				ret = val;
+
+			if (list != scripts)
+				break;
 		}
 		return ret;
 	}
@@ -137,10 +142,9 @@ class StateScriptManager
 	public function destroy(removeTracked:Bool = false):Void
 	{
 		pendingReload = false;
-		var list:Array<StateScript> = scripts.copy();
+		var list = scripts;
 		scripts = [];
 		for (script in list)
-			if (script != null)
-				script.destroy(removeTracked);
+			script.destroy(removeTracked);
 	}
 }

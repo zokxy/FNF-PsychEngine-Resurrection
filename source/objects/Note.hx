@@ -181,10 +181,10 @@ class Note extends FlxSprite
 
 	public function defaultRGB()
 	{
-		var arr:Array<FlxColor> = ClientPrefs.data.arrowRGB[noteData];
-		if(PlayState.isPixelStage) arr = ClientPrefs.data.arrowRGBPixel[noteData];
+		var rgbList:Array<Array<FlxColor>> = PlayState.isPixelStage ? ClientPrefs.data.arrowRGBPixel : ClientPrefs.data.arrowRGB;
+		var arr:Array<FlxColor> = (rgbList != null && rgbList.length > 0 && noteData >= 0) ? rgbList[noteData % rgbList.length] : null;
 
-		if (arr != null && noteData > -1 && noteData <= arr.length)
+		if (arr != null && arr.length >= 3)
 		{
 			rgbShader.r = arr[0];
 			rgbShader.g = arr[1];
@@ -325,12 +325,13 @@ class Note extends FlxSprite
 
 	public static function initializeGlobalRGBShader(noteData:Int)
 	{
-		if(globalRgbShaders[noteData] == null)
+		if (globalRgbShaders[noteData] == null)
 		{
 			var newRGB:RGBPalette = new RGBPalette();
-			var arr:Array<FlxColor> = (!PlayState.isPixelStage) ? ClientPrefs.data.arrowRGB[noteData] : ClientPrefs.data.arrowRGBPixel[noteData];
+			var rgbList:Array<Array<FlxColor>> = PlayState.isPixelStage ? ClientPrefs.data.arrowRGBPixel : ClientPrefs.data.arrowRGB;
+			var arr:Array<FlxColor> = (rgbList != null && rgbList.length > 0 && noteData >= 0) ? rgbList[noteData % rgbList.length] : null;
 
-			if (arr != null && noteData > -1 && noteData <= arr.length)
+			if (arr != null && arr.length >= 3)
 			{
 				newRGB.r = arr[0];
 				newRGB.g = arr[1];
@@ -515,19 +516,18 @@ class Note extends FlxSprite
 		distance = (0.45 * (Conductor.songPosition - strumTime) * songSpeed * multSpeed);
 		if (!myStrum.downScroll) distance *= -1;
 
-		var angleDir = strumDirection * Math.PI / 180;
 		if (copyAngle)
 			angle = strumDirection - 90 + strumAngle + offsetAngle;
 
-		if(copyAlpha)
+		if (copyAlpha)
 			alpha = strumAlpha * multAlpha;
 
-		if(copyX)
-			x = strumX + offsetX + Math.cos(angleDir) * distance;
+		if (copyX)
+			x = strumX + offsetX + myStrum.directionCos * distance;
 
-		if(copyY)
+		if (copyY)
 		{
-			y = strumY + offsetY + correctionOffset + Math.sin(angleDir) * distance;
+			y = strumY + offsetY + correctionOffset + myStrum.directionSin * distance;
 			if (myStrum.downScroll && isSustainNote)
 			{
 				if (PlayState.isPixelStage)
@@ -674,12 +674,11 @@ class Note extends FlxSprite
 
 		ensureSustainBuffers();
 
-		var angleDir:Float = lastStrum.direction * Math.PI / 180;
 		var scrollSign:Float = lastStrum.downScroll ? -1.0 : 1.0;
-		var dirX:Float = Math.cos(angleDir) * scrollSign;
-		var dirY:Float = Math.sin(angleDir) * scrollSign;
-		var perpX:Float = Math.sin(angleDir);
-		var perpY:Float = -Math.cos(angleDir);
+		var dirX:Float = lastStrum.directionCos * scrollSign;
+		var dirY:Float = lastStrum.directionSin * scrollSign;
+		var perpX:Float = lastStrum.directionSin;
+		var perpY:Float = -lastStrum.directionCos;
 
 		var holdInsetV:Float = (!PlayState.isPixelStage && graphic.height > 0 && holdFrame.frame.height > 4) ? (1.5 / graphic.height) : 0.0;
 		var endInsetV:Float = (!PlayState.isPixelStage && graphic.height > 0 && endFrame.frame.height > 4) ? (1.5 / graphic.height) : 0.0;

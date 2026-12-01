@@ -11,7 +11,7 @@ class CoolUtil
 		if (url == null || url.length == 0)
 			url = "https://raw.githubusercontent.com/zokxy/FNF-PsychEngine-Resurrection/main/gitVersion.txt";
 
-		var version:String = states.MainMenuState.resurrectionVersion.trim();
+		var version = states.MainMenuState.resurrectionVersion.trim();
 		if (!ClientPrefs.data.checkForUpdates)
 			return version;
 
@@ -20,7 +20,7 @@ class CoolUtil
 			var http = new haxe.Http(url);
 			http.onData = function(data:String)
 			{
-				var newVersion:String = data.split('\n')[0].trim();
+				var newVersion = data.split('\n')[0].trim();
 				if (newVersion.length > 0 && newVersion != version)
 				{
 					substates.OutdatedSubState.updateVersion = newVersion;
@@ -28,10 +28,7 @@ class CoolUtil
 						onResult(newVersion);
 				}
 			}
-			http.onError = function(error)
-			{
-				trace('Update check error: $error');
-			}
+			http.onError = function(error) trace('Update check error: $error');
 			try { http.request(); } catch (e:Dynamic) { trace('Update check failed: $e'); }
 		}
 
@@ -95,7 +92,7 @@ class CoolUtil
 
 	public static inline function expLerp(a:Float, b:Float, decay:Float, ?elapsed:Float):Float
 	{
-		var dt:Float = elapsed != null ? elapsed : FlxG.elapsed;
+		var dt = elapsed != null ? elapsed : FlxG.elapsed;
 		return b + (a - b) * Math.exp(-decay * dt);
 	}
 
@@ -103,7 +100,7 @@ class CoolUtil
 	{
 		if (ratio <= 0) return a;
 		if (ratio >= 1) return b;
-		var dt:Float = elapsed != null ? elapsed : FlxG.elapsed;
+		var dt = elapsed != null ? elapsed : FlxG.elapsed;
 		return FlxMath.lerp(a, b, 1 - Math.pow(1 - ratio, dt * 60));
 	}
 
@@ -112,27 +109,26 @@ class CoolUtil
 		if (sprite == null || sprite.pixels == null || sprite.pixels.image == null)
 			return FlxColor.WHITE;
 
-		var step:Int = Std.int(Math.max(1, Math.min(sprite.frameWidth, sprite.frameHeight) / 32));
+		var step = Std.int(Math.max(1, Math.min(sprite.frameWidth, sprite.frameHeight) / 32));
 		var countByColor:Map<Int, Int> = [];
-		var col:Int = 0;
+		var col = 0;
 		while (col < sprite.frameWidth)
 		{
-			var row:Int = 0;
+			var row = 0;
 			while (row < sprite.frameHeight)
 			{
-				var colorOfThisPixel:FlxColor = sprite.pixels.getPixel32(col, row);
-				if (colorOfThisPixel.alphaFloat > 0.05)
+				var color:FlxColor = sprite.pixels.getPixel32(col, row);
+				if (color.alphaFloat > 0.05)
 				{
-					colorOfThisPixel = FlxColor.fromRGB(colorOfThisPixel.red, colorOfThisPixel.green, colorOfThisPixel.blue, 255);
-					var count:Int = countByColor.exists(colorOfThisPixel) ? countByColor[colorOfThisPixel] : 0;
-					countByColor[colorOfThisPixel] = count + 1;
+					var rgb = FlxColor.fromRGB(color.red, color.green, color.blue, 255);
+					countByColor[rgb] = countByColor.exists(rgb) ? countByColor[rgb] + 1 : 1;
 				}
 				row += step;
 			}
 			col += step;
 		}
 
-		var maxCount:Int = 0;
+		var maxCount = 0;
 		var maxKey:Int = FlxColor.WHITE;
 		countByColor[FlxColor.BLACK] = 0;
 		for (key => count in countByColor)
@@ -143,7 +139,6 @@ class CoolUtil
 				maxKey = key;
 			}
 		}
-		countByColor = [];
 		return maxKey;
 	}
 

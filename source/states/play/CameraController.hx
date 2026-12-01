@@ -3,7 +3,6 @@ package states.play;
 import flixel.FlxCamera;
 import flixel.FlxG;
 import flixel.FlxObject;
-import flixel.math.FlxMath;
 import backend.ClientPrefs;
 import objects.Character;
 
@@ -55,11 +54,10 @@ class CameraController
 
 	public function updateZoom(elapsed:Float, playbackRate:Float):Void
 	{
-		if (zooming)
-		{
-			game.zoom = CoolUtil.expLerp(game.zoom, defaultZoom, 3.125 * zoomingDecay * playbackRate, elapsed);
-			hud.zoom = CoolUtil.expLerp(hud.zoom, 1, 3.125 * zoomingDecay * playbackRate, elapsed);
-		}
+		if (!zooming) return;
+		var decay = 3.125 * zoomingDecay * playbackRate;
+		game.zoom = CoolUtil.expLerp(game.zoom, defaultZoom, decay, elapsed);
+		hud.zoom = CoolUtil.expLerp(hud.zoom, 1, decay, elapsed);
 	}
 
 	public function bop(gameZoom:Float = 0.015, hudZoom:Float = 0.03):Void

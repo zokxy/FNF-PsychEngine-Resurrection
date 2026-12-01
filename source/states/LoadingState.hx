@@ -337,6 +337,8 @@ class LoadingState extends MusicBeatState
 		loadMax = 0;
 		initialThreadCompleted = true;
 		isIntrusive = false;
+		requestedBitmaps.clear();
+		originalBitmapKeys.clear();
 		mutex.release();
 
 		FlxTransitionableState.skipNextTransIn = true;
@@ -346,21 +348,58 @@ class LoadingState extends MusicBeatState
 
 	public static function checkLoaded():Bool
 	{
+		var pending:Array<{rawKey:String, key:String, bitmap:BitmapData}> = null;
+		var done:Bool = false;
+
 		mutex.acquire();
-		var hasPending:Bool = false;
-		for (key => bitmap in requestedBitmaps)
+		try
 		{
-			hasPending = true;
-			if (bitmap == null || Paths.cacheBitmap(originalBitmapKeys.get(key), bitmap) == null)
-				trace('failed to cache image $key');
+			for (rawKey => bitmap in requestedBitmaps)
+			{
+				if (pending == null) pending = [];
+				pending.push({rawKey: rawKey, key: originalBitmapKeys.get(rawKey), bitmap: bitmap});
+			}
+			if (pending != null)
+			{
+				requestedBitmaps.clear();
+				originalBitmapKeys.clear();
+			}
+			done = (loaded >= loadMax && initialThreadCompleted);
 		}
-		if (hasPending)
+		catch (e:Dynamic)
 		{
-			requestedBitmaps.clear();
-			originalBitmapKeys.clear();
+			mutex.release();
+			throw e;
 		}
-		var done:Bool = (loaded >= loadMax && initialThreadCompleted);
 		mutex.release();
+
+		if (pending != null)
+		{
+			for (entry in pending)
+			{
+				if (entry.bitmap == null || entry.key == null)
+				{
+					trace('failed to cache image ${entry.rawKey}');
+					continue;
+				}
+
+				MemoryManager.tryPushToGPU(entry.key, entry.bitmap);
+				var graph:FlxGraphic = FlxGraphic.fromBitmapData(entry.bitmap, false, entry.key);
+				if (graph == null)
+				{
+					trace('failed to cache image ${entry.rawKey}');
+					continue;
+				}
+				graph.persist = true;
+				graph.destroyOnNoUse = false;
+
+				mutex.acquire();
+				Paths.currentTrackedAssets.set(entry.key, graph);
+				Paths.trackAsset(entry.key);
+				mutex.release();
+			}
+		}
+
 		return done;
 	}
 
@@ -422,7 +461,8 @@ class LoadingState extends MusicBeatState
 	{
 		if (threadPool != null) return;
 		#if MULTITHREADED_LOADING
-		var threadCount:Int = Std.int(Math.max(1, getCPUThreadsCount() - #if DISCORD_ALLOWED 2 #else 1 #end));
+		var maxThreads:Int = Std.int(Math.max(1, getCPUThreadsCount() - #if DISCORD_ALLOWED 2 #else 1 #end));
+		var threadCount:Int = maxThreads > 4 ? 4 : maxThreads;
 		#else
 		var threadCount:Int = 1;
 		#end
@@ -823,8 +863,7 @@ class LoadingState extends MusicBeatState
 		}
 
 		mutex.acquire();
-		if (!Paths.localTrackedAssets.contains(file))
-			Paths.localTrackedAssets.push(file);
+		Paths.trackAsset(file);
 		mutex.release();
 
 		return existing;
@@ -862,6 +901,9 @@ class LoadingState extends MusicBeatState
 			}
 			else
 			{
+				mutex.acquire();
+				Paths.trackAsset(requestKey);
+				mutex.release();
 				return existing.bitmap;
 			}
 		}

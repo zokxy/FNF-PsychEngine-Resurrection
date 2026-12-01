@@ -37,17 +37,19 @@ class Paths
 	public static var dumpExclusions:Array<String> = ['assets/shared/music/freakyMenu.$SOUND_EXT'];
 	public static function clearUnusedMemory()
 	{
+		var toRemove:Array<String> = [];
 		for (key in currentTrackedAssets.keys())
 		{
 			if (!_localTrackedSet.exists(key) && !localTrackedAssets.contains(key) && !dumpExclusions.contains(key))
-			{
-				var obj:FlxGraphic = currentTrackedAssets.get(key);
-				if (obj != null)
-				{
-					currentTrackedAssets.remove(key);
-					MemoryManager.disposeGraphic(obj, key);
-				}
-			}
+				toRemove.push(key);
+		}
+
+		for (key in toRemove)
+		{
+			var obj:FlxGraphic = currentTrackedAssets.get(key);
+			currentTrackedAssets.remove(key);
+			if (obj != null)
+				MemoryManager.disposeGraphic(obj, key);
 		}
 
 		MemoryManager.collect(true);
@@ -69,20 +71,34 @@ class Paths
 	public static function clearStoredMemory()
 	{
 		@:privateAccess
-		for (key in FlxG.bitmap._cache.keys())
 		{
-			var obj = FlxG.bitmap._cache.get(key);
-			if (obj != null && !currentTrackedAssets.exists(key) && !obj.persist)
-				MemoryManager.disposeGraphic(obj, key);
+			var unusedGraphics:Array<String> = [];
+			for (key in FlxG.bitmap._cache.keys())
+			{
+				var obj = FlxG.bitmap._cache.get(key);
+				if (obj != null && !currentTrackedAssets.exists(key) && !obj.persist)
+					unusedGraphics.push(key);
+			}
+			for (key in unusedGraphics)
+			{
+				var obj = FlxG.bitmap._cache.get(key);
+				if (obj != null)
+					MemoryManager.disposeGraphic(obj, key);
+			}
 		}
 
+		var unusedSounds:Array<String> = [];
 		for (key => asset in currentTrackedSounds)
 		{
 			if (asset != null && !_localTrackedSet.exists(key) && !localTrackedAssets.contains(key) && !dumpExclusions.contains(key))
-			{
+				unusedSounds.push(key);
+		}
+		for (key in unusedSounds)
+		{
+			var asset = currentTrackedSounds.get(key);
+			currentTrackedSounds.remove(key);
+			if (asset != null)
 				MemoryManager.disposeSound(asset, key);
-				currentTrackedSounds.remove(key);
-			}
 		}
 
 		localTrackedAssets = [];
@@ -129,29 +145,26 @@ class Paths
 			for (member in FlxG.state.subState.members)
 				checkForGraphics(member);
 
+		var toRemove:Array<String> = [];
 		for (key in currentTrackedAssets.keys())
 		{
-			// if it is not currently contained within the used local assets
 			if (!dumpExclusions.contains(key))
 			{
 				var graphic:FlxGraphic = currentTrackedAssets.get(key);
-				if(!protectedGfx.contains(graphic))
-				{
-					destroyGraphic(graphic); // get rid of the graphic
-					currentTrackedAssets.remove(key); // and remove the key from local cache map
-					//trace('deleted $key');
-				}
+				if (!protectedGfx.contains(graphic))
+					toRemove.push(key);
 			}
+		}
+
+		for (key in toRemove)
+		{
+			var graphic:FlxGraphic = currentTrackedAssets.get(key);
+			currentTrackedAssets.remove(key);
+			if (graphic != null)
+				MemoryManager.disposeGraphic(graphic, key);
 		}
 	}
 
-	inline static function destroyGraphic(graphic:FlxGraphic)
-	{
-		// free some gpu memory
-		if (graphic != null && graphic.bitmap != null && graphic.bitmap.__texture != null)
-			graphic.bitmap.__texture.dispose();
-		FlxG.bitmap.remove(graphic);
-	}
 
 	static public var currentLevel:String;
 	static public function setCurrentLevel(name:String)

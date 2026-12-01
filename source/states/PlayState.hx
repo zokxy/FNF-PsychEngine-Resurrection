@@ -569,6 +569,7 @@ class PlayState extends MusicBeatState
 		generateSong();
 
 		cam.init(camPos.x, camPos.y, prevCamFollow);
+		camPos.put();
 		prevCamFollow = null;
 		add(camFollow);
 
@@ -1399,7 +1400,9 @@ class PlayState extends MusicBeatState
 	var allowDebugKeys:Bool = true;
 	static final _emptyArgs:Array<Dynamic> = [];
 	static final _defaultExcludeValues:Array<Dynamic> = [LuaUtils.Function_Continue];
-	var _updateArgs:Array<Dynamic> = [0.0];
+	var _lastBotPlay:Null<Bool> = null;
+	var _lastDecStep:Float = Math.NaN;
+	var _lastDecBeat:Float = Math.NaN;
 	var _onNoteSpawned:Note->Void;
 	var _holdArray:Array<Bool> = [];
 	var _pressArray:Array<Bool> = [];
@@ -1425,8 +1428,16 @@ class PlayState extends MusicBeatState
 
 		super.update(elapsed);
 
-		setOnScripts('curDecStep', curDecStep);
-		setOnScripts('curDecBeat', curDecBeat);
+		if (curDecStep != _lastDecStep)
+		{
+			_lastDecStep = curDecStep;
+			setOnScripts('curDecStep', curDecStep);
+		}
+		if (curDecBeat != _lastDecBeat)
+		{
+			_lastDecBeat = curDecBeat;
+			setOnScripts('curDecBeat', curDecBeat);
+		}
 
 		hud.updateBotplay(elapsed);
 
@@ -1507,7 +1518,11 @@ class PlayState extends MusicBeatState
 		}
 		#end
 
-		setOnScripts('botPlay', cpuControlled);
+		if (_lastBotPlay != cpuControlled)
+		{
+			_lastBotPlay = cpuControlled;
+			setOnScripts('botPlay', cpuControlled);
+		}
 		_updateArgs[0] = elapsed;
 		callOnScripts('onUpdatePost', _updateArgs);
 	}

@@ -37,21 +37,21 @@ class StrumLine
 
 	public function applyData(data:StrumLineData):Void
 	{
-		isPlayer = (data.type == 1);
-		cpuControlled = (data.cpuControlled != null) ? data.cpuControlled : (data.type != 1);
+		isPlayer = data.type == 1;
+		cpuControlled = data.cpuControlled != null ? data.cpuControlled : (data.type != 1);
 		if (data.keysCount != null && data.keysCount > 0) keysCount = data.keysCount;
 		if (data.strumScale != null && data.strumScale > 0) scaleMult = data.strumScale;
 		if (data.scrollSpeed != null) scrollSpeed = data.scrollSpeed;
 		if (data.downScroll != null) downScroll = data.downScroll;
-		visible = (data.visible != null) ? data.visible : (data.type != 2);
+		visible = data.visible != null ? data.visible : (data.type != 2);
 
 		customX = null;
 		customY = null;
 		if (data.strumPos != null && data.strumPos.length > 0)
 		{
-			var px:Float = data.strumPos[0];
+			var px = data.strumPos[0];
 			if (px >= 0)
-				customX = (px <= 1) ? (FlxG.width * px) - (keysCount * spacing * scaleMult) / 2 : px;
+				customX = px <= 1 ? (FlxG.width * px) - (keysCount * spacing * scaleMult) / 2 : px;
 
 			if (data.strumPos.length > 1 && data.strumPos[1] >= 0)
 				customY = data.strumPos[1];
@@ -65,21 +65,21 @@ class StrumLine
 		if (generated) return;
 		generated = true;
 
-		var useDownScroll:Bool = isDownScroll();
-		var isVanillaPos:Bool = (customX == null && id < 2 && keysCount == 4 && scaleMult == 1);
-		var startX:Float = customX != null ? customX : (isVanillaPos ? (ClientPrefs.data.middleScroll ? PlayState.STRUM_X_MIDDLESCROLL : PlayState.STRUM_X) : (FlxG.width - (keysCount * spacing * scaleMult)) / 2);
-		var startY:Float = customY != null ? customY : (useDownScroll ? (FlxG.height - 150) : 50);
+		var useDownScroll = isDownScroll();
+		var isVanillaPos = customX == null && id < 2 && keysCount == 4 && scaleMult == 1;
+		var startX = customX != null ? customX : (isVanillaPos ? (ClientPrefs.data.middleScroll ? PlayState.STRUM_X_MIDDLESCROLL : PlayState.STRUM_X) : (FlxG.width - (keysCount * spacing * scaleMult)) / 2);
+		var startY = customY != null ? customY : (useDownScroll ? (FlxG.height - 150) : 50);
 
 		for (i in 0...keysCount)
 		{
-			var targetAlpha:Float = 1;
+			var targetAlpha = 1.0;
 			if (!isPlayer)
 			{
 				if (!ClientPrefs.data.opponentStrums) targetAlpha = 0;
 				else if (ClientPrefs.data.middleScroll && id == 0) targetAlpha = 0.35;
 			}
 
-			var babyArrow:StrumNote = new StrumNote(startX, startY, i, id);
+			var babyArrow = new StrumNote(startX, startY, i, id);
 			babyArrow.downScroll = useDownScroll;
 			if (scaleMult != 1)
 			{
@@ -123,7 +123,7 @@ class StrumLine
 		if (newSpacing != null) spacing = newSpacing;
 		if (newScale != null && newScale != scaleMult)
 		{
-			var ratio:Float = newScale / scaleMult;
+			var ratio = newScale / scaleMult;
 			scaleMult = newScale;
 			for (spr in strums.members)
 			{
@@ -143,14 +143,14 @@ class StrumLine
 	}
 
 	public inline function isDownScroll():Bool
-		return (downScroll != null) ? downScroll : ClientPrefs.data.downScroll;
+		return downScroll != null ? downScroll : ClientPrefs.data.downScroll;
 
 	public inline function getStrum(data:Int):StrumNote
 		return strums.members[data];
 
 	public function playAnim(data:Int, time:Float):Void
 	{
-		var spr:StrumNote = strums.members[data];
+		var spr = strums.members[data];
 		if (spr != null)
 		{
 			spr.playAnim('confirm', true);
@@ -173,7 +173,7 @@ class StrumLine
 	function set_downScroll(v:Null<Bool>):Null<Bool>
 	{
 		downScroll = v;
-		var ds:Bool = isDownScroll();
+		var ds = isDownScroll();
 		for (spr in strums.members)
 			if (spr != null) spr.downScroll = ds;
 		return v;
