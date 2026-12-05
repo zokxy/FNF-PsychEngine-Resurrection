@@ -26,26 +26,47 @@ class RGBPalette {
 	}
 
 	private function set_r(color:FlxColor) {
+		if (r == color && shader.r.value != null) return color;
 		r = color;
-		shader.r.value = [color.redFloat, color.greenFloat, color.blueFloat];
+		if (shader.r.value == null) shader.r.value = [color.redFloat, color.greenFloat, color.blueFloat];
+		else {
+			shader.r.value[0] = color.redFloat;
+			shader.r.value[1] = color.greenFloat;
+			shader.r.value[2] = color.blueFloat;
+		}
 		return color;
 	}
 
 	private function set_g(color:FlxColor) {
+		if (g == color && shader.g.value != null) return color;
 		g = color;
-		shader.g.value = [color.redFloat, color.greenFloat, color.blueFloat];
+		if (shader.g.value == null) shader.g.value = [color.redFloat, color.greenFloat, color.blueFloat];
+		else {
+			shader.g.value[0] = color.redFloat;
+			shader.g.value[1] = color.greenFloat;
+			shader.g.value[2] = color.blueFloat;
+		}
 		return color;
 	}
 
 	private function set_b(color:FlxColor) {
+		if (b == color && shader.b.value != null) return color;
 		b = color;
-		shader.b.value = [color.redFloat, color.greenFloat, color.blueFloat];
+		if (shader.b.value == null) shader.b.value = [color.redFloat, color.greenFloat, color.blueFloat];
+		else {
+			shader.b.value[0] = color.redFloat;
+			shader.b.value[1] = color.greenFloat;
+			shader.b.value[2] = color.blueFloat;
+		}
 		return color;
 	}
-	
+
 	private function set_mult(value:Float) {
-		mult = FlxMath.bound(value, 0, 1);
-		shader.mult.value = [mult];
+		value = FlxMath.bound(value, 0, 1);
+		if (mult == value && shader.mult.value != null) return value;
+		mult = value;
+		if (shader.mult.value == null) shader.mult.value = [mult];
+		else shader.mult.value[0] = mult;
 		return mult;
 	}
 
@@ -88,21 +109,25 @@ class RGBShaderReference
 	
 	private function set_r(value:FlxColor)
 	{
+		if (r == value && parent.r == value) return value;
 		if(allowNew && value != _original.r) cloneOriginal();
 		return (r = parent.r = value);
 	}
 	private function set_g(value:FlxColor)
 	{
+		if (g == value && parent.g == value) return value;
 		if(allowNew && value != _original.g) cloneOriginal();
 		return (g = parent.g = value);
 	}
 	private function set_b(value:FlxColor)
 	{
+		if (b == value && parent.b == value) return value;
 		if(allowNew && value != _original.b) cloneOriginal();
 		return (b = parent.b = value);
 	}
 	private function set_mult(value:Float)
 	{
+		if (mult == value && parent.mult == value) return value;
 		if(allowNew && value != _original.mult) cloneOriginal();
 		return (mult = parent.mult = value);
 	}

@@ -56,6 +56,13 @@ class NoteSplash extends FlxSprite
 		shader = rgbShader.shader;
 
 		loadSplash(splash);
+		animation.finishCallback = onAnimFinish;
+	}
+
+	function onAnimFinish(name:String):Void
+	{
+		kill();
+		spawned = false;
 	}
 
 	public var maxAnims(default, set):Int = 0;
@@ -219,36 +226,49 @@ class NoteSplash extends FlxSprite
 		this.noteData = noteData;
 		var anim:String = playDefaultAnim();
 
-		var tempShader:RGBPalette = null;
+		var useRGBShader:Bool = false;
+		var sr:FlxColor = 0xFFFF0000;
+		var sg:FlxColor = 0xFF00FF00;
+		var sb:FlxColor = 0xFF0000FF;
+		var sm:Float = 1.0;
+
 		if (config.allowRGB)
 		{
-			Note.initializeGlobalRGBShader(noteData % Note.colArray.length);
+			var colIdx:Int = noteData % Note.colArray.length;
+			var globalPal:RGBPalette = Note.initializeGlobalRGBShader(colIdx);
 			if (inEditor || (note == null || note.noteSplashData.useRGBShader) && (PlayState.SONG == null || !PlayState.SONG.disableNoteRGB))
 			{
-				tempShader = new RGBPalette();
-				// If Note RGB is enabled:
+				useRGBShader = true;
+				sr = globalPal.r;
+				sg = globalPal.g;
+				sb = globalPal.b;
+				sm = globalPal.mult;
+
 				if ((note == null || !note.noteSplashData.useGlobalShader) || inEditor)
 				{
 					var colors = config.rgb;
 					if (colors != null)
 					{
+						var arr:Array<FlxColor> = PlayState.isPixelStage ? ClientPrefs.data.arrowRGBPixel[colIdx] : ClientPrefs.data.arrowRGB[colIdx];
+						sr = 0xFFFF0000;
+						sg = 0xFF00FF00;
+						sb = 0xFF0000FF;
+						sm = 1.0;
+
 						for (i in 0...colors.length)
 						{
 							if (i > 2) break;
 
-							var arr:Array<FlxColor> = ClientPrefs.data.arrowRGB[noteData % Note.colArray.length];
-							if (PlayState.isPixelStage) arr = ClientPrefs.data.arrowRGBPixel[noteData % Note.colArray.length];
-
 							var rgb = colors[i];
 							if (rgb == null)
 							{
-								if (i == 0) tempShader.r = arr[0];
-								else if (i == 1) tempShader.g = arr[1];
-								else if (i == 2) tempShader.b = arr[2];
+								if (i == 0) sr = arr[0];
+								else if (i == 1) sg = arr[1];
+								else if (i == 2) sb = arr[2];
 								continue;
 							}
 
-							var r:Null<Int> = rgb.r; 
+							var r:Null<Int> = rgb.r;
 							var g:Null<Int> = rgb.g;
 							var b:Null<Int> = rgb.b;
 
@@ -257,40 +277,35 @@ class NoteSplash extends FlxSprite
 							if (b == null || Math.isNaN(b) || b < 0) b = arr[2];
 
 							var color:FlxColor = FlxColor.fromRGB(r, g, b);
-							if (i == 0) tempShader.r = color;
-							else if (i == 1) tempShader.g = color;
-							else if (i == 2) tempShader.b = color;
+							if (i == 0) sr = color;
+							else if (i == 1) sg = color;
+							else if (i == 2) sb = color;
 						}
 					}
-					else tempShader.copyValues(Note.globalRgbShaders[noteData % Note.colArray.length]);
 
 					if (note != null)
 					{
-						if (note.noteSplashData.r != -1) tempShader.r = note.noteSplashData.r;
-						if (note.noteSplashData.g != -1) tempShader.g = note.noteSplashData.g;
-						if (note.noteSplashData.b != -1) tempShader.b = note.noteSplashData.b;
+						if (note.noteSplashData.r != -1) sr = note.noteSplashData.r;
+						if (note.noteSplashData.g != -1) sg = note.noteSplashData.g;
+						if (note.noteSplashData.b != -1) sb = note.noteSplashData.b;
 					}
 				}
-				else tempShader.copyValues(Note.globalRgbShaders[noteData % Note.colArray.length]);
 			}
 		}
-		var useRGBShader:Bool = (tempShader != null);
-		rgbShader.copyValues(tempShader);
-		rgbShader.enabled = useRGBShader;
 
 		rgbShader.pixelAmount = !config.allowPixel ? 1 : (PlayState.isPixelStage ? PlayState.daPixelZoom : 1);
-
-		if (rgbShader.shader != null)
-			rgbShader.shader.uBlocksize.value = [rgbShader.pixelAmount, rgbShader.pixelAmount];
+		if (useRGBShader)
+			rgbShader.setRGBValues(sr, sg, sb, sm, rgbShader.pixelAmount);
+		else
+			rgbShader.shader = null;
+		rgbShader.enabled = useRGBShader;
 
 		offset.set(10, 10);
 		var conf:NoteSplashAnim = config.animations.get(anim);
-		var offsets:Array<Float> = [0, 0];
-		if (conf != null) offsets = conf.offsets;
-		if (offsets != null)
+		if (conf != null && conf.offsets != null)
 		{
-			offset.x += offsets[0];
-			offset.y += offsets[1];
+			offset.x += conf.offsets[0];
+			offset.y += conf.offsets[1];
 		}
 		centerOrigin();
 		scale.set(config.scale * lineScale, config.scale * lineScale);
@@ -302,10 +317,6 @@ class NoteSplash extends FlxSprite
 			);
 		}
 
-		animation.finishCallback = function(name:String) {
-			kill();
-			spawned = false;
-		}
 
 		alpha = ClientPrefs.data.splashAlpha;
 		if (note != null) alpha = note.noteSplashData.a;
@@ -482,6 +493,23 @@ class PixelSplashShaderRef
 			shaderCache.set(key, cached);
 		}
 
+		shader = cached;
+	}
+
+	public function setRGBValues(r:FlxColor, g:FlxColor, b:FlxColor, mult:Float, pixelAmount:Float = 1)
+	{
+		var key:String = '$r|$g|$b|$mult|$pixelAmount';
+		var cached = shaderCache.get(key);
+		if (cached == null)
+		{
+			cached = new PixelSplashShader();
+			cached.r.value = [r.redFloat, r.greenFloat, r.blueFloat];
+			cached.g.value = [g.redFloat, g.greenFloat, g.blueFloat];
+			cached.b.value = [b.redFloat, b.greenFloat, b.blueFloat];
+			cached.mult.value = [mult];
+			cached.uBlocksize.value = [pixelAmount, pixelAmount];
+			shaderCache.set(key, cached);
+		}
 		shader = cached;
 	}
 

@@ -14,7 +14,7 @@
 	<define name="ACHIEVEMENTS_ALLOWED" />
 	<define name="DISCORD_ALLOWED" />
 	<define name="TRANSLATIONS_ALLOWED" />
-	<define name="IRIS_DEBUG"/>
+	<define name="IRIS_DEBUG" if="debug"/>
 
 	<define name="MULTITHREADED_LOADING" />
 	<define name="SHOW_LOADING_SCREEN" />
@@ -126,6 +126,8 @@
 	<define name="x86_BUILD" if="32bits" />
 
 	<haxedef name="FLX_NO_FOCUS_LOST_SCREEN" />
+	<haxedef name="FLX_NO_TOUCH" if="desktop" />
+	<haxedef name="HXCPP_GC_GENERATIONAL" />
 	<haxedef name="HXC_DEBUG_TRACE" if="debug" />
 	<haxedef name="FLX_NO_DEBUG" unless="debug" />
 	<haxedef name="NAPE_RELEASE_BUILD" unless="debug" />

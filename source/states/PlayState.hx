@@ -1443,6 +1443,10 @@ class PlayState extends MusicBeatState
 	var allowDebugKeys:Bool = true;
 	static final _emptyArgs:Array<Dynamic> = [];
 	static final _defaultExcludeValues:Array<Dynamic> = [LuaUtils.Function_Continue];
+	var _noteLuaArgs:Array<Dynamic> = [0, 0, '', false];
+	var _spawnNoteLuaArgs:Array<Dynamic> = [0, 0, '', false, 0.0];
+	var _noteHScriptArgs:Array<Dynamic> = [null];
+
 	var _lastBotPlay:Null<Bool> = null;
 	var _lastDecStep:Float = Math.NaN;
 	var _lastDecBeat:Float = Math.NaN;
@@ -1455,7 +1459,8 @@ class PlayState extends MusicBeatState
 	{
 		cam.updateFollow(playbackRate, !inCutscene && !paused);
 		if (!inCutscene && !paused) {
-			var idleAnim:Bool = (boyfriend.getAnimationName().startsWith('idle') || boyfriend.getAnimationName().startsWith('danceLeft') || boyfriend.getAnimationName().startsWith('danceRight'));
+			var bfAnim:String = boyfriend.getAnimationName();
+			var idleAnim:Bool = (bfAnim.startsWith('idle') || bfAnim.startsWith('danceLeft') || bfAnim.startsWith('danceRight'));
 			if (!startingSong && !endingSong && idleAnim) {
 				boyfriendIdleTime += elapsed;
 				if (boyfriendIdleTime >= 0.15) {
@@ -1588,8 +1593,24 @@ class PlayState extends MusicBeatState
 
 	function onNoteSpawned(dunceNote:Note):Void
 	{
-		callOnLuas('onSpawnNote', [notes.members.indexOf(dunceNote), dunceNote.noteData, dunceNote.noteType, dunceNote.isSustainNote, dunceNote.strumTime]);
-		callOnHScript('onSpawnNote', [dunceNote]);
+		#if LUA_ALLOWED
+		if (luaArray != null && luaArray.length > 0)
+		{
+			_spawnNoteLuaArgs[0] = notes.members.indexOf(dunceNote);
+			_spawnNoteLuaArgs[1] = dunceNote.noteData;
+			_spawnNoteLuaArgs[2] = dunceNote.noteType;
+			_spawnNoteLuaArgs[3] = dunceNote.isSustainNote;
+			_spawnNoteLuaArgs[4] = dunceNote.strumTime;
+			callOnLuas('onSpawnNote', _spawnNoteLuaArgs);
+		}
+		#end
+		#if HSCRIPT_ALLOWED
+		if (hscriptArray != null && hscriptArray.length > 0)
+		{
+			_noteHScriptArgs[0] = dunceNote;
+			callOnHScript('onSpawnNote', _noteHScriptArgs);
+		}
+		#end
 	}
 
 	public dynamic function updateIconsScale(elapsed:Float)
@@ -2378,8 +2399,7 @@ class PlayState extends MusicBeatState
 
 		noteMissCommon(daNote.noteData, daNote);
 		stagesFunc(function(stage:BaseStage) stage.noteMiss(daNote));
-		var result:Dynamic = callOnLuas('noteMiss', [notes.members.indexOf(daNote), daNote.noteData, daNote.noteType, daNote.isSustainNote]);
-		if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript('noteMiss', [daNote]);
+		callNoteCallbacks('noteMiss', daNote, daNote.noteData, daNote.noteType, daNote.isSustainNote);
 	}
 
 	function noteMissPress(direction:Int = 1):Void
@@ -2504,8 +2524,8 @@ class PlayState extends MusicBeatState
 
 	function opponentNoteHit(note:Note):Void
 	{
-		var result:Dynamic = callOnLuas('opponentNoteHitPre', [notes.members.indexOf(note), Math.abs(note.noteData), note.noteType, note.isSustainNote]);
-		if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) result = callOnHScript('opponentNoteHitPre', [note]);
+		var noteDataAbs:Float = Math.abs(note.noteData);
+		var result:Dynamic = callNoteCallbacks('opponentNoteHitPre', note, noteDataAbs, note.noteType, note.isSustainNote);
 
 		if(result == LuaUtils.Function_Stop) return;
 
@@ -2539,8 +2559,7 @@ class PlayState extends MusicBeatState
 		note.hitByOpponent = true;
 
 		stagesFunc(function(stage:BaseStage) stage.opponentNoteHit(note));
-		var result:Dynamic = callOnLuas('opponentNoteHit', [notes.members.indexOf(note), Math.abs(note.noteData), note.noteType, note.isSustainNote]);
-		if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript('opponentNoteHit', [note]);
+		callNoteCallbacks('opponentNoteHit', note, noteDataAbs, note.noteType, note.isSustainNote);
 
 		if (!note.isSustainNote) invalidateNote(note);
 	}
@@ -2554,8 +2573,7 @@ class PlayState extends MusicBeatState
 		var leData:Int = Math.round(Math.abs(note.noteData));
 		var leType:String = note.noteType;
 
-		var result:Dynamic = callOnLuas('goodNoteHitPre', [notes.members.indexOf(note), leData, leType, isSus]);
-		if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) result = callOnHScript('goodNoteHitPre', [note]);
+		var result:Dynamic = callNoteCallbacks('goodNoteHitPre', note, leData, leType, isSus);
 
 		if(result == LuaUtils.Function_Stop) return;
 
@@ -2631,8 +2649,7 @@ class PlayState extends MusicBeatState
 		}
 
 		stagesFunc(function(stage:BaseStage) stage.goodNoteHit(note));
-		var result:Dynamic = callOnLuas('goodNoteHit', [notes.members.indexOf(note), leData, leType, isSus]);
-		if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript('goodNoteHit', [note]);
+		callNoteCallbacks('goodNoteHit', note, leData, leType, isSus);
 		if(!note.isSustainNote) invalidateNote(note);
 	}
 
@@ -2874,6 +2891,32 @@ class PlayState extends MusicBeatState
 		}
 	}
 	#end
+
+	inline function callNoteCallbacks(func:String, note:Note, data:Dynamic, type:String, isSus:Bool):Dynamic
+	{
+		var result:Dynamic = LuaUtils.Function_Continue;
+		#if LUA_ALLOWED
+		if (luaArray != null && luaArray.length > 0)
+		{
+			_noteLuaArgs[0] = notes.members.indexOf(note);
+			_noteLuaArgs[1] = data;
+			_noteLuaArgs[2] = type;
+			_noteLuaArgs[3] = isSus;
+			result = callOnLuas(func, _noteLuaArgs);
+		}
+		#end
+		if (result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll)
+		{
+			#if HSCRIPT_ALLOWED
+			if (hscriptArray != null && hscriptArray.length > 0)
+			{
+				_noteHScriptArgs[0] = note;
+				result = callOnHScript(func, _noteHScriptArgs);
+			}
+			#end
+		}
+		return result;
+	}
 
 	public function callOnScripts(funcToCall:String, args:Array<Dynamic> = null, ignoreStops = false, exclusions:Array<String> = null, excludeValues:Array<Dynamic> = null):Dynamic {
 		if (args == null) args = _emptyArgs;

@@ -205,13 +205,20 @@ class PlayHUD extends FlxSpriteGroup
 
 	public function updateIconsScale(elapsed:Float, playbackRate:Float):Void
 	{
-		var mult = CoolUtil.expLerp(iconP1.scale.x, 1, 9 * playbackRate, elapsed);
-		iconP1.scale.set(mult, mult);
-		iconP1.updateHitbox();
-
-		mult = CoolUtil.expLerp(iconP2.scale.x, 1, 9 * playbackRate, elapsed);
-		iconP2.scale.set(mult, mult);
-		iconP2.updateHitbox();
+		if (iconP1.scale.x != 1)
+		{
+			var mult = CoolUtil.expLerp(iconP1.scale.x, 1, 9 * playbackRate, elapsed);
+			if (Math.abs(mult - 1) < 0.001) mult = 1;
+			iconP1.scale.set(mult, mult);
+			iconP1.updateHitbox();
+		}
+		if (iconP2.scale.x != 1)
+		{
+			var mult = CoolUtil.expLerp(iconP2.scale.x, 1, 9 * playbackRate, elapsed);
+			if (Math.abs(mult - 1) < 0.001) mult = 1;
+			iconP2.scale.set(mult, mult);
+			iconP2.updateHitbox();
+		}
 	}
 
 	public function updateIconsPosition():Void

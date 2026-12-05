@@ -334,14 +334,17 @@ class Paths
 	{
 		var useMod = false;
 		var imageLoaded:FlxGraphic = image(key, parentFolder, allowGPU);
+		if (imageLoaded == null) return null;
+		var cached:FlxAtlasFrames = FlxAtlasFrames.findFrame(imageLoaded);
+		if (cached != null) return cached;
 
 		var myXml:Dynamic = getPath('images/$key.xml', TEXT, parentFolder, true);
 		if(OpenFlAssets.exists(myXml) #if MODS_ALLOWED || (FileSystem.exists(myXml) && (useMod = true)) #end )
 		{
 			#if MODS_ALLOWED
-			return FlxAtlasFrames.fromSparrow(imageLoaded, (useMod ? File.getContent(myXml) : myXml));
+			return parseSparrow(imageLoaded, (useMod ? File.getContent(myXml) : myXml));
 			#else
-			return FlxAtlasFrames.fromSparrow(imageLoaded, myXml);
+			return parseSparrow(imageLoaded, myXml);
 			#end
 		}
 		else
@@ -388,12 +391,143 @@ class Paths
 
 		#if MODS_ALLOWED
 		var xml:String = modsXml(key);
-		return FlxAtlasFrames.fromSparrow(imageLoaded, FileSystem.exists(xml)
+		return parseSparrow(imageLoaded, FileSystem.exists(xml)
 			? File.getContent(xml)
 			: getPath(Language.getFileTranslation('images/$key') + '.xml', TEXT, parentFolder));
 		#else
-		return FlxAtlasFrames.fromSparrow(imageLoaded, getPath(Language.getFileTranslation('images/$key') + '.xml', TEXT, parentFolder));
+		return parseSparrow(imageLoaded, getPath(Language.getFileTranslation('images/$key') + '.xml', TEXT, parentFolder));
 		#end
+	}
+
+	public static function parseSparrow(graphic:FlxGraphic, description:String):FlxAtlasFrames
+	{
+		if (graphic == null || description == null) return null;
+
+		var cached:FlxAtlasFrames = FlxAtlasFrames.findFrame(graphic);
+		if (cached != null) return cached;
+
+		var xml:String = description;
+		if (xml.indexOf('<') == -1)
+		{
+			if (OpenFlAssets.exists(xml, TEXT))
+				xml = OpenFlAssets.getText(xml);
+			#if sys
+			else if (FileSystem.exists(xml))
+				xml = File.getContent(xml);
+			#end
+			else
+				return FlxAtlasFrames.fromSparrow(graphic, description);
+		}
+
+		var frames:FlxAtlasFrames = null;
+		var len:Int = xml.length;
+		var hasComments:Bool = xml.indexOf('<!--') != -1;
+		var pos:Int = 0;
+
+		while (pos < len)
+		{
+			var tagStart:Int = xml.indexOf('<SubTexture', pos);
+			if (tagStart == -1) break;
+
+			if (hasComments)
+			{
+				var cStart:Int = xml.indexOf('<!--', pos);
+				if (cStart != -1 && cStart < tagStart)
+				{
+					var cEnd:Int = xml.indexOf('-->', cStart + 4);
+					if (cEnd == -1) break;
+					pos = cEnd + 3;
+					continue;
+				}
+			}
+
+			var afterName:Int = tagStart + 11;
+			if (afterName >= len || xml.fastCodeAt(afterName) > 32)
+			{
+				pos = afterName;
+				continue;
+			}
+
+			var tagEnd:Int = xml.indexOf('>', afterName);
+			if (tagEnd == -1) break;
+
+			var name:String = '';
+			var x:Float = 0;
+			var y:Float = 0;
+			var w:Float = 0;
+			var h:Float = 0;
+			var fx:Float = 0;
+			var fy:Float = 0;
+			var fw:Float = 0;
+			var fh:Float = 0;
+			var trimmed:Bool = false;
+			var rotated:Bool = false;
+			var flipX:Bool = false;
+			var flipY:Bool = false;
+
+			var i:Int = afterName;
+			while (i < tagEnd)
+			{
+				while (i < tagEnd && xml.fastCodeAt(i) <= 32) i++;
+				if (i >= tagEnd || xml.fastCodeAt(i) == 47) break;
+
+				var kStart:Int = i;
+				while (i < tagEnd)
+				{
+					var c:Int = xml.fastCodeAt(i);
+					if (c == 61 || c <= 32) break;
+					i++;
+				}
+				var kEnd:Int = i;
+
+				while (i < tagEnd && xml.fastCodeAt(i) != 61) i++;
+				if (i >= tagEnd) break;
+				i++;
+
+				while (i < tagEnd && xml.fastCodeAt(i) <= 32) i++;
+				if (i >= tagEnd) break;
+
+				var quote:Int = xml.fastCodeAt(i);
+				if (quote != 34 && quote != 39) break;
+				i++;
+
+				var vStart:Int = i;
+				while (i < tagEnd && xml.fastCodeAt(i) != quote) i++;
+				var vEnd:Int = i;
+				if (i < tagEnd) i++;
+
+				var val:String = xml.substring(vStart, vEnd);
+				switch (xml.substring(kStart, kEnd))
+				{
+					case 'name':
+						if (val.indexOf('&') != -1)
+							val = val.replace('&amp;', '&').replace('&lt;', '<').replace('&gt;', '>').replace('&quot;', '"').replace('&apos;', "'");
+						name = val;
+					case 'x': x = Std.parseFloat(val);
+					case 'y': y = Std.parseFloat(val);
+					case 'width': w = Std.parseFloat(val);
+					case 'height': h = Std.parseFloat(val);
+					case 'frameX': fx = Std.parseFloat(val); trimmed = true;
+					case 'frameY': fy = Std.parseFloat(val);
+					case 'frameWidth': fw = Std.parseFloat(val);
+					case 'frameHeight': fh = Std.parseFloat(val);
+					case 'rotated': rotated = (val == 'true');
+					case 'flipX': flipX = (val == 'true');
+					case 'flipY': flipY = (val == 'true');
+				}
+			}
+
+			if (frames == null) frames = new FlxAtlasFrames(graphic);
+			var rect:FlxRect = FlxRect.get(x, y, w, h);
+			var offset:FlxPoint = trimmed ? FlxPoint.get(-fx, -fy) : FlxPoint.get(0, 0);
+			var sourceSize:FlxPoint = trimmed ? FlxPoint.get(fw, fh) : FlxPoint.get(w, h);
+			if (rotated && !trimmed) sourceSize.set(sourceSize.y, sourceSize.x);
+			frames.addAtlasFrame(rect, sourceSize, offset, name, rotated ? FlxFrameAngle.ANGLE_NEG_90 : FlxFrameAngle.ANGLE_0, flipX, flipY);
+
+			pos = tagEnd + 1;
+		}
+
+		return frames != null ? frames : FlxAtlasFrames.fromSparrow(graphic, description);
 	}
 
 	inline static public function getPackerAtlas(key:String, ?parentFolder:String = null, ?allowGPU:Bool = true):FlxAtlasFrames
@@ -428,11 +562,23 @@ class Paths
 		#end
 	}
 
-	inline static public function formatToSongPath(path:String) {
-		final invalidChars = ~/[~&;:<>#\s]/g;
-		final hideChars = ~/[.,'"%?!]/g;
-
-		return hideChars.replace(invalidChars.replace(path, '-'), '').trim().toLowerCase();
+	static public function formatToSongPath(path:String):String
+	{
+		var buf = new StringBuf();
+		for (i in 0...path.length)
+		{
+			var c:Int = path.fastCodeAt(i);
+			switch (c)
+			{
+				case 9, 10, 11, 12, 13, 32, 35, 38, 58, 59, 60, 62, 126:
+					buf.addChar(45);
+				case 33, 34, 37, 39, 44, 46, 63:
+					continue;
+				default:
+					buf.addChar((c >= 65 && c <= 90) ? c + 32 : c);
+			}
+		}
+		return buf.toString().trim();
 	}
 
 	public static var currentTrackedSounds:Map<String, Sound> = [];
