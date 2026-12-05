@@ -2896,9 +2896,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	function updateLinePos():Void
 	{
 		var line = ensureStrumLines()[curLineSelected];
-		var px:Float = linePosXStepper.value;
-		var py:Float = linePosYStepper.value;
-		line.strumPos = (px < 0 && py < 0) ? null : [px, py];
+		line.strumPos = [linePosXStepper.value, linePosYStepper.value];
 	}
 
 	function updateLineCamOffset():Void
@@ -3078,10 +3076,10 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		};
 
 		objY += 38;
-		linePosXStepper = new PsychUINumericStepper(objX, objY, 0.05, -0.05, -0.05, 1.0, 2, 65);
+		linePosXStepper = new PsychUINumericStepper(objX, objY, 0.05, 0.5, Math.NEGATIVE_INFINITY, Math.POSITIVE_INFINITY, 2, 65);
 		linePosXStepper.onValueChange = function() { if(!_updatingLineUI) updateLinePos(); };
 
-		linePosYStepper = new PsychUINumericStepper(objX + 78, objY, 10, -10, -10, 720, 0, 65);
+		linePosYStepper = new PsychUINumericStepper(objX + 78, objY, 10, 50, Math.NEGATIVE_INFINITY, Math.POSITIVE_INFINITY, 0, 65);
 		linePosYStepper.onValueChange = function() { if(!_updatingLineUI) updateLinePos(); };
 
 		lineCamXStepper = new PsychUINumericStepper(objX + 160, objY, 10, 0, -2000, 2000, 0, 65);
@@ -3107,17 +3105,17 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		};
 
 		objY += 34;
-		var autoLayoutBtn:PsychUIButton = new PsychUIButton(objX, objY, 'Auto Layout', function()
+		var autoLayoutBtn = new PsychUIButton(objX, objY, 'Auto Layout', function()
 		{
 			var list = ensureStrumLines();
-			var vis:Array<StrumLineData> = [for (l in list) if(l.visible != false) l];
+			var vis = [for (l in list) if(l.visible != false) l];
 			if(vis.length < 1) return;
 
-			var autoScale:Float = (vis.length > 2) ? FlxMath.roundDecimal(Math.min(1.0, 2.4 / vis.length), 2) : 1.0;
-			var step:Float = 1.0 / (vis.length + 1);
+			var autoScale = vis.length > 2 ? FlxMath.roundDecimal(Math.min(1.0, 2.4 / vis.length), 2) : 1.0;
+			var step = 1.0 / (vis.length + 1);
 			for (i in 0...vis.length)
 			{
-				var oldY:Float = (vis[i].strumPos != null && vis[i].strumPos.length > 1) ? vis[i].strumPos[1] : -10;
+				var oldY = (vis[i].strumPos != null && vis[i].strumPos.length > 1) ? vis[i].strumPos[1] : 50;
 				vis[i].strumPos = [FlxMath.roundDecimal(step * (i + 1), 2), oldY];
 				vis[i].strumScale = autoScale;
 			}
@@ -3195,8 +3193,9 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		lineTypeDropDown.selectedIndex = tIdx;
 		lineVisibleCheck.checked = (line.visible != null) ? line.visible : (line.type != 2);
 		lineCpuCheck.checked = (line.cpuControlled != null) ? line.cpuControlled : (line.type != 1);
-		linePosXStepper.value = (line.strumPos != null && line.strumPos.length > 0) ? line.strumPos[0] : -0.05;
-		linePosYStepper.value = (line.strumPos != null && line.strumPos.length > 1) ? line.strumPos[1] : -10;
+		var defX = curLineSelected == 0 ? 0.25 : (curLineSelected == 1 ? 0.75 : 0.5);
+		linePosXStepper.value = (line.strumPos != null && line.strumPos.length > 0) ? line.strumPos[0] : defX;
+		linePosYStepper.value = (line.strumPos != null && line.strumPos.length > 1) ? line.strumPos[1] : 50;
 		lineScaleStepper.value = (line.strumScale != null) ? line.strumScale : 1;
 		lineSpeedStepper.value = (line.scrollSpeed != null) ? line.scrollSpeed : 0;
 

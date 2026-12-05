@@ -26,7 +26,7 @@
 		<define name="VIDEOS_ALLOWED" if="windows || linux || android || mac" unless="32bits" />
 	</section>
 
-	<window width="1280" height="720" fps="0" background="#000000" hardware="true" vsync="false" antialiasing="0" allow-high-dpi="true" />
+	<window width="1280" height="720" fps="0" background="#000000" hardware="true" vsync="false" antialiasing="0" allow-high-dpi="false" />
 	<window if="html5" resizable="true" />
 	<window if="desktop" orientation="landscape" fullscreen="false" resizable="true" vsync="false" />
 	<window if="mobile" orientation="landscape" fullscreen="true" width="0" height="0" resizable="false" />

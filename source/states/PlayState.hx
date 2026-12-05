@@ -869,6 +869,25 @@ class PlayState extends MusicBeatState
 	}
 
 	public var videoCutscene:VideoSprite = null;
+	#if VIDEOS_ALLOWED
+	public var precachedVideos:Map<String, VideoSprite> = new Map();
+
+	public function precacheVideo(name:String, forMidSong:Bool = true, canSkip:Bool = false, loop:Bool = false, noAudio:Bool = false):VideoSprite
+	{
+		var fileName:String = Paths.video(name);
+		if (precachedVideos.exists(fileName)) return precachedVideos.get(fileName);
+		#if sys
+		if (!FileSystem.exists(fileName)) return null;
+		#else
+		if (!OpenFlAssets.exists(fileName)) return null;
+		#end
+		var vid = new VideoSprite(fileName, forMidSong, canSkip, loop, noAudio, true);
+		if (forMidSong) vid.videoSprite.bitmap.rate = playbackRate;
+		precachedVideos.set(fileName, vid);
+		add(vid);
+		return vid;
+	}
+	#end
 	public function startVideo(name:String, forMidSong:Bool = false, canSkip:Bool = true, loop:Bool = false, playOnLoad:Bool = true)
 	{
 		#if VIDEOS_ALLOWED
@@ -887,8 +906,19 @@ class PlayState extends MusicBeatState
 
 		if (foundFile)
 		{
-			videoCutscene = new VideoSprite(fileName, forMidSong, canSkip, loop);
-			if(forMidSong) videoCutscene.videoSprite.bitmap.rate = playbackRate;
+			var preloaded = precachedVideos.get(fileName);
+			if (preloaded != null)
+			{
+				precachedVideos.remove(fileName);
+				videoCutscene = preloaded;
+				videoCutscene.canSkip = canSkip;
+				if (forMidSong) videoCutscene.videoSprite.bitmap.rate = playbackRate;
+			}
+			else
+			{
+				videoCutscene = new VideoSprite(fileName, forMidSong, canSkip, loop);
+				if (forMidSong) videoCutscene.videoSprite.bitmap.rate = playbackRate;
+			}
 
 			if (!forMidSong)
 			{
@@ -907,11 +937,18 @@ class PlayState extends MusicBeatState
 				videoCutscene.finishCallback = onVideoEnd;
 				videoCutscene.onSkip = onVideoEnd;
 			}
-			if (GameOverSubstate.instance != null && isDead) GameOverSubstate.instance.add(videoCutscene);
-			else add(videoCutscene);
+
+			if (preloaded == null)
+			{
+				if (GameOverSubstate.instance != null && isDead) GameOverSubstate.instance.add(videoCutscene);
+				else add(videoCutscene);
+			}
 
 			if (playOnLoad)
-				videoCutscene.play();
+			{
+				if (preloaded != null) videoCutscene.activate();
+				else videoCutscene.play();
+			}
 			return videoCutscene;
 		}
 		#if (LUA_ALLOWED || HSCRIPT_ALLOWED)
@@ -1322,6 +1359,9 @@ class PlayState extends MusicBeatState
 		stagesFunc(function(stage:BaseStage) stage.openSubState(SubState));
 		if (paused)
 		{
+			#if VIDEOS_ALLOWED
+			if (videoCutscene != null && videoCutscene.visible) videoCutscene.pause();
+			#end
 			songSync.pause();
 			FlxTimer.globalManager.forEach(function(tmr:FlxTimer) if(!tmr.finished) tmr.active = false);
 			FlxTween.globalManager.forEach(function(twn:FlxTween) if(!twn.finished) twn.active = false);
@@ -1342,6 +1382,9 @@ class PlayState extends MusicBeatState
 			{
 				resyncVocals();
 			}
+			#if VIDEOS_ALLOWED
+			if (videoCutscene != null && videoCutscene.visible) videoCutscene.resume();
+			#end
 			FlxTimer.globalManager.forEach(function(tmr:FlxTimer) if(!tmr.finished) tmr.active = true);
 			FlxTween.globalManager.forEach(function(twn:FlxTween) if(!twn.finished) twn.active = true);
 
@@ -1427,6 +1470,22 @@ class PlayState extends MusicBeatState
 		callOnScripts('onUpdate', _updateArgs);
 
 		super.update(elapsed);
+
+		#if (!flash && sys)
+		if (_prewarmFrames > 0)
+		{
+			_prewarmFrames--;
+			if (_prewarmFrames == 0)
+			{
+				for (spr in _prewarmSprites)
+				{
+					remove(spr, true);
+					spr.destroy();
+				}
+				_prewarmSprites.resize(0);
+			}
+		}
+		#end
 
 		if (curDecStep != _lastDecStep)
 		{
@@ -2596,6 +2655,12 @@ class PlayState extends MusicBeatState
 			resetSubState();
 		}
 
+		#if VIDEOS_ALLOWED
+		for (vid in precachedVideos)
+			if (vid != null) vid.destroy();
+		precachedVideos.clear();
+		#end
+
 		#if LUA_ALLOWED
 		for (lua in luaArray)
 		{
@@ -3024,6 +3089,25 @@ class PlayState extends MusicBeatState
 		return null;
 		#end
 	}
+
+	#if (!flash && sys)
+	var _prewarmSprites:Array<FlxSprite> = [];
+	var _prewarmFrames:Int = 0;
+
+	public function prewarmShader(name:String):Void
+	{
+		if (!ClientPrefs.data.shaders) return;
+		if (!runtimeShaders.exists(name) && !initLuaShader(name)) return;
+		var arr = runtimeShaders.get(name);
+		var spr = new FlxSprite(0, 0).makeGraphic(1, 1, FlxColor.WHITE);
+		spr.alpha = 0.001;
+		spr.cameras = [camOther];
+		spr.shader = new ErrorHandledRuntimeShader(name, arr[0], arr[1]);
+		add(spr);
+		_prewarmSprites.push(spr);
+		_prewarmFrames = 2;
+	}
+	#end
 
 	public function initLuaShader(name:String, ?glslVersion:Int = 120)
 	{
