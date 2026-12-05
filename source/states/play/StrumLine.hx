@@ -47,14 +47,11 @@ class StrumLine
 
 		customX = null;
 		customY = null;
-		if (data.strumPos != null && data.strumPos.length > 0)
+		if (data.strumPos != null)
 		{
-			var px = data.strumPos[0];
-			if (px >= 0)
-				customX = px <= 1 ? (FlxG.width * px) - (keysCount * spacing * scaleMult) / 2 : px;
-
-			if (data.strumPos.length > 1 && data.strumPos[1] >= 0)
-				customY = data.strumPos[1];
+			if (data.strumPos.length > 0)
+				customX = (FlxG.width * data.strumPos[0]) - (keysCount * spacing * scaleMult) / 2;
+			if (data.strumPos.length > 1) customY = data.strumPos[1];
 		}
 		cameraOffset = (data.cameraOffset != null && data.cameraOffset.length >= 2) ? [data.cameraOffset[0], data.cameraOffset[1]] : [0, 0];
 		vocalsSuffix = data.vocalsSuffix;

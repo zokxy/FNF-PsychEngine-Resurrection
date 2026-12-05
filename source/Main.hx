@@ -75,7 +75,17 @@ class Main extends Sprite
 		Sys.setCwd(lime.system.System.applicationStorageDirectory);
 		#end
 		#if VIDEOS_ALLOWED
-		hxvlc.util.Handle.init(#if (hxvlc >= "1.8.0")  ['--no-lua'] #end);
+		hxvlc.util.Handle.initAsync(#if (hxvlc >= "1.8.0") [
+			'--no-lua',
+			'--no-osd',
+			'--no-spu',
+			'--no-video-title-show',
+			'--no-stats',
+			'--no-metadata-network-access',
+			'--avcodec-fast',
+			'--avcodec-threads=0',
+			'--drop-late-frames'
+		] #end);
 		#end
 
 		#if LUA_ALLOWED

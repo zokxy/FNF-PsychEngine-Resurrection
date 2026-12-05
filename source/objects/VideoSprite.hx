@@ -6,7 +6,8 @@ import flixel.addons.display.FlxPieDial;
 import hxvlc.flixel.FlxVideoSprite;
 #end
 
-class VideoSprite extends FlxSpriteGroup {
+class VideoSprite extends FlxSpriteGroup
+{
 	#if VIDEOS_ALLOWED
 	public var finishCallback:Void->Void = null;
 	public var onSkip:Void->Void = null;
@@ -19,18 +20,24 @@ class VideoSprite extends FlxSpriteGroup {
 	public var canSkip(default, set):Bool = false;
 
 	private var videoName:String;
-
 	public var waiting:Bool = false;
+	public var noAudio:Bool = false;
+	public var isReady:Bool = false;
+	var _preloading:Bool = false;
+	var _pendingPause:Bool = false;
 
-	public function new(videoName:String, isWaiting:Bool, canSkip:Bool = false, shouldLoop:Dynamic = false) {
+	public function new(videoName:String, isWaiting:Bool, canSkip:Bool = false, shouldLoop:Dynamic = false, noAudio:Bool = false, preload:Bool = false)
+	{
 		super();
 
 		this.videoName = videoName;
+		this.noAudio = noAudio;
+		this._preloading = preload;
 		scrollFactor.set();
 		cameras = [FlxG.cameras.list[FlxG.cameras.list.length - 1]];
 
 		waiting = isWaiting;
-		if(!waiting)
+		if (!waiting)
 		{
 			cover = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
 			cover.scale.set(FlxG.width + 100, FlxG.height + 100);
@@ -39,77 +46,117 @@ class VideoSprite extends FlxSpriteGroup {
 			add(cover);
 		}
 
-		// initialize sprites
 		videoSprite = new FlxVideoSprite();
 		videoSprite.antialiasing = ClientPrefs.data.antialiasing;
 		add(videoSprite);
-		if(canSkip) this.canSkip = true;
+		if (canSkip) this.canSkip = true;
 
-		// callbacks
-		if(!shouldLoop) videoSprite.bitmap.onEndReached.add(finishVideo);
+		if (!shouldLoop) videoSprite.bitmap.onEndReached.add(finishVideo);
 
 		videoSprite.bitmap.onFormatSetup.add(function()
 		{
-			/*
-			#if hxvlc
-			var wd:Int = videoSprite.bitmap.formatWidth;
-			var hg:Int = videoSprite.bitmap.formatHeight;
-			trace('Video Resolution: ${wd}x${hg}');
-			videoSprite.scale.set(FlxG.width / wd, FlxG.height / hg);
-			#end
-			*/
 			videoSprite.setGraphicSize(FlxG.width);
 			videoSprite.updateHitbox();
 			videoSprite.screenCenter();
 		});
 
-		// start video and adjust resolution to screen size
-		videoSprite.load(videoName, shouldLoop ? ['input-repeat=65545'] : null);
+		videoSprite.bitmap.onPlaying.add(function()
+		{
+			isReady = true;
+			if (_preloading) _pendingPause = true;
+		});
+
+		var options:Array<String> = ['avcodec-fast', 'file-caching=100', 'drop-late-frames'];
+		if (shouldLoop == true) options.push('input-repeat=65545');
+		if (noAudio) options.push('no-audio');
+
+		videoSprite.load(videoName, options);
+		if (preload)
+		{
+			visible = false;
+			videoSprite.bitmap.volume = 0;
+			videoSprite.play();
+		}
+	}
+
+	public function activate():Void
+	{
+		visible = true;
+		_pendingPause = false;
+		videoSprite.bitmap.volume = (noAudio || FlxG.sound.muted) ? 0 : Std.int(FlxG.sound.volume * 100);
+		if (isReady)
+		{
+			_preloading = false;
+			videoSprite.bitmap.time = 0;
+			videoSprite.resume();
+		}
+		else if (_preloading)
+			_preloading = false;
+		else
+			videoSprite.play();
 	}
 
 	var alreadyDestroyed:Bool = false;
 	override function destroy()
 	{
-		if(alreadyDestroyed)
-			return;
+		if (alreadyDestroyed) return;
+		alreadyDestroyed = true;
 
-		trace('Video destroyed');
-		if(cover != null)
+		if (videoSprite != null)
+		{
+			if (videoSprite.bitmap != null)
+			{
+				videoSprite.bitmap.onEndReached.removeAll();
+				videoSprite.bitmap.onFormatSetup.removeAll();
+				videoSprite.bitmap.onPlaying.removeAll();
+			}
+			videoSprite.stop();
+		}
+
+		if (cover != null)
 		{
 			remove(cover);
 			cover.destroy();
+			cover = null;
 		}
-		
+
 		finishCallback = null;
 		onSkip = null;
 
-		if(FlxG.state != null)
+		if (FlxG.state != null)
 		{
-			if(FlxG.state.members.contains(this))
+			if (FlxG.state.members.contains(this))
 				FlxG.state.remove(this);
 
-			if(FlxG.state.subState != null && FlxG.state.subState.members.contains(this))
+			if (FlxG.state.subState != null && FlxG.state.subState.members.contains(this))
 				FlxG.state.subState.remove(this);
 		}
 		super.destroy();
-		alreadyDestroyed = true;
 	}
+
 	function finishVideo()
 	{
 		if (!alreadyDestroyed)
 		{
-			if(finishCallback != null)
+			if (finishCallback != null)
 				finishCallback();
-			
+
 			destroy();
 		}
 	}
 
 	override function update(elapsed:Float)
 	{
-		if(canSkip)
+		if (_pendingPause)
 		{
-			if(Controls.instance.pressed('accept'))
+			_pendingPause = false;
+			_preloading = false;
+			videoSprite.pause();
+			videoSprite.bitmap.time = 0;
+		}
+		if (canSkip && visible)
+		{
+			if (Controls.instance.pressed('accept'))
 			{
 				holdingTime = Math.max(0, Math.min(_timeToSkip, holdingTime + elapsed));
 			}
@@ -119,12 +166,11 @@ class VideoSprite extends FlxSpriteGroup {
 			}
 			updateSkipAlpha();
 
-			if(holdingTime >= _timeToSkip)
+			if (holdingTime >= _timeToSkip)
 			{
-				if(onSkip != null) onSkip();
+				if (onSkip != null) onSkip();
 				finishCallback = null;
 				videoSprite.bitmap.onEndReached.dispatch();
-				trace('Skipped video');
 				return;
 			}
 		}
@@ -134,9 +180,9 @@ class VideoSprite extends FlxSpriteGroup {
 	function set_canSkip(newValue:Bool)
 	{
 		canSkip = newValue;
-		if(canSkip)
+		if (canSkip)
 		{
-			if(skipSprite == null)
+			if (skipSprite == null)
 			{
 				skipSprite = new FlxPieDial(0, 0, 40, FlxColor.WHITE, 40, true, 24);
 				skipSprite.replaceColor(FlxColor.BLACK, FlxColor.TRANSPARENT);
@@ -146,7 +192,7 @@ class VideoSprite extends FlxSpriteGroup {
 				add(skipSprite);
 			}
 		}
-		else if(skipSprite != null)
+		else if (skipSprite != null)
 		{
 			remove(skipSprite);
 			skipSprite.destroy();
@@ -157,7 +203,7 @@ class VideoSprite extends FlxSpriteGroup {
 
 	function updateSkipAlpha()
 	{
-		if(skipSprite == null) return;
+		if (skipSprite == null) return;
 
 		skipSprite.amount = Math.min(1, Math.max(0, (holdingTime / _timeToSkip) * 1.025));
 		skipSprite.alpha = FlxMath.remapToRange(skipSprite.amount, 0.025, 1, 0, 1);
