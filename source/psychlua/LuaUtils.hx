@@ -27,6 +27,24 @@ class LuaUtils
 	public static final Function_StopHScript:String = "##PSYCHLUA_FUNCTIONSTOPHSCRIPT";
 	public static final Function_StopAll:String = "##PSYCHLUA_FUNCTIONSTOPALL";
 
+	static var _splitCache:Map<String, Array<String>> = new Map();
+	static var _splitCacheSize:Int = 0;
+
+	public static function splitPath(path:String):Array<String>
+	{
+		var cached = _splitCache.get(path);
+		if (cached != null) return cached;
+		if (_splitCacheSize > 2048)
+		{
+			_splitCache.clear();
+			_splitCacheSize = 0;
+		}
+		var res = path.split('.');
+		_splitCache.set(path, res);
+		_splitCacheSize++;
+		return res;
+	}
+
 	public static function getLuaTween(options:Dynamic)
 	{
 		return (options != null) ? {
@@ -215,7 +233,7 @@ class LuaUtils
 	public static function setGroupStuff(leArray:Dynamic, variable:String, value:Dynamic, ?allowMaps:Bool = false) {
 		if (variable.indexOf('.') != -1)
 		{
-			var split:Array<String> = variable.split('.');
+			var split:Array<String> = splitPath(variable);
 			if(split.length > 1) {
 				var obj:Dynamic = Reflect.getProperty(leArray, split[0]);
 				for (i in 1...split.length-1)
@@ -232,7 +250,7 @@ class LuaUtils
 	public static function getGroupStuff(leArray:Dynamic, variable:String, ?allowMaps:Bool = false) {
 		if (variable.indexOf('.') != -1)
 		{
-			var split:Array<String> = variable.split('.');
+			var split:Array<String> = splitPath(variable);
 			if(split.length > 1) {
 				var obj:Dynamic = Reflect.getProperty(leArray, split[0]);
 				for (i in 1...split.length-1)
@@ -414,7 +432,7 @@ class LuaUtils
 
 	public static function tweenPrepare(tag:String, vars:String) {
 		if(tag != null) cancelTween(tag);
-		var variables:Array<String> = vars.split('.');
+		var variables:Array<String> = splitPath(vars);
 		var sexyProp:Dynamic = LuaUtils.getObjectDirectly(variables[0]);
 		if(variables.length > 1) sexyProp = LuaUtils.getVarInArray(LuaUtils.getPropertyLoop(variables), variables[variables.length-1]);
 		return sexyProp;

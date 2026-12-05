@@ -13,33 +13,104 @@ import substates.GameOverSubstate;
 class ReflectionFunctions
 {
 	static final instanceStr:Dynamic = "##PSYCHLUA_STRINGTOOBJ";
+	static var _classCache:Map<String, Class<Dynamic>> = new Map();
+
+	static inline function resolveClassCached(name:String):Dynamic
+	{
+		var cls = _classCache.get(name);
+		if (cls != null) return cls;
+		cls = resolveClassCached(name);
+		if (cls != null) _classCache.set(name, cls);
+		return cls;
+	}
 	public static function implement(funk:FunkinLua)
 	{
 		var lua:State = funk.lua;
-		Lua_helper.add_callback(lua, "getProperty", function(variable:String, ?allowMaps:Bool = false) {
-			var split:Array<String> = variable.split('.');
-			if(split.length > 1)
-				return LuaUtils.getVarInArray(LuaUtils.getPropertyLoop(split, true, allowMaps), split[split.length-1], allowMaps);
+		Lua_helper.add_callback(lua, "getProperty", function(variable:String, ?allowMaps:Bool = false):Dynamic {
+			if (!allowMaps)
+			{
+				var ps = PlayState.instance;
+				if (ps != null && !ps.isDead && ps.cam != null)
+				{
+					switch (variable)
+					{
+						case 'camGame.scroll.x': return ps.camGame.scroll.x;
+						case 'camGame.scroll.y': return ps.camGame.scroll.y;
+						case 'camGame.targetOffset.x': return ps.camGame.targetOffset.x;
+						case 'camGame.targetOffset.y': return ps.camGame.targetOffset.y;
+						case 'camGame.zoom': return ps.camGame.zoom;
+						case 'camGame.angle': return ps.camGame.angle;
+						case 'camGame.width': return ps.camGame.width;
+						case 'camGame.height': return ps.camGame.height;
+						case 'camHUD.zoom': return ps.camHUD.zoom;
+						case 'camHUD.angle': return ps.camHUD.angle;
+						case 'camHUD.alpha': return ps.camHUD.alpha;
+						case 'camFollow.x': return ps.camFollow.x;
+						case 'camFollow.y': return ps.camFollow.y;
+						case 'defaultCamZoom': return ps.defaultCamZoom;
+						case 'isCameraOnForcedPos': return ps.isCameraOnForcedPos;
+						case 'health': return ps.health;
+						case 'boyfriend.animation.curAnim.name': return (ps.boyfriend != null && ps.boyfriend.animation.curAnim != null) ? ps.boyfriend.animation.curAnim.name : null;
+						case 'dad.animation.curAnim.name': return (ps.dad != null && ps.dad.animation.curAnim != null) ? ps.dad.animation.curAnim.name : null;
+						case 'gf.animation.curAnim.name': return (ps.gf != null && ps.gf.animation.curAnim != null) ? ps.gf.animation.curAnim.name : null;
+					}
+				}
+			}
+			if (variable.indexOf('.') != -1)
+			{
+				var split:Array<String> = LuaUtils.splitPath(variable);
+				return LuaUtils.getVarInArray(LuaUtils.getPropertyLoop(split, true, allowMaps), split[split.length - 1], allowMaps);
+			}
 			return LuaUtils.getVarInArray(LuaUtils.getTargetInstance(), variable, allowMaps);
 		});
-		Lua_helper.add_callback(lua, "setProperty", function(variable:String, value:Dynamic, ?allowMaps:Bool = false, ?allowInstances:Bool = false) {
-			var split:Array<String> = variable.split('.');
-			if(split.length > 1) {
-				LuaUtils.setVarInArray(LuaUtils.getPropertyLoop(split, true, allowMaps), split[split.length-1], allowInstances ? parseInstances(value) : value, allowMaps);
+		Lua_helper.add_callback(lua, "setProperty", function(variable:String, value:Dynamic, ?allowMaps:Bool = false, ?allowInstances:Bool = false):Dynamic {
+			if (!allowMaps && !allowInstances)
+			{
+				var ps = PlayState.instance;
+				if (ps != null && !ps.isDead && ps.cam != null)
+				{
+					switch (variable)
+					{
+						case 'camGame.scroll.x': return ps.camGame.scroll.x = value;
+						case 'camGame.scroll.y': return ps.camGame.scroll.y = value;
+						case 'camGame.targetOffset.x': return ps.camGame.targetOffset.x = value;
+						case 'camGame.targetOffset.y': return ps.camGame.targetOffset.y = value;
+						case 'camGame.zoom': return ps.camGame.zoom = value;
+						case 'camGame.angle': return ps.camGame.angle = value;
+						case 'camGame.x': return ps.camGame.x = value;
+						case 'camGame.y': return ps.camGame.y = value;
+						case 'camGame.width': return ps.camGame.width = Std.int(value);
+						case 'camGame.height': return ps.camGame.height = Std.int(value);
+						case 'camHUD.zoom': return ps.camHUD.zoom = value;
+						case 'camHUD.angle': return ps.camHUD.angle = value;
+						case 'camHUD.alpha': return ps.camHUD.alpha = value;
+						case 'camFollow.x': return ps.camFollow.x = value;
+						case 'camFollow.y': return ps.camFollow.y = value;
+						case 'defaultCamZoom': return ps.defaultCamZoom = value;
+						case 'isCameraOnForcedPos': return ps.isCameraOnForcedPos = value;
+						case 'health': return ps.health = value;
+					}
+				}
+			}
+			var val:Dynamic = allowInstances ? parseInstances(value) : value;
+			if (variable.indexOf('.') != -1)
+			{
+				var split:Array<String> = LuaUtils.splitPath(variable);
+				LuaUtils.setVarInArray(LuaUtils.getPropertyLoop(split, true, allowMaps), split[split.length - 1], val, allowMaps);
 				return value;
 			}
-			LuaUtils.setVarInArray(LuaUtils.getTargetInstance(), variable, allowInstances ? parseInstances(value) : value, allowMaps);
+			LuaUtils.setVarInArray(LuaUtils.getTargetInstance(), variable, val, allowMaps);
 			return value;
 		});
 		Lua_helper.add_callback(lua, "getPropertyFromClass", function(classVar:String, variable:String, ?allowMaps:Bool = false) {
-			var myClass:Dynamic = Type.resolveClass(classVar);
+			var myClass:Dynamic = resolveClassCached(classVar);
 			if(myClass == null)
 			{
 				FunkinLua.luaTrace('getPropertyFromClass: Class $classVar not found', false, false, FlxColor.RED);
 				return null;
 			}
 
-			var split:Array<String> = variable.split('.');
+			var split:Array<String> = LuaUtils.splitPath(variable);
 			if(split.length > 1) {
 				var obj:Dynamic = LuaUtils.getVarInArray(myClass, split[0], allowMaps);
 				for (i in 1...split.length-1)
@@ -50,14 +121,14 @@ class ReflectionFunctions
 			return LuaUtils.getVarInArray(myClass, variable, allowMaps);
 		});
 		Lua_helper.add_callback(lua, "setPropertyFromClass", function(classVar:String, variable:String, value:Dynamic, ?allowMaps:Bool = false, ?allowInstances:Bool = false) {
-			var myClass:Dynamic = Type.resolveClass(classVar);
+			var myClass:Dynamic = resolveClassCached(classVar);
 			if(myClass == null)
 			{
 				FunkinLua.luaTrace('setPropertyFromClass: Class $classVar not found', false, false, FlxColor.RED);
 				return null;
 			}
 
-			var split:Array<String> = variable.split('.');
+			var split:Array<String> = LuaUtils.splitPath(variable);
 			if(split.length > 1) {
 				var obj:Dynamic = LuaUtils.getVarInArray(myClass, split[0], allowMaps);
 				for (i in 1...split.length-1)
@@ -70,7 +141,7 @@ class ReflectionFunctions
 			return value;
 		});
 		Lua_helper.add_callback(lua, "getPropertyFromGroup", function(group:String, index:Int, variable:Dynamic, ?allowMaps:Bool = false) {
-			var split:Array<String> = group.split('.');
+			var split:Array<String> = LuaUtils.splitPath(group);
 			var realObject:Dynamic = null;
 			if(split.length > 1)
 				realObject = LuaUtils.getPropertyLoop(split, false, allowMaps);
@@ -103,7 +174,7 @@ class ReflectionFunctions
 			return null;
 		});
 		Lua_helper.add_callback(lua, "setPropertyFromGroup", function(group:String, index:Int, variable:Dynamic, value:Dynamic, ?allowMaps:Bool = false, ?allowInstances:Bool = false) {
-			var split:Array<String> = group.split('.');
+			var split:Array<String> = LuaUtils.splitPath(group);
 			var realObject:Dynamic = null;
 			if(split.length > 1)
 				realObject = LuaUtils.getPropertyLoop(split, false, allowMaps);
@@ -213,7 +284,7 @@ class ReflectionFunctions
 			return Reflect.callMethod(null, parent, parseInstances(args));
 		});
 		Lua_helper.add_callback(lua, "callMethodFromClass", function(className:String, funcToRun:String, ?args:Array<Dynamic>) {
-			return callMethodFromObject(Type.resolveClass(className), funcToRun, parseInstances(args));
+			return callMethodFromObject(resolveClassCached(className), funcToRun, parseInstances(args));
 		});
 
 		Lua_helper.add_callback(lua, "createInstance", function(variableToSave:String, className:String, ?args:Array<Dynamic>) {
@@ -222,7 +293,7 @@ class ReflectionFunctions
 			if(MusicBeatState.getVariables().get(variableToSave) == null)
 			{
 				if(args == null) args = [];
-				var myType:Dynamic = Type.resolveClass(className);
+				var myType:Dynamic = resolveClassCached(className);
 		
 				if(myType == null)
 				{
@@ -293,7 +364,7 @@ class ReflectionFunctions
 				var lastIndex:Int = argStr.lastIndexOf('::');
 
 				var split:Array<String> = (lastIndex > -1) ? argStr.substring(0, lastIndex).split('.') : argStr.split('.');
-				arg = (lastIndex > -1) ? Type.resolveClass(argStr.substring(lastIndex+2)) : PlayState.instance;
+				arg = (lastIndex > -1) ? resolveClassCached(argStr.substring(lastIndex+2)) : PlayState.instance;
 				for (j in 0...split.length)
 				{
 					//trace('Op2: ${Type.getClass(args[i])}, ${split[j]}');
@@ -307,7 +378,7 @@ class ReflectionFunctions
 
 	static function callMethodFromObject(classObj:Dynamic, funcStr:String, args:Array<Dynamic>)
 	{
-		var split:Array<String> = funcStr.split('.');
+		var split:Array<String> = LuaUtils.splitPath(funcStr);
 		var funcToRun:Function = null;
 		var obj:Dynamic = classObj;
 		//trace('start: ' + obj);

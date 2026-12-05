@@ -529,9 +529,12 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 
 	public function precacheSplash():Void
 	{
-		var splash = new NoteSplash();
-		grpNoteSplashes.add(splash);
-		splash.kill();
+		for (i in 0...4)
+		{
+			var splash = new NoteSplash();
+			grpNoteSplashes.add(splash);
+			splash.kill();
+		}
 	}
 
 	public function spawnSplashOnNote(note:Note):Void
