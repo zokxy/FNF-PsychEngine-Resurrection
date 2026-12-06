@@ -205,4 +205,42 @@ class SongSync
 			track.pause();
 		}
 	}
+	public function destroy():Void
+	{
+		if (FlxG.sound.music != null)
+			FlxG.sound.music.onComplete = null;
+
+		for (track in voiceTracks)
+		{
+			if (track == null) continue;
+			track.stop();
+			FlxG.sound.list.remove(track, true);
+			track.destroy();
+		}
+
+		if (vocals != null && !voiceTracks.contains(vocals))
+		{
+			vocals.stop();
+			FlxG.sound.list.remove(vocals, true);
+			vocals.destroy();
+		}
+		if (opponentVocals != null && !voiceTracks.contains(opponentVocals) && opponentVocals != vocals)
+		{
+			opponentVocals.stop();
+			FlxG.sound.list.remove(opponentVocals, true);
+			opponentVocals.destroy();
+		}
+		if (inst != null)
+		{
+			inst.stop();
+			FlxG.sound.list.remove(inst, true);
+			inst.destroy();
+		}
+
+		voiceTracks = [];
+		lineVoices = [];
+		vocals = null;
+		opponentVocals = null;
+		inst = null;
+	}
 }

@@ -19,4 +19,11 @@ class ScriptedSubState extends MusicBeatSubstate
 
 	override function getScriptExtraVars():Map<String, Dynamic>
 		return ['scriptArgs' => scriptArgs];
+
+	override function update(elapsed:Float):Void
+	{
+		super.update(elapsed);
+		if ((scripts == null || scripts.scripts.length == 0) && (controls.BACK || FlxG.keys.justPressed.ESCAPE))
+			close();
+	}
 }

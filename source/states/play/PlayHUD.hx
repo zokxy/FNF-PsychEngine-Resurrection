@@ -22,6 +22,9 @@ class PlayHUD extends FlxSpriteGroup
 	public var botplaySine:Float = 0;
 	public var scoreTxtTween:FlxTween;
 	var _lastTimeSeconds:Int = -1;
+	var _lastScoreStr:String = '';
+	var _timeBarTween:FlxTween;
+	var _timeTxtTween:FlxTween;
 
 	static var _fcPairs:Map<String, FlxTextFormatMarkerPair>;
 	static var _defaultFcPair:FlxTextFormatMarkerPair;
@@ -90,7 +93,7 @@ class PlayHUD extends FlxSpriteGroup
 		scoreTxt.setFormat(Paths.font("fredoka.ttf"), 20, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		scoreTxt.scrollFactor.set();
 		scoreTxt.borderSize = 2.5;
-		scoreTxt.borderQuality = 2;
+		scoreTxt.borderQuality = 1;
 		scoreTxt.visible = !ClientPrefs.data.hideHud;
 		add(scoreTxt);
 
@@ -111,21 +114,31 @@ class PlayHUD extends FlxSpriteGroup
 
 		if (ratingName == '?')
 		{
+			var nextText = 'SCORE: $scoreStr$missesPart • ACCURACY: ?';
+			if (nextText == _lastScoreStr) return;
+			_lastScoreStr = nextText;
 			scoreTxt.clearFormats();
-			scoreTxt.text = 'SCORE: $scoreStr$missesPart • ACCURACY: ?';
+			scoreTxt.text = nextText;
 			return;
 		}
 
 		var acc = CoolUtil.floorDecimal(accuracy * 100, 2);
 		if (fc == null || fc.length < 1)
 		{
+			var nextText = 'SCORE: $scoreStr$missesPart • ACCURACY: $acc%';
+			if (nextText == _lastScoreStr) return;
+			_lastScoreStr = nextText;
 			scoreTxt.clearFormats();
-			scoreTxt.text = 'SCORE: $scoreStr$missesPart • ACCURACY: $acc%';
+			scoreTxt.text = nextText;
 			return;
 		}
 
+		var nextText = 'SCORE: $scoreStr$missesPart • ACCURACY: $acc% [~$fc~]';
+		if (nextText == _lastScoreStr) return;
+		_lastScoreStr = nextText;
+
 		var pair = _fcPairs.exists(fc) ? _fcPairs.get(fc) : _defaultFcPair;
-		scoreTxt.applyMarkup('SCORE: $scoreStr$missesPart • ACCURACY: $acc% [~$fc~]', [pair]);
+		scoreTxt.applyMarkup(nextText, [pair]);
 	}
 
 	static function formatNumber(v:Int):String
@@ -154,8 +167,16 @@ class PlayHUD extends FlxSpriteGroup
 	public function fadeInTime():Void
 	{
 		if (!timeBar.visible) return;
-		FlxTween.tween(timeBar, {alpha: 1}, 0.5, {ease: FlxEase.circOut});
-		FlxTween.tween(timeTxt, {alpha: 1}, 0.5, {ease: FlxEase.circOut});
+		if (_timeBarTween != null) _timeBarTween.cancel();
+		if (_timeTxtTween != null) _timeTxtTween.cancel();
+		_timeBarTween = FlxTween.tween(timeBar, {alpha: 1}, 0.5, {
+			ease: FlxEase.circOut,
+			onComplete: function(_) _timeBarTween = null
+		});
+		_timeTxtTween = FlxTween.tween(timeTxt, {alpha: 1}, 0.5, {
+			ease: FlxEase.circOut,
+			onComplete: function(_) _timeTxtTween = null
+		});
 	}
 
 	public function updateTime(songPos:Float, songLength:Float):Void
@@ -251,6 +272,16 @@ class PlayHUD extends FlxSpriteGroup
 		{
 			scoreTxtTween.cancel();
 			scoreTxtTween = null;
+		}
+		if (_timeBarTween != null)
+		{
+			_timeBarTween.cancel();
+			_timeBarTween = null;
+		}
+		if (_timeTxtTween != null)
+		{
+			_timeTxtTween.cancel();
+			_timeTxtTween = null;
 		}
 		super.destroy();
 	}

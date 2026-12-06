@@ -355,7 +355,7 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 			_unspawnIndex++;
 		}
 
-		if (_unspawnIndex >= 32 || (_unspawnIndex > 0 && _unspawnIndex >= unspawnNotes.length))
+		if (_unspawnIndex > 0)
 			flushUnspawned();
 	}
 
@@ -435,7 +435,12 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 			else if (daNote.wasGoodHit && !daNote.hitByOpponent && !daNote.ignoreNote)
 				onOppHit(daNote);
 
-			if (!daNote.exists) continue;
+			if (i >= notes.length || notes.members[i] != daNote) continue;
+			if (!daNote.exists)
+			{
+				i++;
+				continue;
+			}
 
 			if (daNote.isSustainNote && strum.sustainReduce) daNote.clipToStrumNote(strum);
 
@@ -447,7 +452,7 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 				daNote.active = daNote.visible = false;
 				invalidate(daNote);
 			}
-			if (daNote.exists) i++;
+			if (i < notes.length && notes.members[i] == daNote) i++;
 		}
 	}
 
@@ -559,5 +564,20 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 	{
 		var line = (lineID != null && strumLines[lineID] != null) ? strumLines[lineID] : (isDad ? opponentLine : playerLine);
 		line.playAnim(id, time);
+	}
+	override public function destroy():Void
+	{
+		killAll();
+		for (line in strumLines)
+		{
+			if (line == null) continue;
+			line.strums.clear();
+			line.strums.destroy();
+			line.characters = null;
+		}
+		strumLines = [];
+		opponentLine = null;
+		playerLine = null;
+		super.destroy();
 	}
 }

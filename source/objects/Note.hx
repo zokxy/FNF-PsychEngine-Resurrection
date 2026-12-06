@@ -483,7 +483,7 @@ class Note extends FlxSprite
 
 			if (!wasGoodHit && strumTime <= Conductor.songPosition)
 			{
-				if(!isSustainNote || (prevNote.wasGoodHit && !ignoreNote))
+				if(!isSustainNote || (prevNote != null && prevNote.wasGoodHit && !ignoreNote))
 					wasGoodHit = true;
 			}
 		}
@@ -497,9 +497,17 @@ class Note extends FlxSprite
 
 	override public function destroy()
 	{
+		if (prevNote != null && prevNote != this && prevNote.nextNote == this)
+			prevNote.nextNote = null;
+		if (nextNote != null && nextNote != this && nextNote.prevNote == this && !nextNote.isSustainNote)
+			nextNote.prevNote = null;
+		prevNote = null;
+		nextNote = null;
+		parent = null;
+		if (isSustainNote) tail = null;
+		rgbShader = null;
 		lastStrum = null;
 		super.destroy();
-		_lastValidChecked = '';
 	}
 
 	public function followStrumNote(myStrum:StrumNote, fakeCrochet:Float, songSpeed:Float = 1)
@@ -544,10 +552,10 @@ class Note extends FlxSprite
 			return;
 
 		var center:Float = myStrum.y + offsetY + (Note.swagWidth * lineScale) / 2;
-		if((mustPress || !ignoreNote) && (wasGoodHit || (prevNote.wasGoodHit && !canBeHit)))
+		if((mustPress || !ignoreNote) && (wasGoodHit || (prevNote != null && prevNote.wasGoodHit && !canBeHit)))
 		{
 			var swagRect:FlxRect = clipRect;
-			if(swagRect == null) swagRect = new FlxRect(0, 0, frameWidth, frameHeight);
+			FlxRect.get(0, 0, frameWidth, frameHeight);
 
 			if (myStrum.downScroll)
 			{

@@ -83,6 +83,7 @@ class StateScript
 	public var trackedObjects:Array<FlxBasic> = [];
 	public var trackedTweens:Array<FlxTween> = [];
 	public var trackedTimers:Array<FlxTimer> = [];
+	var _missingFuncs:Map<String, Bool> = new Map();
 
 	#if HSCRIPT_ALLOWED
 	public var iris:Iris;
@@ -277,14 +278,17 @@ class StateScript
 	{
 		#if HSCRIPT_ALLOWED
 		if (active)
+		{
+			_missingFuncs.remove(name);
 			iris.set(name, value);
+		}
 		#end
 	}
 
 	public function exists(funcName:String):Bool
 	{
 		#if HSCRIPT_ALLOWED
-		return active && iris.exists(funcName);
+		return active && !_missingFuncs.exists(funcName) && iris.exists(funcName);
 		#else
 		return false;
 		#end
@@ -293,8 +297,13 @@ class StateScript
 	public function call(funcName:String, ?args:Array<Dynamic>):Dynamic
 	{
 		#if HSCRIPT_ALLOWED
-		if (!active || !iris.exists(funcName))
+		if (!active || _missingFuncs.exists(funcName))
 			return Function_Continue;
+		if (!iris.exists(funcName))
+		{
+			_missingFuncs.set(funcName, true);
+			return Function_Continue;
+		}
 
 		try
 		{
@@ -319,6 +328,7 @@ class StateScript
 			call('onDestroy');
 
 		active = false;
+		_missingFuncs.clear();
 
 		for (twn in trackedTweens)
 			if (!twn.finished) twn.cancel();

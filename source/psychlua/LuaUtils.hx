@@ -215,19 +215,9 @@ class LuaUtils
 		return null;
 	}
 	
-	public static function isMap(variable:Dynamic)
+	public static function isMap(variable:Dynamic):Bool
 	{
-		/*switch(Type.typeof(variable)){
-			case ValueType.TClass(haxe.ds.StringMap) | ValueType.TClass(haxe.ds.ObjectMap) | ValueType.TClass(haxe.ds.IntMap) | ValueType.TClass(haxe.ds.EnumValueMap):
-				return true;
-			default:
-				return false;
-		}*/
-
-		//trace(variable);
-		if (variable == null) return false;
-	    if(variable.exists != null && variable.keyValueIterator != null) return true;
-	    return false;
+		return Std.isOfType(variable, haxe.Constraints.IMap);
 	}
 
 	public static function setGroupStuff(leArray:Dynamic, variable:String, value:Dynamic, ?allowMaps:Bool = false) {
@@ -316,8 +306,7 @@ class LuaUtils
 
 	public static inline function getLowestCharacterGroup():FlxSpriteGroup
 	{
-		var stageData:StageFile = StageData.getStageFile(PlayState.SONG.stage);
-		var group:FlxSpriteGroup = (stageData.hide_girlfriend ? PlayState.instance.boyfriendGroup : PlayState.instance.gfGroup);
+		var group:FlxSpriteGroup = (PlayState.instance.gf == null ? PlayState.instance.boyfriendGroup : PlayState.instance.gfGroup);
 
 		var pos:Int = PlayState.instance.members.indexOf(group);
 
@@ -399,6 +388,7 @@ class LuaUtils
 			return;
 
 		LuaUtils.getTargetInstance().remove(obj, true);
+		FlxTween.cancelTweensOf(obj);
 		obj.destroy();
 		variables.remove(tag);
 	}

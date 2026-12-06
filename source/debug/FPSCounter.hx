@@ -15,7 +15,7 @@ class FPSCounter extends Sprite
 {
 	public var currentFPS(default, null):Int = 0;
 	public var memoryMegas(get, never):Float;
-	public var updateInterval:Float = 50.0;
+	public var updateInterval:Float = 250.0;
 	public var extended:Bool = false;
 
 	@:noCompletion var times:Array<Float> = [];

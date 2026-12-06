@@ -272,9 +272,10 @@ class NoteSplash extends FlxSprite
 							var g:Null<Int> = rgb.g;
 							var b:Null<Int> = rgb.b;
 
-							if (r == null || Math.isNaN(r) || r < 0) r = arr[0];
-							if (g == null || Math.isNaN(g) || g < 0) g = arr[1];
-							if (b == null || Math.isNaN(b) || b < 0) b = arr[2];
+							var fallback:FlxColor = arr[i];
+							if (r == null || Math.isNaN(r) || r < 0) r = fallback.red;
+							if (g == null || Math.isNaN(g) || g < 0) g = fallback.green;
+							if (b == null || Math.isNaN(b) || b < 0) b = fallback.blue;
 
 							var color:FlxColor = FlxColor.fromRGB(r, g, b);
 							if (i == 0) sr = color;
@@ -458,6 +459,11 @@ class PixelSplashShaderRef
 	public var pixelAmount:Float = 1;
 	public var enabled(default, set):Bool = true;
 	var _owner:NoteSplash;
+	var _lastR:FlxColor = -1;
+	var _lastG:FlxColor = -1;
+	var _lastB:FlxColor = -1;
+	var _lastMult:Float = -1;
+	var _lastPx:Float = -1;
 
 	public function copyValues(tempShader:RGBPalette)
 	{
@@ -489,6 +495,7 @@ class PixelSplashShaderRef
 			cached.g.value = [g0, g1, g2];
 			cached.b.value = [b0, b1, b2];
 			cached.mult.value = [m];
+			cached.uBlocksize.value = [pixelAmount, pixelAmount];
 
 			shaderCache.set(key, cached);
 		}
@@ -498,6 +505,13 @@ class PixelSplashShaderRef
 
 	public function setRGBValues(r:FlxColor, g:FlxColor, b:FlxColor, mult:Float, pixelAmount:Float = 1)
 	{
+		if (shader != null && _lastR == r && _lastG == g && _lastB == b && _lastMult == mult && _lastPx == pixelAmount)
+			return;
+		_lastR = r;
+		_lastG = g;
+		_lastB = b;
+		_lastMult = mult;
+		_lastPx = pixelAmount;
 		var key:String = '$r|$g|$b|$mult|$pixelAmount';
 		var cached = shaderCache.get(key);
 		if (cached == null)

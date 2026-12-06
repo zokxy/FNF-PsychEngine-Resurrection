@@ -642,6 +642,13 @@ class PlayState extends MusicBeatState
 
 		noteManager.precacheSplash();
 		_onNoteSpawned = onNoteSpawned;
+		_cbGoodNoteHit = goodNoteHit;
+		_cbOpponentNoteHit = opponentNoteHit;
+		_cbNoteMiss = noteMiss;
+		_cbInvalidateNote = invalidateNote;
+		_cbSpawnSplashOnNote = spawnNoteSplashOnNote;
+		_cbIsNoteControllable = noteManager.isNoteControllable;
+		_cbRecalcRating = () -> RecalculateRating(false);
 
 		super.create();
 		cacheCountdown();
@@ -707,8 +714,6 @@ class PlayState extends MusicBeatState
 		luaDebugGroup.forEachAlive(function(spr:psychlua.DebugLuaText) {
 			spr.y += newText.height + 2;
 		});
-		luaDebugGroup.add(newText);
-
 		Sys.println(text);
 	}
 	#end
@@ -1451,6 +1456,15 @@ class PlayState extends MusicBeatState
 	var _lastDecStep:Float = Math.NaN;
 	var _lastDecBeat:Float = Math.NaN;
 	var _onNoteSpawned:Note->Void;
+
+	var _cbGoodNoteHit:Note->Void;
+	var _cbOpponentNoteHit:Note->Void;
+	var _cbNoteMiss:Note->Void;
+	var _cbInvalidateNote:Note->Void;
+	var _cbSpawnSplashOnNote:Note->Void;
+	var _cbIsNoteControllable:Note->Bool;
+	var _cbRecalcRating:Void->Void;
+
 	var _holdArray:Array<Bool> = [];
 	var _pressArray:Array<Bool> = [];
 	var _releaseArray:Array<Bool> = [];
@@ -1564,7 +1578,7 @@ class PlayState extends MusicBeatState
 				else
 					playerDance();
 
-				noteManager.updateNotes(startedCountdown,(60 / SONG.bpm) * 1000,songSpeed,playbackRate,noteKillOffset,cpuControlled,endingSong,goodNoteHit,opponentNoteHit,noteMiss);
+				noteManager.updateNotes(startedCountdown, (60 / SONG.bpm) * 1000, songSpeed, playbackRate, noteKillOffset, cpuControlled, endingSong, _cbGoodNoteHit, _cbOpponentNoteHit, _cbNoteMiss);
 			}
 			checkEventNote();
 		}
@@ -2249,7 +2263,7 @@ class PlayState extends MusicBeatState
 	private function popUpScore(note:Note = null):Void
 	{
 		vocals.volume = 1;
-		judgement.popUpScore(note, playbackRate, cpuControlled, spawnNoteSplashOnNote, () -> RecalculateRating(false));
+		judgement.popUpScore(note, playbackRate, cpuControlled, _cbSpawnSplashOnNote, _cbRecalcRating);
 	}
 
 	private function onKeyPress(event:KeyboardEvent):Void
@@ -2276,7 +2290,7 @@ class PlayState extends MusicBeatState
 		var ret:Dynamic = callOnScripts('onKeyPressPre', [key]);
 		if(ret == LuaUtils.Function_Stop) return;
 
-		var funnyNote:Note = judgement.findHitNote(notes, key, invalidateNote, noteManager.isNoteControllable);
+		var funnyNote:Note = judgement.findHitNote(notes, key, _cbInvalidateNote, _cbIsNoteControllable);
 		if (funnyNote != null)
 			goodNoteHit(funnyNote);
 		else
@@ -2369,7 +2383,7 @@ class PlayState extends MusicBeatState
 
 		if (startedCountdown && !inCutscene && !boyfriend.stunned && generatedMusic)
 		{
-			judgement.checkSustainHolds(notes, _holdArray, guitarHeroSustains, goodNoteHit, noteManager.isNoteControllable);
+			judgement.checkSustainHolds(notes, _holdArray, guitarHeroSustains, _cbGoodNoteHit, _cbIsNoteControllable);
 
 			if (!anyHold || endingSong)
 				playerDance();
@@ -2443,7 +2457,7 @@ class PlayState extends MusicBeatState
 				return;
 
 			var parentNote:Note = note.parent;
-			if (parentNote.wasGoodHit && parentNote.tail.length > 0) {
+			if (parentNote.wasGoodHit && parentNote.tail != null && parentNote.tail.length > 0) {
 				for (child in parentNote.tail) if (child != note) {
 					child.missed = true;
 					child.canBeHit = false;
@@ -2686,6 +2700,7 @@ class PlayState extends MusicBeatState
 		}
 		luaArray = null;
 		FunkinLua.customFunctions.clear();
+		Lua_helper.callbacks.clear();
 		#end
 
 		#if HSCRIPT_ALLOWED
@@ -2726,6 +2741,13 @@ class PlayState extends MusicBeatState
 		if (camHUD != null) camHUD.filters = null;
 		if (camOther != null) camOther.filters = null;
 
+		if (startTimer != null) { startTimer.cancel(); startTimer = null; }
+		if (finishTimer != null) { finishTimer.cancel(); finishTimer = null; }
+		if (gameOverTimer != null) { gameOverTimer.cancel(); gameOverTimer = null; }
+		if (cameraTwn != null) { cameraTwn.cancel(); cameraTwn = null; }
+		if (songSpeedTween != null) { songSpeedTween.cancel(); songSpeedTween = null; }
+
+		if (songSync != null) songSync.destroy();
 		super.destroy();
 		MemoryManager.exitGameplay(true);
 	}
@@ -2781,23 +2803,23 @@ class PlayState extends MusicBeatState
 				extra.dance();
 	}
 
+	inline function tryCharDance(char:Character, stepLimit:Float):Void
+	{
+		if (char == null) return;
+		var anim:String = char.getAnimationName();
+		if (char.holdTimer > stepLimit * char.singDuration && anim.startsWith('sing') && !anim.endsWith('miss'))
+			char.dance();
+	}
+
 	public function playerDance():Void
 	{
 		var pitchDiv:Float = #if FLX_PITCH (FlxG.sound.music != null && FlxG.sound.music.pitch != 0 ? FlxG.sound.music.pitch : 1) #else 1 #end;
 		var stepLimit:Float = Conductor.stepCrochet * (0.0011 / pitchDiv);
 
-		function tryDance(char:Character):Void
-		{
-			if (char == null) return;
-			var anim:String = char.getAnimationName();
-			if (char.holdTimer > stepLimit * char.singDuration && anim.startsWith('sing') && !anim.endsWith('miss'))
-				char.dance();
-		}
-
-		tryDance(boyfriend);
+		tryCharDance(boyfriend, stepLimit);
 		for (extra in extraCharacters)
 			if (extra != null && extra.isPlayer)
-				tryDance(extra);
+				tryCharDance(extra, stepLimit);
 	}
 
 	override function sectionHit()

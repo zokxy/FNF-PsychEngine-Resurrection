@@ -55,6 +55,7 @@ class VideoSprite extends FlxSpriteGroup
 
 		videoSprite.bitmap.onFormatSetup.add(function()
 		{
+			if (alreadyDestroyed || videoSprite == null) return;
 			videoSprite.setGraphicSize(FlxG.width);
 			videoSprite.updateHitbox();
 			videoSprite.screenCenter();
@@ -62,6 +63,7 @@ class VideoSprite extends FlxSpriteGroup
 
 		videoSprite.bitmap.onPlaying.add(function()
 		{
+			if (alreadyDestroyed || videoSprite == null) return;
 			isReady = true;
 			if (_preloading) _pendingPause = true;
 		});
@@ -164,13 +166,14 @@ class VideoSprite extends FlxSpriteGroup
 			{
 				holdingTime = Math.max(0, FlxMath.lerp(holdingTime, -0.1, FlxMath.bound(elapsed * 3, 0, 1)));
 			}
-			updateSkipAlpha();
+			if (holdingTime > 0 || (skipSprite != null && skipSprite.amount > 0))
+				updateSkipAlpha();
 
 			if (holdingTime >= _timeToSkip)
 			{
 				if (onSkip != null) onSkip();
 				finishCallback = null;
-				videoSprite.bitmap.onEndReached.dispatch();
+				finishVideo();
 				return;
 			}
 		}

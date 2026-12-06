@@ -111,31 +111,24 @@ class Paths
 		var protectedGfx:Array<FlxGraphic> = [];
 		function checkForGraphics(spr:Dynamic)
 		{
-			try
+			if (spr == null) return;
+			if (Std.isOfType(spr, flixel.group.FlxGroup.FlxTypedGroup))
 			{
-				var grp:Array<Dynamic> = Reflect.getProperty(spr, 'members');
-				if(grp != null)
-				{
-					//trace('is actually a group');
-					for (member in grp)
-					{
-						checkForGraphics(member);
-					}
-					return;
-				}
+				var grp:flixel.group.FlxGroup.FlxTypedGroup<Dynamic> = cast spr;
+				for (member in grp.members) checkForGraphics(member);
+				return;
 			}
-
-			//trace('check...');
-			try
+			if (Std.isOfType(spr, flixel.group.FlxSpriteGroup.FlxTypedSpriteGroup))
 			{
-				var gfx:FlxGraphic = Reflect.getProperty(spr, 'graphic');
-				if(gfx != null)
-				{
-					protectedGfx.push(gfx);
-					//trace('gfx added to the list successfully!');
-				}
+				var sgrp:flixel.group.FlxSpriteGroup.FlxTypedSpriteGroup<Dynamic> = cast spr;
+				for (member in sgrp.members) checkForGraphics(member);
+				return;
 			}
-			//catch(haxe.Exception) {}
+			if (Std.isOfType(spr, FlxSprite))
+			{
+				var gfx:FlxGraphic = cast(spr, FlxSprite).graphic;
+				if (gfx != null) protectedGfx.push(gfx);
+			}
 		}
 
 		for (member in FlxG.state.members)
@@ -263,6 +256,14 @@ class Paths
 
 	public static function cacheBitmap(key:String, ?parentFolder:String = null, ?bitmap:BitmapData, ?allowGPU:Bool = true):FlxGraphic
 	{
+		var existing:FlxGraphic = FlxG.bitmap.get(key);
+		if (existing != null && !existing.isDestroyed && existing.bitmap != null)
+		{
+			if (bitmap != null && existing.bitmap != bitmap) bitmap.dispose();
+			currentTrackedAssets.set(key, existing);
+			trackAsset(key);
+			return existing;
+		}
 		if (bitmap == null)
 		{
 			var file:String = getPath(key, IMAGE, parentFolder, true);
@@ -270,7 +271,7 @@ class Paths
 			if (FileSystem.exists(file))
 				bitmap = BitmapData.fromFile(file);
 			else #end if (OpenFlAssets.exists(file, IMAGE))
-				bitmap = OpenFlAssets.getBitmapData(file);
+				bitmap = OpenFlAssets.getBitmapData(file, false);
 
 			if (bitmap == null)
 			{
@@ -594,7 +595,7 @@ class Paths
 				currentTrackedSounds.set(file, Sound.fromFile(file));
 			#else
 			if(OpenFlAssets.exists(file, SOUND))
-				currentTrackedSounds.set(file, OpenFlAssets.getSound(file));
+				currentTrackedSounds.set(file, OpenFlAssets.getSound(file, false));
 			#end
 			else if(beepOnNull)
 			{

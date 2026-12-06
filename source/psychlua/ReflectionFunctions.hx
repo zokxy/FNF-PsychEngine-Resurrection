@@ -15,12 +15,11 @@ class ReflectionFunctions
 	static final instanceStr:Dynamic = "##PSYCHLUA_STRINGTOOBJ";
 	static var _classCache:Map<String, Class<Dynamic>> = new Map();
 
-	static inline function resolveClassCached(name:String):Dynamic
+	static function resolveClassCached(name:String):Dynamic
 	{
-		var cls = _classCache.get(name);
-		if (cls != null) return cls;
-		cls = resolveClassCached(name);
-		if (cls != null) _classCache.set(name, cls);
+		if (_classCache.exists(name)) return _classCache.get(name);
+		var cls = Type.resolveClass(name);
+		_classCache.set(name, cls);
 		return cls;
 	}
 	public static function implement(funk:FunkinLua)
@@ -45,8 +44,8 @@ class ReflectionFunctions
 						case 'camHUD.zoom': return ps.camHUD.zoom;
 						case 'camHUD.angle': return ps.camHUD.angle;
 						case 'camHUD.alpha': return ps.camHUD.alpha;
-						case 'camFollow.x': return ps.camFollow.x;
-						case 'camFollow.y': return ps.camFollow.y;
+						case 'camFollow.x': if (ps.camFollow != null) return ps.camFollow.x;
+						case 'camFollow.y': if (ps.camFollow != null) return ps.camFollow.y;
 						case 'defaultCamZoom': return ps.defaultCamZoom;
 						case 'isCameraOnForcedPos': return ps.isCameraOnForcedPos;
 						case 'health': return ps.health;
@@ -84,8 +83,8 @@ class ReflectionFunctions
 						case 'camHUD.zoom': return ps.camHUD.zoom = value;
 						case 'camHUD.angle': return ps.camHUD.angle = value;
 						case 'camHUD.alpha': return ps.camHUD.alpha = value;
-						case 'camFollow.x': return ps.camFollow.x = value;
-						case 'camFollow.y': return ps.camFollow.y = value;
+						case 'camFollow.x': if (ps.camFollow != null) return ps.camFollow.x = value;
+						case 'camFollow.y': if (ps.camFollow != null) return ps.camFollow.y = value;
 						case 'defaultCamZoom': return ps.defaultCamZoom = value;
 						case 'isCameraOnForcedPos': return ps.isCameraOnForcedPos = value;
 						case 'health': return ps.health = value;
@@ -353,6 +352,7 @@ class ReflectionFunctions
 	}
 	public static function parseSingleInstance(arg:Dynamic)
 	{
+		if (!Std.isOfType(arg, String)) return arg;
 		var argStr:String = cast arg;
 		if(argStr != null && argStr.length > instanceStr.length)
 		{
