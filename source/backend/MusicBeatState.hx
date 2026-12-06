@@ -138,11 +138,12 @@ class MusicBeatState extends FlxState
 			}
 		}
 
-		if (FlxG.save.data != null) FlxG.save.data.fullscreen = FlxG.fullscreen;
+		if (FlxG.save.data != null && FlxG.save.data.fullscreen != FlxG.fullscreen)
+			FlxG.save.data.fullscreen = FlxG.fullscreen;
 
-		stagesFunc(function(stage:BaseStage) {
-			stage.update(elapsed);
-		});
+		for (stage in stages)
+			if (stage != null && stage.exists && stage.active)
+				stage.update(elapsed);
 
 		super.update(elapsed);
 		if (scripts != null)
@@ -247,11 +248,15 @@ class MusicBeatState extends FlxState
 				return;
 		}
 
-		stagesFunc(function(stage:BaseStage) {
-			stage.curStep = curStep;
-			stage.curDecStep = curDecStep;
-			stage.stepHit();
-		});
+		for (stage in stages)
+		{
+			if (stage != null && stage.exists && stage.active)
+			{
+				stage.curStep = curStep;
+				stage.curDecStep = curDecStep;
+				stage.stepHit();
+			}
+		}
 
 		if (curStep % 4 == 0)
 			beatHit();
@@ -267,11 +272,15 @@ class MusicBeatState extends FlxState
 				return;
 		}
 
-		stagesFunc(function(stage:BaseStage) {
-			stage.curBeat = curBeat;
-			stage.curDecBeat = curDecBeat;
-			stage.beatHit();
-		});
+		for (stage in stages)
+		{
+			if (stage != null && stage.exists && stage.active)
+			{
+				stage.curBeat = curBeat;
+				stage.curDecBeat = curDecBeat;
+				stage.beatHit();
+			}
+		}
 	}
 
 	public function sectionHit():Void
@@ -283,10 +292,14 @@ class MusicBeatState extends FlxState
 				return;
 		}
 
-		stagesFunc(function(stage:BaseStage) {
-			stage.curSection = curSection;
-			stage.sectionHit();
-		});
+		for (stage in stages)
+		{
+			if (stage != null && stage.exists && stage.active)
+			{
+				stage.curSection = curSection;
+				stage.sectionHit();
+			}
+		}
 	}
 
 	function stagesFunc(func:BaseStage->Void)
@@ -328,6 +341,21 @@ class MusicBeatState extends FlxState
 			scripts = null;
 		}
 		super.destroy();
+		for (key => val in variables)
+		{
+			if (val == null) continue;
+			if (Std.isOfType(val, FlxTween))
+				cast(val, FlxTween).cancel();
+			else if (Std.isOfType(val, FlxTimer))
+				cast(val, FlxTimer).cancel();
+			else if (key.startsWith('sound_') && Std.isOfType(val, flixel.sound.FlxSound))
+			{
+				var snd:flixel.sound.FlxSound = cast val;
+				snd.stop();
+				snd.destroy();
+			}
+		}
+		variables.clear();
 		if (MemoryManager.gcPausedInGameplay)
 			MemoryManager.exitGameplay(true);
 	}

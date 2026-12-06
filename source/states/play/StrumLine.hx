@@ -143,11 +143,11 @@ class StrumLine
 		return downScroll != null ? downScroll : ClientPrefs.data.downScroll;
 
 	public inline function getStrum(data:Int):StrumNote
-		return strums.members[data];
+		return (data >= 0 && data < strums.members.length) ? strums.members[data] : null;
 
 	public function playAnim(data:Int, time:Float):Void
 	{
-		var spr = strums.members[data];
+		var spr = getStrum(data);
 		if (spr != null)
 		{
 			spr.playAnim('confirm', true);

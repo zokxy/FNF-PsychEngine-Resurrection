@@ -2,6 +2,7 @@ package states.editors;
 
 import backend.ClientPrefs;
 import backend.Conductor;
+import backend.MemoryManager;
 import backend.CoolUtil;
 import backend.Mods;
 import backend.MusicBeatState;
@@ -324,6 +325,8 @@ class CameraEditorState extends MusicBeatState
 	var autoStartY:Array<Float> = [];
 	var lastEvalT:Float = -1e12;
 	var lastEvalVer:Int = -1;
+	var _tmpX:Float = 0;
+	var _tmpY:Float = 0;
 
 	var fixCorners:Bool = true;
 
@@ -384,6 +387,8 @@ class CameraEditorState extends MusicBeatState
 	override function destroy()
 	{
 		cleanupAudio();
+		clearSceneObjects();
+		clearLoadedSongAssets();
 		cleanupFileRef();
 		ClientPrefs.toggleVolumeKeys(true);
 		uiMouse.put();
@@ -408,10 +413,13 @@ class CameraEditorState extends MusicBeatState
 
 	function makeUISprite(x:Float, y:Float, w:Int, h:Int, col:Int, ?grp:FlxGroup):FlxSprite
 	{
-		var s = new FlxSprite(x, y).makeGraphic(w, h, col);
+		var s = new FlxSprite(x, y);
+		s.makeGraphic(1, 1, col);
+		s.scale.set(w, h);
+		s.updateHitbox();
 		s.active = false;
 		s.cameras = [camUI];
-		s.scrollFactor.set();
+		s.scrollFactor.set(0, 0);
 		if (grp != null) grp.add(s);
 		else add(s);
 		return s;
@@ -1178,6 +1186,8 @@ class CameraEditorState extends MusicBeatState
 		var sameSong = curSongName == sName && curModDir == modDir;
 		cleanupAudio();
 		clearSceneObjects();
+		if (!sameSong && curSongName != null)
+			clearLoadedSongAssets();
 
 		Mods.currentModDirectory = modDir;
 		curSongName = sName;
@@ -1504,6 +1514,22 @@ class CameraEditorState extends MusicBeatState
 		oppActorIdx = 0;
 		playerActorIdx = 1;
 		gfActorIdx = -1;
+	}
+
+	function clearLoadedSongAssets()
+	{
+		Paths.freeGraphicsFromMemory();
+		var oldSounds:Array<String> = [];
+		for (key in Paths.currentTrackedSounds.keys())
+			if (!Paths.dumpExclusions.contains(key))
+				oldSounds.push(key);
+		for (key in oldSounds)
+		{
+			var snd = Paths.currentTrackedSounds.get(key);
+			Paths.currentTrackedSounds.remove(key);
+			if (snd != null) MemoryManager.disposeSound(snd, key);
+		}
+		MemoryManager.collect(true);
 	}
 
 	static function slotOf(t:String):Int
@@ -1843,12 +1869,14 @@ class CameraEditorState extends MusicBeatState
 		return lo;
 	}
 
-	function autoCam(t:Float):Array<Float>
+	function autoCam(t:Float):Void
 	{
 		if (secTimes.length == 0)
 		{
-			var a = actorAt(playerActorIdx);
-			return a != null ? [a.anchorX, a.anchorY] : [640.0, 360.0];
+			var a0 = actorAt(0);
+			_tmpX = a0 != null ? a0.anchorX : 640.0;
+			_tmpY = a0 != null ? a0.anchorY : 360.0;
+			return;
 		}
 		if (autoCacheDirty || autoStartX.length != secTimes.length) buildAutoCache();
 
@@ -1857,32 +1885,45 @@ class CameraEditorState extends MusicBeatState
 		var tx = targ != null ? targ.anchorX : 640.0;
 		var ty = targ != null ? targ.anchorY : 360.0;
 		var dec = Math.exp(-2.4 * camSpeed * Math.max(0, t - secTimes[j]) / 1000.0);
-		return [tx + (autoStartX[j] - tx) * dec, ty + (autoStartY[j] - ty) * dec];
+		_tmpX = tx + (autoStartX[j] - tx) * dec;
+		_tmpY = ty + (autoStartY[j] - ty) * dec;
 	}
 
-	function kfWorldPos(k:CamKeyframe, atTime:Float):Array<Float>
-	{
-		if (k.targetMode == TM_AUTO) return autoCam(atTime);
-		if (k.targetMode >= 0)
-		{
-			var a = actorAt(k.targetMode);
-			if (a != null) return [a.anchorX + k.x, a.anchorY + k.y];
-		}
-		return [k.x, k.y];
-	}
-
-	function evalPosBetween(k:CamKeyframe, fromX:Float, fromY:Float, t:Float):Array<Float>
+	function kfWorldPos(k:CamKeyframe, atTime:Float):Void
 	{
 		if (k.targetMode == TM_AUTO)
 		{
-			var nowAuto = autoCam(t);
-			var startAuto = autoCam(k.time);
-			var decay = Math.exp(-2.4 * camSpeed * Math.max(0, t - k.time) / 1000.0);
-			return [nowAuto[0] + (fromX - startAuto[0]) * decay, nowAuto[1] + (fromY - startAuto[1]) * decay];
+			autoCam(atTime);
+			return;
 		}
-		var targ = kfWorldPos(k, t);
+		if (k.targetMode >= 0)
+		{
+			var a = actorAt(k.targetMode);
+			_tmpX = (a != null ? a.anchorX : 640.0) + k.x;
+			_tmpY = (a != null ? a.anchorY : 360.0) + k.y;
+			return;
+		}
+		_tmpX = k.x;
+		_tmpY = k.y;
+	}
+
+	function evalPosBetween(k:CamKeyframe, fromX:Float, fromY:Float, t:Float):Void
+	{
+		if (k.targetMode == TM_AUTO)
+		{
+			autoCam(t);
+			var nowX = _tmpX;
+			var nowY = _tmpY;
+			autoCam(k.time);
+			var decay = Math.exp(-2.4 * camSpeed * Math.max(0, t - k.time) / 1000.0);
+			_tmpX = nowX + (fromX - _tmpX) * decay;
+			_tmpY = nowY + (fromY - _tmpY) * decay;
+			return;
+		}
+		kfWorldPos(k, t);
 		var p = kfProgress(k, t);
-		return [fromX + (targ[0] - fromX) * p, fromY + (targ[1] - fromY) * p];
+		_tmpX = fromX + (_tmpX - fromX) * p;
+		_tmpY = fromY + (_tmpY - fromY) * p;
 	}
 
 	function evalScalar(t:Float, init:Float, tr:Int):Float
@@ -1905,24 +1946,26 @@ class CameraEditorState extends MusicBeatState
 		lastEvalT = t;
 		lastEvalVer = kfVer;
 
-		var start = autoCam(0);
-		var fx = start[0];
-		var fy = start[1];
+		autoCam(0);
+		var fx = _tmpX;
+		var fy = _tmpY;
 		if (effVer != kfVer) buildEffPos();
 		var act:CamKeyframe = null;
 
 		for (k in effPos)
 		{
 			if (k.time > t) break;
-			var p = act == null ? autoCam(k.time) : evalPosBetween(act, fx, fy, k.time);
-			fx = p[0];
-			fy = p[1];
+			if (act == null) autoCam(k.time);
+			else evalPosBetween(act, fx, fy, k.time);
+			fx = _tmpX;
+			fy = _tmpY;
 			act = k;
 		}
 
-		var res = act == null ? autoCam(t) : evalPosBetween(act, fx, fy, t);
-		liveX = res[0];
-		liveY = res[1];
+		if (act == null) autoCam(t);
+		else evalPosBetween(act, fx, fy, t);
+		liveX = _tmpX;
+		liveY = _tmpY;
 		liveZoom = Math.max(0.05, evalScalar(t, defaultCamZoom, 1));
 		liveAngle = evalScalar(t, 0, 2);
 	}
@@ -1996,7 +2039,9 @@ class CameraEditorState extends MusicBeatState
 		if (selected == null) return;
 
 		pushUndo();
-		var prevWorld = kfWorldPos(selected, selected.time);
+		kfWorldPos(selected, selected.time);
+		var prevX = _tmpX;
+		var prevY = _tmpY;
 		selected.targetMode = mode;
 
 		if (mode == TM_AUTO)
@@ -2008,8 +2053,7 @@ class CameraEditorState extends MusicBeatState
 		}
 		else if (mode >= 0)
 		{
-			pickerActorIdx = Std.int(FlxMath.bound(mode, 0, actors.length - 1));
-			selected.targetMode = pickerActorIdx;
+			pickerActorIdx = mode;
 			selected.x = 0;
 			selected.y = 0;
 			if (selected.ease == 'INSTANT' && selected.dur == 0)
@@ -2020,8 +2064,8 @@ class CameraEditorState extends MusicBeatState
 		}
 		else
 		{
-			selected.x = FlxMath.roundDecimal(prevWorld[0], 1);
-			selected.y = FlxMath.roundDecimal(prevWorld[1], 1);
+			selected.x = FlxMath.roundDecimal(prevX, 1);
+			selected.y = FlxMath.roundDecimal(prevY, 1);
 		}
 		if (selected.track == 3) keepSec(selected);
 		markDirty();
@@ -2460,9 +2504,11 @@ class CameraEditorState extends MusicBeatState
 			if (selected == null || selected.track != 1) addAtPlayhead(1);
 			if (selected != null)
 			{
-				var curZ = Math.isFinite(selected.zoom) ? selected.zoom : defaultCamZoom;
+				var curZ = selected.zoom;
+				if (Math.isNaN(curZ) || !Math.isFinite(curZ)) curZ = defaultCamZoom;
 				selected.zoom = FlxMath.bound(curZ * Math.pow(1.06, FlxG.mouse.wheel), 0.05, 6.0);
 				markDirty();
+				notify('Zoom: ' + FlxMath.roundDecimal(selected.zoom, 3) + '  (R / number box to reset)');
 			}
 			return;
 		}
@@ -2502,10 +2548,10 @@ class CameraEditorState extends MusicBeatState
 			if (selected == null || !isPosTrack(selected.track)) addAtPlayhead(0);
 			if (selected != null)
 			{
-				var curWorld = kfWorldPos(selected, selected.time);
+				kfWorldPos(selected, selected.time);
 				isDraggingGizmo = true;
-				gizmoDragOffX = uiToWorldX(mx) - curWorld[0];
-				gizmoDragOffY = uiToWorldY(my) - curWorld[1];
+				gizmoDragOffX = uiToWorldX(mx) - _tmpX;
+				gizmoDragOffY = uiToWorldY(my) - _tmpY;
 			}
 		}
 
@@ -2521,7 +2567,7 @@ class CameraEditorState extends MusicBeatState
 					ty = Math.round(ty / 10.0) * 10.0;
 				}
 
-				var isVirt = selected.track == 3 && !keyframes.contains(selected);
+				var isVirt = (selected.track == 3 && !keyframes.contains(selected));
 				if (selected.targetMode >= 0)
 				{
 					var a = actorAt(selected.targetMode);
@@ -2556,15 +2602,13 @@ class CameraEditorState extends MusicBeatState
 
 	function fitCamToAngle(deg:Float)
 	{
-		var w = FlxG.width;
-		var h = FlxG.height;
+		var w:Int = FlxG.width;
+		var h:Int = FlxG.height;
 		if (fixCorners && Math.abs(deg % 360.0) > 0.01)
 		{
-			var rad = deg * Math.PI / 180.0;
-			var c = Math.abs(Math.cos(rad));
-			var s = Math.abs(Math.sin(rad));
-			w = Math.ceil(FlxG.width * c + FlxG.height * s) + 2;
-			h = Math.ceil(FlxG.width * s + FlxG.height * c) + 2;
+			var diag:Int = Math.ceil(Math.sqrt(w * w + h * h)) + 2;
+			w = diag;
+			h = diag;
 		}
 
 		if (w != camGame.width || h != camGame.height)
@@ -2578,9 +2622,9 @@ class CameraEditorState extends MusicBeatState
 
 	function applyView()
 	{
-		if (!Math.isFinite(freeCamZoom)) freeCamZoom = 0.5;
-		if (!Math.isFinite(freeCamX)) freeCamX = liveX;
-		if (!Math.isFinite(freeCamY)) freeCamY = liveY;
+		if (Math.isNaN(freeCamZoom) || !Math.isFinite(freeCamZoom)) freeCamZoom = 0.5;
+		if (Math.isNaN(freeCamX) || !Math.isFinite(freeCamX)) freeCamX = liveX;
+		if (Math.isNaN(freeCamY) || !Math.isFinite(freeCamY)) freeCamY = liveY;
 		freeCamZoom = FlxMath.bound(freeCamZoom, 0.08, 3.0);
 
 		var z = liveZoom + (enableBeatBop ? bopZoomOffset : 0);
@@ -2591,6 +2635,7 @@ class CameraEditorState extends MusicBeatState
 
 			var cx = viewMode == 1 ? liveX : freeCamX;
 			var cy = viewMode == 1 ? liveY : freeCamY;
+
 			var offX = (VIEW_CX - FlxG.width * 0.5) / freeCamZoom;
 			var offY = (VIEW_CY - FlxG.height * 0.5) / freeCamZoom;
 
@@ -2599,15 +2644,22 @@ class CameraEditorState extends MusicBeatState
 			camGame.scroll.set(cx - FlxG.width * 0.5 - offX, cy - FlxG.height * 0.5 - offY);
 
 			for (a in actors)
-				if (a.marker != null) a.marker.visible = a.char != null;
+				if (a.marker != null) a.marker.visible = (a.char != null && a.char.visible);
 
 			positionGizmo(gizmoLive, liveX, liveY, z, liveAngle);
 			if (selected != null)
 			{
-				var kw = isPosTrack(selected.track) ? kfWorldPos(selected, selected.time) : [liveX, liveY];
-				var kz = selected.track == 1 ? selected.zoom : liveZoom;
-				var ka = selected.track == 2 ? selected.angle : liveAngle;
-				positionGizmo(gizmoTarget, kw[0], kw[1], kz, ka);
+				var kx = liveX;
+				var ky = liveY;
+				if (isPosTrack(selected.track))
+				{
+					kfWorldPos(selected, selected.time);
+					kx = _tmpX;
+					ky = _tmpY;
+				}
+				var kz = (selected.track == 1) ? selected.zoom : liveZoom;
+				var ka = (selected.track == 2) ? selected.angle : liveAngle;
+				positionGizmo(gizmoTarget, kx, ky, kz, ka);
 			}
 			else
 				gizmoTarget.visible = false;
@@ -3393,6 +3445,7 @@ local function camHalfH()
 end
 
 local baseW, baseH = screenWidth, screenHeight
+local rotDiag = math.ceil(math.sqrt(baseW * baseW + baseH * baseH)) + 2
 local lastRotW, lastRotH = baseW, baseH
 
 local function fitRotation()
@@ -3400,10 +3453,7 @@ local function fitRotation()
     local a = getProperty("camGame.angle") or 0
     local w, h = baseW, baseH
     if math.abs(a % 360) > 0.01 then
-        local r = math.rad(a)
-        local c, s = math.abs(math.cos(r)), math.abs(math.sin(r))
-        w = math.ceil(baseW * c + baseH * s) + 2
-        h = math.ceil(baseW * s + baseH * c) + 2
+        w, h = rotDiag, rotDiag
     end
     if w ~= lastRotW or h ~= lastRotH then
         lastRotW, lastRotH = w, h
@@ -3475,7 +3525,7 @@ end
 function onUpdatePost(elapsed)
     local T = getSongPosition()
     if T < 0 then return end
-    if T < lastT then idx = 0; releaseCam() end
+    if T < lastT - 250 then idx = 0; releaseCam() end
     lastT = T
     while idx < #EVENTS and EVENTS[idx + 1].t <= T do
         idx = idx + 1

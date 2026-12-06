@@ -38,7 +38,7 @@ class CameraController
 	public function init(x:Float, y:Float, ?prev:FlxObject):Void
 	{
 		if (prev != null)
-			follow = prev;
+			follow.setPosition(prev.x, prev.y);
 		else
 			follow.setPosition(x, y);
 

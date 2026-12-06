@@ -81,6 +81,7 @@ class LoadingState extends MusicBeatState
 	var isSpinning:Bool = false;
 	var spawnedPessy:Bool = false;
 	var pressedTimes:Int = 0;
+	var _pessyTimer:FlxTimer = null;
 	#else
 	var funkay:FlxSprite;
 	#end
@@ -273,7 +274,7 @@ class LoadingState extends MusicBeatState
 				pessy.flipX = (logo.offset.x > 0);
 				pessy.visible = false;
 
-				new FlxTimer().start(0.01, function(tmr:FlxTimer) {
+				_pessyTimer = new FlxTimer().start(0.01, function(tmr:FlxTimer) {
 					pessy.x = FlxG.width + 200;
 					pessy.velocity.x = -1100;
 					if (pessy.flipX)
@@ -303,18 +304,27 @@ class LoadingState extends MusicBeatState
 		#end
 	}
 
-	#if HSCRIPT_ALLOWED
 	override function destroy()
 	{
+		#if PSYCH_WATERMARKS
+		if (_pessyTimer != null)
+		{
+			_pessyTimer.cancel();
+			_pessyTimer = null;
+		}
+		#end
+		#if HSCRIPT_ALLOWED
 		if (hscript != null)
 		{
 			if (hscript.exists('onDestroy')) hscript.call('onDestroy');
 			hscript.destroy();
 		}
 		hscript = null;
+		#end
+		if (!finishedLoading)
+			_loaded();
 		super.destroy();
 	}
-	#end
 
 	var finishedLoading:Bool = false;
 	function onLoad()
@@ -337,6 +347,8 @@ class LoadingState extends MusicBeatState
 		loadMax = 0;
 		initialThreadCompleted = true;
 		isIntrusive = false;
+		for (bmp in requestedBitmaps)
+			if (bmp != null) bmp.dispose();
 		requestedBitmaps.clear();
 		originalBitmapKeys.clear();
 		mutex.release();
@@ -380,6 +392,16 @@ class LoadingState extends MusicBeatState
 				if (entry.bitmap == null || entry.key == null)
 				{
 					trace('failed to cache image ${entry.rawKey}');
+					continue;
+				}
+				var existing:FlxGraphic = FlxG.bitmap.get(entry.key);
+				if (existing != null && !existing.isDestroyed && existing.bitmap != null)
+				{
+					if (existing.bitmap != entry.bitmap) entry.bitmap.dispose();
+					mutex.acquire();
+					Paths.currentTrackedAssets.set(entry.key, existing);
+					Paths.trackAsset(entry.key);
+					mutex.release();
 					continue;
 				}
 
@@ -892,6 +914,13 @@ class LoadingState extends MusicBeatState
 					#end
 
 					mutex.acquire();
+					if (requestedBitmaps.exists(file))
+					{
+						var prev:BitmapData = requestedBitmaps.get(file);
+						mutex.release();
+						if (bitmap != null && bitmap != prev) bitmap.dispose();
+						return prev;
+					}
 					requestedBitmaps.set(file, bitmap);
 					originalBitmapKeys.set(file, requestKey);
 					mutex.release();

@@ -61,7 +61,6 @@ class StrumNote extends FlxSprite
 
 		noteData = leData;
 		this.player = player;
-		this.noteData = leData;
 		this.ID = noteData;
 		super(x, y);
 
@@ -84,10 +83,8 @@ class StrumNote extends FlxSprite
 
 		if(PlayState.isPixelStage)
 		{
-			loadGraphic(Paths.image('pixelUI/' + texture));
-			width = width / 4;
-			height = height / 5;
-			loadGraphic(Paths.image('pixelUI/' + texture), true, Math.floor(width), Math.floor(height));
+			var graphic = Paths.image('pixelUI/' + texture);
+			loadGraphic(graphic, true, Math.floor(graphic.width / 4), Math.floor(graphic.height / 5));
 
 			antialiasing = false;
 			setGraphicSize(Std.int(width * PlayState.daPixelZoom));
