@@ -39,36 +39,40 @@ class Conductor
 		return lastChange.stepCrochet*4;
 	}
 
-	public static function getBPMFromSeconds(time:Float){
-		var lastChange:BPMChangeEvent = {
-			stepTime: 0,
-			songTime: 0,
-			bpm: bpm,
-			stepCrochet: stepCrochet
-		}
-		for (i in 0...Conductor.bpmChangeMap.length)
-		{
-			if (time >= Conductor.bpmChangeMap[i].songTime)
-				lastChange = Conductor.bpmChangeMap[i];
-		}
+	static var _defaultBPMEvent:BPMChangeEvent = {stepTime: 0, songTime: 0, bpm: 100, stepCrochet: 0};
 
-		return lastChange;
+	static inline function getDefaultBPMEvent():BPMChangeEvent
+	{
+		var e = _defaultBPMEvent;
+		if (e.bpm != bpm || e.stepCrochet != stepCrochet)
+			_defaultBPMEvent = e = {stepTime: 0, songTime: 0, bpm: bpm, stepCrochet: stepCrochet};
+		return e;
 	}
 
-	public static function getBPMFromStep(step:Float){
-		var lastChange:BPMChangeEvent = {
-			stepTime: 0,
-			songTime: 0,
-			bpm: bpm,
-			stepCrochet: stepCrochet
-		}
-		for (i in 0...Conductor.bpmChangeMap.length)
+	public static function getBPMFromSeconds(time:Float):BPMChangeEvent{
+		var lastChange:BPMChangeEvent = null;
+		var map = Conductor.bpmChangeMap;
+		for (i in 0...map.length)
 		{
-			if (Conductor.bpmChangeMap[i].stepTime<=step)
-				lastChange = Conductor.bpmChangeMap[i];
+			var ev = map[i];
+			if (time >= ev.songTime)
+				lastChange = ev;
 		}
 
-		return lastChange;
+		return lastChange != null ? lastChange : getDefaultBPMEvent();
+	}
+
+	public static function getBPMFromStep(step:Float):BPMChangeEvent{
+		var lastChange:BPMChangeEvent = null;
+		var map = Conductor.bpmChangeMap;
+		for (i in 0...map.length)
+		{
+			var ev = map[i];
+			if (ev.stepTime <= step)
+				lastChange = ev;
+		}
+
+		return lastChange != null ? lastChange : getDefaultBPMEvent();
 	}
 
 	public static function beatToSeconds(beat:Float): Float{
@@ -120,7 +124,9 @@ class Conductor
 			totalSteps += deltaSteps;
 			totalPos += ((60 / curBPM) * 1000 / 4) * deltaSteps;
 		}
+		#if debug
 		trace("new BPM map BUDDY " + bpmChangeMap);
+		#end
 	}
 
 	static function getSectionBeats(song:SwagSong, section:Int)

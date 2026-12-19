@@ -25,6 +25,7 @@ class VideoSprite extends FlxSpriteGroup
 	public var isReady:Bool = false;
 	var _preloading:Bool = false;
 	var _pendingPause:Bool = false;
+	var _lastHoldingTime:Float = -1;
 
 	public function new(videoName:String, isWaiting:Bool, canSkip:Bool = false, shouldLoop:Dynamic = false, noAudio:Bool = false, preload:Bool = false)
 	{
@@ -41,8 +42,10 @@ class VideoSprite extends FlxSpriteGroup
 		{
 			cover = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
 			cover.scale.set(FlxG.width + 100, FlxG.height + 100);
+			cover.updateHitbox();
 			cover.screenCenter();
 			cover.scrollFactor.set();
+			cover.active = false;
 			add(cover);
 		}
 
@@ -51,13 +54,18 @@ class VideoSprite extends FlxSpriteGroup
 		add(videoSprite);
 		if (canSkip) this.canSkip = true;
 
-		if (!shouldLoop) videoSprite.bitmap.onEndReached.add(finishVideo);
+		if (shouldLoop != true) videoSprite.bitmap.onEndReached.add(finishVideo);
 
 		videoSprite.bitmap.onFormatSetup.add(function()
 		{
 			if (alreadyDestroyed || videoSprite == null) return;
 			videoSprite.setGraphicSize(FlxG.width);
 			videoSprite.updateHitbox();
+			if (videoSprite.height > FlxG.height)
+			{
+				videoSprite.setGraphicSize(0, FlxG.height);
+				videoSprite.updateHitbox();
+			}
 			videoSprite.screenCenter();
 		});
 
@@ -76,7 +84,7 @@ class VideoSprite extends FlxSpriteGroup
 		if (preload)
 		{
 			visible = false;
-			videoSprite.bitmap.volume = 0;
+			if (videoSprite.bitmap != null) videoSprite.bitmap.volume = 0;
 			videoSprite.play();
 		}
 	}
@@ -85,11 +93,15 @@ class VideoSprite extends FlxSpriteGroup
 	{
 		visible = true;
 		_pendingPause = false;
-		videoSprite.bitmap.volume = (noAudio || FlxG.sound.muted) ? 0 : Std.int(FlxG.sound.volume * 100);
+		if (videoSprite == null) return;
+
+		if (videoSprite.bitmap != null)
+			videoSprite.bitmap.volume = (noAudio || FlxG.sound.muted) ? 0 : Std.int(FlxG.sound.volume * 100);
+
 		if (isReady)
 		{
 			_preloading = false;
-			videoSprite.bitmap.time = 0;
+			if (videoSprite.bitmap != null) videoSprite.bitmap.time = 0;
 			videoSprite.resume();
 		}
 		else if (_preloading)
@@ -117,7 +129,7 @@ class VideoSprite extends FlxSpriteGroup
 
 		if (cover != null)
 		{
-			remove(cover);
+			remove(cover, true);
 			cover.destroy();
 			cover = null;
 		}
@@ -140,9 +152,9 @@ class VideoSprite extends FlxSpriteGroup
 	{
 		if (!alreadyDestroyed)
 		{
-			if (finishCallback != null)
-				finishCallback();
-
+			var cb = finishCallback;
+			finishCallback = null;
+			if (cb != null) cb();
 			destroy();
 		}
 	}
@@ -153,21 +165,25 @@ class VideoSprite extends FlxSpriteGroup
 		{
 			_pendingPause = false;
 			_preloading = false;
-			videoSprite.pause();
-			videoSprite.bitmap.time = 0;
+			if (videoSprite != null)
+			{
+				videoSprite.pause();
+				if (videoSprite.bitmap != null) videoSprite.bitmap.time = 0;
+			}
 		}
+
 		if (canSkip && visible)
 		{
 			if (Controls.instance.pressed('accept'))
-			{
-				holdingTime = Math.max(0, Math.min(_timeToSkip, holdingTime + elapsed));
-			}
+				holdingTime = Math.min(_timeToSkip, holdingTime + elapsed);
 			else if (holdingTime > 0)
-			{
 				holdingTime = Math.max(0, FlxMath.lerp(holdingTime, -0.1, FlxMath.bound(elapsed * 3, 0, 1)));
-			}
-			if (holdingTime > 0 || (skipSprite != null && skipSprite.amount > 0))
+
+			if (holdingTime != _lastHoldingTime)
+			{
+				_lastHoldingTime = holdingTime;
 				updateSkipAlpha();
+			}
 
 			if (holdingTime >= _timeToSkip)
 			{
@@ -192,12 +208,13 @@ class VideoSprite extends FlxSpriteGroup
 				skipSprite.x = FlxG.width - (skipSprite.width + 80);
 				skipSprite.y = FlxG.height - (skipSprite.height + 72);
 				skipSprite.amount = 0;
+				skipSprite.alpha = 0;
 				add(skipSprite);
 			}
 		}
 		else if (skipSprite != null)
 		{
-			remove(skipSprite);
+			remove(skipSprite, true);
 			skipSprite.destroy();
 			skipSprite = null;
 		}
@@ -208,7 +225,7 @@ class VideoSprite extends FlxSpriteGroup
 	{
 		if (skipSprite == null) return;
 
-		skipSprite.amount = Math.min(1, Math.max(0, (holdingTime / _timeToSkip) * 1.025));
+		skipSprite.amount = FlxMath.bound((holdingTime / _timeToSkip) * 1.025, 0, 1);
 		skipSprite.alpha = FlxMath.remapToRange(skipSprite.amount, 0.025, 1, 0, 1);
 	}
 

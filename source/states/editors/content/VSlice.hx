@@ -383,16 +383,15 @@ class VSlice
 		else if(Reflect.hasField(songData, 'composer')) composer = Reflect.field(songData, 'composer');
 		
 		var charter:String = 'Unknown';
-		if(Reflect.hasField(songData, 'charter')) composer = Reflect.field(songData, 'charter');
+		if(Reflect.hasField(songData, 'charter')) charter = Reflect.field(songData, 'charter');
 
-		// Has to add all difficulties or it might crash on V-Slice's Freeplay
 		var diffs:Array<String> = null;
-		
+
 		var scrollSpeed:Map<String, Float> = [];
 		var notesMap:Map<String, Array<VSliceNote>> = [];
-		if(difficultyName == null) //Fill all difficulties to attempt to prevent the song from not showing up on Base Game
+		if(difficultyName == null)
 		{
-			var diffs:Array<String> = Difficulty.list.copy();
+			diffs = Difficulty.list.copy();
 			for (num => diff in diffs)
 			{
 				diffs[num] = diff = Paths.formatToSongPath(diff);

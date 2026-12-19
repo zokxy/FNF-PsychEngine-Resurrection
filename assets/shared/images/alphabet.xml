@@ -178,14 +178,14 @@
 	<SubTexture name="< normal instance 10001" x="1996" y="441" width="39" height="56"/>
 	<SubTexture name="< normal instance 10002" x="852" y="443" width="39" height="56"/>
 	<SubTexture name="< normal instance 10003" x="852" y="443" width="39" height="56"/>
-	<SubTexture name="> bold instance 10000" x="1847" y="78" width="50" height="77"/>
-	<SubTexture name="> bold instance 10001" x="1847" y="78" width="50" height="77"/>
-	<SubTexture name="> bold instance 10002" x="508" y="84" width="49" height="77" frameX="0" frameY="0" frameWidth="50" frameHeight="77"/>
-	<SubTexture name="> bold instance 10003" x="508" y="84" width="49" height="77" frameX="0" frameY="0" frameWidth="50" frameHeight="77"/>
-	<SubTexture name="> normal instance 10000" x="1278" y="87" width="39" height="61"/>
-	<SubTexture name="> normal instance 10001" x="1278" y="87" width="39" height="61"/>
-	<SubTexture name="> normal instance 10002" x="344" y="423" width="38" height="61" frameX="-1" frameY="0" frameWidth="39" frameHeight="61"/>
-	<SubTexture name="> normal instance 10003" x="344" y="423" width="38" height="61" frameX="-1" frameY="0" frameWidth="39" frameHeight="61"/>
+	<SubTexture name="greater bold instance 10000" x="1847" y="78" width="50" height="77"/>
+	<SubTexture name="greater bold instance 10001" x="1847" y="78" width="50" height="77"/>
+	<SubTexture name="greater bold instance 10002" x="508" y="84" width="49" height="77" frameX="0" frameY="0" frameWidth="50" frameHeight="77"/>
+	<SubTexture name="greater bold instance 10003" x="508" y="84" width="49" height="77" frameX="0" frameY="0" frameWidth="50" frameHeight="77"/>
+	<SubTexture name="greater normal instance 10000" x="1278" y="87" width="39" height="61"/>
+	<SubTexture name="greater normal instance 10001" x="1278" y="87" width="39" height="61"/>
+	<SubTexture name="greater normal instance 10002" x="344" y="423" width="38" height="61" frameX="-1" frameY="0" frameWidth="39" frameHeight="61"/>
+	<SubTexture name="greater normal instance 10003" x="344" y="423" width="38" height="61" frameX="-1" frameY="0" frameWidth="39" frameHeight="61"/>
 	<SubTexture name="@ bold instance 10000" x="1433" y="0" width="64" height="67"/>
 	<SubTexture name="@ bold instance 10001" x="1433" y="0" width="64" height="67"/>
 	<SubTexture name="@ bold instance 10002" x="1498" y="0" width="64" height="67"/>

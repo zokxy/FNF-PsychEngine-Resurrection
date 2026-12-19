@@ -8,28 +8,32 @@ class CreditsState extends MusicBeatState
 
 	private var grpOptions:FlxTypedGroup<Alphabet>;
 	private var iconArray:Array<AttachedSprite> = [];
+	private var iconByIndex:Array<AttachedSprite> = [];
 	private var creditsStuff:Array<Array<String>> = [];
 
 	var bg:FlxSprite;
 	var descText:FlxText;
+	var linkText:FlxText;
 	var intendedColor:FlxColor;
 	var descBox:AttachedSprite;
 
 	var offsetThing:Float = -75;
+	var _lastMouseX:Float = 0;
+	var _lastMouseY:Float = 0;
 
 	override function create()
 	{
 		#if DISCORD_ALLOWED
-		// Updating Discord Rich Presence
 		DiscordClient.changePresence("In the Menus", null);
 		#end
 
 		persistentUpdate = true;
 		bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
 		bg.antialiasing = ClientPrefs.data.antialiasing;
+		bg.active = false;
 		add(bg);
 		bg.screenCenter();
-		
+
 		grpOptions = new FlxTypedGroup<Alphabet>();
 		add(grpOptions);
 
@@ -37,7 +41,7 @@ class CreditsState extends MusicBeatState
 		for (mod in Mods.parseList().enabled) pushModCreditsToList(mod);
 		#end
 
-		var defaultList:Array<Array<String>> = [ //Name - Icon name - Description - Link - BG Color
+		var defaultList:Array<Array<String>> = [
 			["Psych Engine Resurrection"],
 			["zokx",				"zokx",				"Creator of Psych Engine Resurrection",						"https://x.com/zokx316169",			"293133"],
 			["Psych Engine Team"],
@@ -69,10 +73,10 @@ class CreditsState extends MusicBeatState
 			["Psych Engine Discord"],
 			["Join the Psych Ward!", "discord", "", "https://discord.gg/2ka77eMXDv", "5165F6"]
 		];
-		
-		for(i in defaultList)
-			creditsStuff.push(i);
-	
+
+		for (entry in defaultList)
+			creditsStuff.push(entry);
+
 		for (i => credit in creditsStuff)
 		{
 			var isSelectable:Bool = !unselectableCheck(i);
@@ -83,34 +87,38 @@ class CreditsState extends MusicBeatState
 			optionText.snapToPosition();
 			grpOptions.add(optionText);
 
-			if(isSelectable)
+			if (isSelectable)
 			{
-				if(credit[5] != null)
+				if (credit[5] != null)
 					Mods.currentModDirectory = credit[5];
 
 				var str:String = 'credits/missing_icon';
-				if(credit[1] != null && credit[1].length > 0)
+				if (credit[1] != null && credit[1].length > 0)
 				{
-					var fileName = 'credits/' + credit[1];
+					var fileName:String = 'credits/' + credit[1];
 					if (Paths.fileExists('images/$fileName.png', IMAGE)) str = fileName;
 					else if (Paths.fileExists('images/$fileName-pixel.png', IMAGE)) str = fileName + '-pixel';
 				}
 
 				var icon:AttachedSprite = new AttachedSprite(str);
-				if(str.endsWith('-pixel')) icon.antialiasing = false;
+				if (str.endsWith('-pixel')) icon.antialiasing = false;
 				icon.xAdd = optionText.width + 10;
 				icon.sprTracker = optionText;
-	
-				// using a FlxGroup is too much fuss!
+
 				iconArray.push(icon);
+				iconByIndex.push(icon);
 				add(icon);
 				Mods.currentModDirectory = '';
 
-				if(curSelected == -1) curSelected = i;
+				if (curSelected == -1) curSelected = i;
 			}
-			else optionText.alignment = CENTERED;
+			else
+			{
+				optionText.alignment = CENTERED;
+				iconByIndex.push(null);
+			}
 		}
-		
+
 		descBox = new AttachedSprite();
 		descBox.makeGraphic(1, 1, FlxColor.BLACK);
 		descBox.xAdd = -10;
@@ -120,105 +128,144 @@ class CreditsState extends MusicBeatState
 		add(descBox);
 
 		descText = new FlxText(50, FlxG.height + offsetThing - 25, 1180, "", 32);
-		descText.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, CENTER/*, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK*/);
+		descText.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, CENTER);
 		descText.scrollFactor.set();
-		//descText.borderSize = 2.4;
+		descText.active = false;
 		descBox.sprTracker = descText;
 		add(descText);
 
-		bg.color = CoolUtil.colorFromString(creditsStuff[curSelected][4]);
-		intendedColor = bg.color;
-		changeSelection();
+		linkText = new FlxText(16, FlxG.height - 24, FlxG.width - 32, "", 16);
+		linkText.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, RIGHT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		linkText.borderSize = 1;
+		linkText.alpha = 0.8;
+		linkText.scrollFactor.set();
+		linkText.active = false;
+		add(linkText);
+
+		if (curSelected >= 0)
+		{
+			bg.color = CoolUtil.colorFromString(creditsStuff[curSelected][4]);
+			intendedColor = bg.color;
+			changeSelection(0, false);
+		}
+		_lastMouseX = FlxG.mouse.screenX;
+		_lastMouseY = FlxG.mouse.screenY;
 		super.create();
 	}
 
 	var quitting:Bool = false;
 	var holdTime:Float = 0;
+
+	function openCurrentLink():Void
+	{
+		if (curSelected < 0 || curSelected >= creditsStuff.length) return;
+		var url:String = creditsStuff[curSelected][3];
+		if (url != null && url.trim().length > 4)
+			CoolUtil.browserLoad(url.trim());
+	}
+
 	override function update(elapsed:Float)
 	{
-		if (FlxG.sound.music.volume < 0.7)
-		{
-			FlxG.sound.music.volume += 0.5 * elapsed;
-		}
+		if (FlxG.sound.music != null && FlxG.sound.music.volume < 0.7)
+			FlxG.sound.music.volume = Math.min(0.7, FlxG.sound.music.volume + 0.5 * elapsed);
 
-		if(!quitting)
+		if (!quitting)
 		{
-			if(creditsStuff.length > 1)
+			if (creditsStuff.length > 1 && curSelected >= 0)
 			{
-				var shiftMult:Int = 1;
-				if(FlxG.keys.pressed.SHIFT) shiftMult = 3;
+				var shiftMult:Int = FlxG.keys.pressed.SHIFT ? 3 : 1;
 
-				var upP = controls.UI_UP_P;
-				var downP = controls.UI_DOWN_P;
-
-				if (upP)
+				if (controls.UI_UP_P)
 				{
 					changeSelection(-shiftMult);
 					holdTime = 0;
 				}
-				if (downP)
+				if (controls.UI_DOWN_P)
 				{
 					changeSelection(shiftMult);
 					holdTime = 0;
 				}
 
-				if(controls.UI_DOWN || controls.UI_UP)
+				if (controls.UI_DOWN || controls.UI_UP)
 				{
 					var checkLastHold:Int = Math.floor((holdTime - 0.5) * 10);
 					holdTime += elapsed;
 					var checkNewHold:Int = Math.floor((holdTime - 0.5) * 10);
 
-					if(holdTime > 0.5 && checkNewHold - checkLastHold > 0)
-					{
+					if (holdTime > 0.5 && checkNewHold - checkLastHold > 0)
 						changeSelection((checkNewHold - checkLastHold) * (controls.UI_UP ? -shiftMult : shiftMult));
+				}
+
+				if (FlxG.mouse.wheel != 0)
+					changeSelection(FlxG.mouse.wheel > 0 ? -shiftMult : shiftMult);
+
+				var mouseMoved:Bool = (FlxG.mouse.screenX != _lastMouseX || FlxG.mouse.screenY != _lastMouseY);
+				_lastMouseX = FlxG.mouse.screenX;
+				_lastMouseY = FlxG.mouse.screenY;
+				if (mouseMoved) FlxG.mouse.visible = true;
+
+				if (FlxG.mouse.justPressed)
+				{
+					var mx:Float = FlxG.mouse.screenX;
+					var my:Float = FlxG.mouse.screenY;
+					for (num => item in grpOptions.members)
+					{
+						if (item == null || !item.visible || unselectableCheck(num)) continue;
+						var w:Float = item.width + 160;
+						var h:Float = Math.max(item.height, 64);
+						if (mx >= item.x && mx <= item.x + w && my >= item.y && my <= item.y + h)
+						{
+							if (num == curSelected) openCurrentLink();
+							else changeSelection(num - curSelected);
+							break;
+						}
 					}
 				}
 			}
 
-			if(controls.ACCEPT && (creditsStuff[curSelected][3] == null || creditsStuff[curSelected][3].length > 4)) {
-				CoolUtil.browserLoad(creditsStuff[curSelected][3]);
-			}
+			if (controls.ACCEPT)
+				openCurrentLink();
+
 			if (controls.BACK)
 			{
+				FlxG.mouse.visible = false;
 				FlxG.sound.play(Paths.sound('cancelMenu'));
 				MusicBeatState.switchState(new MainMenuState());
 				quitting = true;
 			}
 		}
-		
+
+		var lerpVal:Float = Math.exp(-elapsed * 12);
 		for (item in grpOptions.members)
 		{
-			if(!item.bold)
-			{
-				var lerpVal:Float = Math.exp(-elapsed * 12);
-				if(item.targetY == 0)
-				{
-					var lastX:Float = item.x;
-					item.screenCenter(X);
-					item.x = FlxMath.lerp(item.x - 70, lastX, lerpVal);
-				}
-				else
-				{
-					item.x = FlxMath.lerp(200 + -40 * Math.abs(item.targetY), item.x, lerpVal);
-				}
-			}
+			if (!item.visible || item.bold) continue;
+			var targetX:Float = (item.targetY == 0) ? ((FlxG.width - item.width) * 0.5 - 70) : (200 - 40 * Math.abs(item.targetY));
+			if (Math.abs(item.x - targetX) > 0.15)
+				item.x = FlxMath.lerp(targetX, item.x, lerpVal);
+			else
+				item.x = targetX;
 		}
 		super.update(elapsed);
 	}
 
 	var moveTween:FlxTween = null;
-	function changeSelection(change:Int = 0)
+	function changeSelection(change:Int = 0, playSound:Bool = true)
 	{
-		FlxG.sound.play(Paths.sound('scrollMenu'), 0.4);
-		do
+		if (curSelected < 0) return;
+		if (playSound) FlxG.sound.play(Paths.sound('scrollMenu'), 0.4);
+
+		var step:Int = (change < 0) ? -1 : 1;
+		var target:Int = FlxMath.wrap(curSelected + change, 0, creditsStuff.length - 1);
+		var safety:Int = 0;
+		while (unselectableCheck(target) && safety < creditsStuff.length)
 		{
-			curSelected = FlxMath.wrap(curSelected + change, 0, creditsStuff.length - 1);
+			target = FlxMath.wrap(target + step, 0, creditsStuff.length - 1);
+			safety++;
 		}
-		while(unselectableCheck(curSelected));
+		curSelected = target;
 
 		var newColor:FlxColor = CoolUtil.colorFromString(creditsStuff[curSelected][4]);
-		//trace('The BG color is: $newColor');
-		if(newColor != intendedColor)
+		if (newColor != intendedColor)
 		{
 			intendedColor = newColor;
 			FlxTween.cancelTweensOf(bg);
@@ -228,46 +275,55 @@ class CreditsState extends MusicBeatState
 		for (num => item in grpOptions.members)
 		{
 			item.targetY = num - curSelected;
-			if(!unselectableCheck(num)) {
-				item.alpha = 0.6;
-				if (item.targetY == 0) {
-					item.alpha = 1;
-				}
-			}
+			var isVis:Bool = Math.abs(item.targetY) <= 6;
+			item.visible = isVis;
+			var icon:AttachedSprite = iconByIndex[num];
+			if (icon != null) icon.visible = icon.active = isVis;
+
+			if (!unselectableCheck(num))
+				item.alpha = (item.targetY == 0) ? 1 : 0.6;
 		}
 
 		descText.text = creditsStuff[curSelected][2];
-		if(descText.text.trim().length > 0)
+		if (descText.text.trim().length > 0)
 		{
 			descText.visible = descBox.visible = true;
 			descText.y = FlxG.height - descText.height + offsetThing - 60;
-	
-			if(moveTween != null) moveTween.cancel();
-			moveTween = FlxTween.tween(descText, {y : descText.y + 75}, 0.25, {ease: FlxEase.sineOut});
-	
+
+			if (moveTween != null) moveTween.cancel();
+			moveTween = FlxTween.tween(descText, {y: descText.y + 75}, 0.25, {ease: FlxEase.sineOut});
+
 			descBox.setGraphicSize(Std.int(descText.width + 20), Std.int(descText.height + 25));
 			descBox.updateHitbox();
 		}
 		else descText.visible = descBox.visible = false;
+
+		var url:String = creditsStuff[curSelected][3];
+		if (url != null && url.trim().length > 4)
+		{
+			linkText.text = 'ENTER / Click: ' + url.trim();
+			linkText.visible = true;
+		}
+		else linkText.visible = false;
 	}
 
 	#if MODS_ALLOWED
 	function pushModCreditsToList(folder:String)
 	{
 		var creditsFile:String = Paths.mods(folder + '/data/credits.txt');
-		
+
 		#if TRANSLATIONS_ALLOWED
-		//trace('/data/credits-${ClientPrefs.data.language}.txt');
 		var translatedCredits:String = Paths.mods(folder + '/data/credits-${ClientPrefs.data.language}.txt');
 		#end
 
 		if (#if TRANSLATIONS_ALLOWED (FileSystem.exists(translatedCredits) && (creditsFile = translatedCredits) == translatedCredits) || #end FileSystem.exists(creditsFile))
 		{
 			var firstarray:Array<String> = File.getContent(creditsFile).split('\n');
-			for(i in firstarray)
+			for (raw in firstarray)
 			{
-				var arr:Array<String> = i.replace('\\n', '\n').split("::");
-				if(arr.length >= 5) arr.push(folder);
+				var arr:Array<String> = raw.trim().replace('\\n', '\n').split("::");
+				for (k in 0...arr.length) arr[k] = arr[k].trim();
+				if (arr.length >= 5) arr.push(folder);
 				creditsStuff.push(arr);
 			}
 			creditsStuff.push(['']);
@@ -275,7 +331,13 @@ class CreditsState extends MusicBeatState
 	}
 	#end
 
-	private function unselectableCheck(num:Int):Bool {
+	private function unselectableCheck(num:Int):Bool
 		return creditsStuff[num].length <= 1;
+
+	override function destroy()
+	{
+		if (moveTween != null) moveTween.cancel();
+		FlxTween.cancelTweensOf(bg);
+		super.destroy();
 	}
 }

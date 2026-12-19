@@ -162,6 +162,57 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 		}
 	}
 
+	override public function draw():Void
+	{
+		@:privateAccess
+		var oldDefaultCameras = FlxCamera._defaultCameras;
+		@:privateAccess
+		if (_cameras != null)
+			FlxCamera._defaultCameras = _cameras;
+
+		if (notes.visible && notes.exists)
+		{
+			@:privateAccess var prevNotesCams = FlxCamera._defaultCameras;
+			@:privateAccess if (notes._cameras != null) FlxCamera._defaultCameras = notes._cameras;
+			var mems = notes.members;
+			for (i in 0...mems.length)
+			{
+				var n = mems[i];
+				if (n != null && n.exists && n.visible && n.isSustainNote)
+					n.draw();
+			}
+			@:privateAccess FlxCamera._defaultCameras = prevNotesCams;
+		}
+
+		if (strumLineNotes.visible && strumLineNotes.exists)
+			strumLineNotes.draw();
+
+		if (notes.visible && notes.exists)
+		{
+			@:privateAccess var prevNotesCams = FlxCamera._defaultCameras;
+			@:privateAccess if (notes._cameras != null) FlxCamera._defaultCameras = notes._cameras;
+			var mems = notes.members;
+			for (i in 0...mems.length)
+			{
+				var n = mems[i];
+				if (n != null && n.exists && n.visible && !n.isSustainNote)
+					n.draw();
+			}
+			@:privateAccess FlxCamera._defaultCameras = prevNotesCams;
+		}
+
+		if (grpNoteSplashes.visible && grpNoteSplashes.exists)
+			grpNoteSplashes.draw();
+
+		for (m in members)
+		{
+			if (m != null && m != strumLineNotes && m != notes && m != grpNoteSplashes && m.exists && m.visible)
+				m.draw();
+		}
+
+		@:privateAccess FlxCamera._defaultCameras = oldDefaultCameras;
+	}
+
 	public function loadChart(songData:SwagSong, playbackRate:Float):Array<String>
 	{
 		_unspawnIndex = 0;
@@ -249,15 +300,30 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 				}
 				bucket.push(swagNote);
 
-				var curStepCrochet = 60 / daBpm * 1000 / 4.0;
-				final roundSus = Math.round(swagNote.sustainLength / curStepCrochet);
-				if (roundSus > 0)
+				var curStepCrochet:Float = (60.0 / daBpm) * 1000.0 / 4.0;
+				if (swagNote.sustainLength >= curStepCrochet * 0.5)
 				{
-					for (susNote in 0...roundSus)
-					{
-						oldNote = unspawnNotes[unspawnNotes.length - 1];
+					var endTime:Float = noteTime + swagNote.sustainLength;
+					var curTime:Float = noteTime;
+					var prev:Note = swagNote;
 
-						var sustainNote = new Note(noteTime + (curStepCrochet * susNote), noteColumn, oldNote, true);
+					while (curTime < endTime)
+					{
+						var bpmStep:Float = Conductor.getBPMFromSeconds(curTime).stepCrochet;
+						var stepMs:Float = (bpmStep > 0) ? bpmStep : curStepCrochet;
+						var rem:Float = endTime - curTime;
+
+						if (rem <= stepMs * 1.05)
+							break;
+
+						var pieceStep:Float = (rem < stepMs * 2.0) ? (rem - stepMs) : stepMs;
+						if (pieceStep < 1.0)
+							break;
+
+						var sustainNote = new Note(curTime, noteColumn, prev, true);
+						sustainNote.isSustainEnd = false;
+						sustainNote.stepCrochet = stepMs;
+						sustainNote.sustainStep = pieceStep;
 						sustainNote.animSuffix = swagNote.animSuffix;
 						sustainNote.mustPress = swagNote.mustPress;
 						sustainNote.strumLineID = lineID;
@@ -267,27 +333,29 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 						sustainNote.parent = swagNote;
 						unspawnNotes.push(sustainNote);
 						swagNote.tail.push(sustainNote);
-
-						sustainNote.correctionOffset = swagNote.height / 2;
-						if (!PlayState.isPixelStage)
-						{
-							if (oldNote.isSustainNote)
-							{
-								oldNote.scale.y *= Note.SUSTAIN_SIZE / oldNote.frameHeight;
-								oldNote.scale.y /= playbackRate;
-								oldNote.resizeByRatio(curStepCrochet / Conductor.stepCrochet);
-							}
-							if (line.isDownScroll())
-								sustainNote.correctionOffset = 0;
-						}
-						else if (oldNote.isSustainNote)
-						{
-							oldNote.scale.y /= playbackRate;
-							oldNote.resizeByRatio(curStepCrochet / Conductor.stepCrochet);
-						}
-
 						applyNoteOffset(sustainNote, lineID, noteColumn);
+
+						prev = sustainNote;
+						curTime += pieceStep;
 					}
+
+					var endStep:Float = Conductor.getBPMFromSeconds(curTime).stepCrochet;
+					if (endStep <= 0) endStep = curStepCrochet;
+
+					var endNote = new Note(curTime, noteColumn, prev, true);
+					endNote.isSustainEnd = true;
+					endNote.stepCrochet = endStep;
+					endNote.sustainStep = endStep;
+					endNote.animSuffix = swagNote.animSuffix;
+					endNote.mustPress = swagNote.mustPress;
+					endNote.strumLineID = lineID;
+					endNote.gfNote = swagNote.gfNote;
+					endNote.noteType = swagNote.noteType;
+					endNote.scrollFactor.set();
+					endNote.parent = swagNote;
+					unspawnNotes.push(endNote);
+					swagNote.tail.push(endNote);
+					applyNoteOffset(endNote, lineID, noteColumn);
 				}
 
 				applyNoteOffset(swagNote, lineID, noteColumn);
@@ -365,13 +433,11 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 		note.lineScale = line.scaleMult;
 
 		note.scale.x *= ratio;
-		if (!note.isSustainNote)
+		if (!note.isSustainNote || note.isSustainEnd)
 			note.scale.y *= ratio;
-		else
-			note.correctionOffset *= ratio;
 
 		note.updateHitbox();
-		note.offsetX = (strum.width - note.width) / 2;
+		note.offsetX = (strum.width - note.width) * 0.5;
 	}
 
 	public function updateNotes(
@@ -423,13 +489,15 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 			if (!line.visible) daNote.visible = false;
 			if (daNote.lineScale != line.scaleMult)
 				syncNoteScale(daNote, line, strum);
+
 			var lineSpeed = line.scrollSpeed != null ? line.scrollSpeed : songSpeed;
-			daNote.followStrumNote(strum, fakeCrochet, lineSpeed * invPlayback);
+			var scaledSpeed = lineSpeed * invPlayback;
+			daNote.followStrumNote(strum, fakeCrochet, scaledSpeed);
 
 			var isBot = cpuControlled || line.cpuControlled;
 			if (line.isPlayer)
 			{
-				if (isBot && !daNote.blockHit && daNote.canBeHit && (daNote.isSustainNote || daNote.strumTime <= Conductor.songPosition))
+				if (isBot && !daNote.blockHit && !daNote.ignoreNote && daNote.strumTime <= Conductor.songPosition && (daNote.isSustainNote || daNote.canBeHit))
 					onGoodHit(daNote);
 			}
 			else if (daNote.wasGoodHit && !daNote.hitByOpponent && !daNote.ignoreNote)
@@ -444,7 +512,23 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 
 			if (daNote.isSustainNote && strum.sustainReduce) daNote.clipToStrumNote(strum);
 
-			if (Conductor.songPosition - daNote.strumTime > noteKillOffset)
+			var killDelay:Float = noteKillOffset;
+			if (daNote.isSustainNote && daNote.wasGoodHit)
+			{
+				var effSpeed:Float = scaledSpeed * daNote.multSpeed;
+				if (daNote.isSustainEnd)
+				{
+					var capMs:Float = (effSpeed > 0.05) ? (daNote.height / (0.45 * effSpeed)) + 60.0 : noteKillOffset;
+					if (capMs > killDelay) killDelay = Math.min(capMs, 2000.0);
+				}
+				else if (daNote.sustainStep > 0)
+				{
+					var bodyKill:Float = daNote.sustainStep + 50.0;
+					if (bodyKill > killDelay) killDelay = Math.min(bodyKill, 2000.0);
+				}
+			}
+
+			if (Conductor.songPosition - daNote.strumTime > killDelay)
 			{
 				if (line.isPlayer && !isBot && !daNote.ignoreNote && !endingSong && (daNote.tooLate || !daNote.wasGoodHit))
 					onMiss(daNote);

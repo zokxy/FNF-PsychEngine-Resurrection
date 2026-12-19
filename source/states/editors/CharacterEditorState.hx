@@ -17,8 +17,21 @@ import objects.Bar;
 import states.editors.content.Prompt;
 import states.editors.content.PsychJsonPrinter;
 
+typedef EditorUndo = {
+	var type:Int;
+	var anim:String;
+	var oldX:Float;
+	var oldY:Float;
+	var newX:Float;
+	var newY:Float;
+}
+
 class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler.PsychUIEvent
 {
+	static inline var UNDO_OFFSET:Int = 0;
+	static inline var UNDO_CHAR_POS:Int = 1;
+	static inline var UNDO_CAM_POS:Int = 2;
+
 	var character:Character;
 	var ghost:FlxSprite;
 	var animateGhost:FlxAnimate;
@@ -27,13 +40,15 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 	var isAnimateSprite:Bool = false;
 
 	var silhouettes:FlxSpriteGroup;
-	var dadPosition = FlxPoint.weak();
-	var bfPosition = FlxPoint.weak();
+	var dadPosition:FlxPoint = FlxPoint.get();
+	var bfPosition:FlxPoint = FlxPoint.get();
 
 	var helpBg:FlxSprite;
 	var helpTexts:FlxSpriteGroup;
 	var cameraZoomText:FlxText;
 	var frameAdvanceText:FlxText;
+	var statusTxt:FlxText;
+	var statusTimer:Float = 0;
 
 	var healthBar:Bar;
 	var healthIcon:HealthIcon;
@@ -42,19 +57,54 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 	var _char:String = null;
 	var _goToPlayState:Bool = true;
 
-	var anims = null;
+	var anims:Array<AnimArray> = [];
 	var animsTxt:FlxText;
-	var curAnim = 0;
+	var curAnim:Int = 0;
 
 	private var camEditor:FlxCamera;
 	private var camHUD:FlxCamera;
 
 	var UI_box:PsychUIBox;
 	var UI_characterbox:PsychUIBox;
+	var uiHidden:Bool = false;
 
 	var unsavedProgress:Bool = false;
-
 	var selectedFormat:FlxTextFormat = new FlxTextFormat(FlxColor.LIME);
+
+	var _uiMouse:FlxPoint = FlxPoint.get();
+	var _worldMouse:FlxPoint = FlxPoint.get();
+	var _tmpPoint:FlxPoint = FlxPoint.get();
+	var _prevUiX:Float = 0;
+	var _prevUiY:Float = 0;
+	var _ignoreMouseThisFrame:Bool = false;
+
+	var _isPanning:Bool = false;
+	var _isDraggingOffset:Bool = false;
+	var _dragAccX:Float = 0;
+	var _dragAccY:Float = 0;
+	var _dragStartOffX:Float = 0;
+	var _dragStartOffY:Float = 0;
+	var _dragAnimName:String = '';
+
+	var _isDraggingCamPointer:Bool = false;
+	var _camDragOffX:Float = 0;
+	var _camDragOffY:Float = 0;
+	var _camDragStartX:Float = 0;
+	var _camDragStartY:Float = 0;
+
+	var _isDraggingCharPos:Bool = false;
+	var _charDragMouseX:Float = 0;
+	var _charDragMouseY:Float = 0;
+	var _charDragStartX:Float = 0;
+	var _charDragStartY:Float = 0;
+
+	var _arrowDragging:Bool = false;
+	var _arrowStartOffX:Float = 0;
+	var _arrowStartOffY:Float = 0;
+	var _arrowAnimName:String = '';
+
+	var undoStack:Array<EditorUndo> = [];
+	var redoStack:Array<EditorUndo> = [];
 
 	public function new(char:String = null, goToPlayState:Bool = true)
 	{
@@ -70,7 +120,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		Paths.clearStoredMemory();
 		Paths.clearUnusedMemory();
 
-		FlxG.sound.music.stop();
+		if(FlxG.sound.music != null) FlxG.sound.music.stop();
 		camEditor = initPsychCamera();
 
 		camHUD = new FlxCamera();
@@ -100,8 +150,9 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		ghost.visible = false;
 		ghost.alpha = ghostAlpha;
 		add(ghost);
-		
-		animsTxt = new FlxText(10, 32, 400, '');
+
+		animsTxt = new FlxText(10, 32, 0, '');
+		animsTxt.wordWrap = false;
 		animsTxt.setFormat(null, 16, FlxColor.WHITE, LEFT, OUTLINE_FAST, FlxColor.BLACK);
 		animsTxt.scrollFactor.set();
 		animsTxt.borderSize = 1;
@@ -126,9 +177,17 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		add(healthIcon);
 		add(animsTxt);
 
-		var tipText:FlxText = new FlxText(FlxG.width - 300, FlxG.height - 24, 300, "Press F1 for Help", 20);
+		statusTxt = new FlxText(10, FlxG.height - 26, 700, '', 16);
+		statusTxt.setFormat(null, 16, FlxColor.YELLOW, LEFT, OUTLINE_FAST, FlxColor.BLACK);
+		statusTxt.scrollFactor.set();
+		statusTxt.borderSize = 1;
+		statusTxt.cameras = [camHUD];
+		statusTxt.active = false;
+		add(statusTxt);
+
+		var tipText:FlxText = new FlxText(FlxG.width - 360, FlxG.height - 24, 350, "F1: Help | Ctrl+S: Quick Save | G: Ghost", 16);
 		tipText.cameras = [camHUD];
-		tipText.setFormat(null, 16, FlxColor.WHITE, RIGHT, OUTLINE_FAST, FlxColor.BLACK);
+		tipText.setFormat(null, 14, FlxColor.WHITE, RIGHT, OUTLINE_FAST, FlxColor.BLACK);
 		tipText.borderColor = FlxColor.BLACK;
 		tipText.scrollFactor.set();
 		tipText.borderSize = 1;
@@ -143,7 +202,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		cameraZoomText.cameras = [camHUD];
 		add(cameraZoomText);
 
-		frameAdvanceText = new FlxText(0, 75, 350, '');
+		frameAdvanceText = new FlxText(0, 75, 380, '');
 		frameAdvanceText.setFormat(null, 16, FlxColor.WHITE, CENTER, OUTLINE_FAST, FlxColor.BLACK);
 		frameAdvanceText.scrollFactor.set();
 		frameAdvanceText.borderSize = 1;
@@ -157,6 +216,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 
 		makeUIMenu();
 
+		syncAnimFields();
 		updatePointerPos();
 		updateHealthBar();
 		character.finishAnimation();
@@ -166,32 +226,55 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		super.create();
 	}
 
+	override function destroy()
+	{
+		ClientPrefs.toggleVolumeKeys(true);
+		cleanupFileRef();
+		_uiMouse.put();
+		_worldMouse.put();
+		_tmpPoint.put();
+		dadPosition.put();
+		bfPosition.put();
+		super.destroy();
+	}
+
+	function showStatus(msg:String, color:FlxColor = FlxColor.YELLOW)
+	{
+		if(statusTxt == null) return;
+		statusTxt.text = msg;
+		statusTxt.color = color;
+		statusTxt.alpha = 1;
+		statusTimer = 2.8;
+	}
+
 	function addHelpScreen()
 	{
-		var str:Array<String> = ["CAMERA",
-		"E/Q - Camera Zoom In/Out",
-		"J/K/L/I - Move Camera",
-		"R - Reset Camera Zoom",
-		"",
-		"CHARACTER",
-		"Ctrl + R - Reset Current Offset",
-		"Ctrl + C - Copy Current Offset",
-		"Ctrl + V - Paste Copied Offset on Current Animation",
-		"Ctrl + Z - Undo Last Paste or Reset",
-		"W/S - Previous/Next Animation",
-		"Space - Replay Animation",
-		"Arrow Keys/Mouse & Right Click - Move Offset",
-		"A/D - Frame Advance (Back/Forward)",
-		"",
-		"OTHER",
-		"F12 - Toggle Silhouettes",
-		"Hold Shift - Move Offsets 10x faster and Camera 4x faster",
-		"Hold Control - Move camera 4x slower"];
+		var str:Array<String> = [
+			"CAMERA",
+			"Mouse Wheel / E, Q - Zoom In/Out",
+			"Middle Click Drag / I, J, K, L - Pan Camera",
+			"F - Focus on Character | R - Reset Zoom & Focus",
+			"Left Click Drag on Crosshair - Move Camera Offset",
+			"",
+			"CHARACTER & OFFSETS",
+			"Right Click Drag / Arrow Keys - Move Current Offset",
+			"Alt + Left Click Drag - Move Character Position",
+			"Click Animation List / W, S - Select Animation",
+			"Space - Replay | P - Pause/Resume | A, D - Frame Step",
+			"Ctrl+C / Ctrl+V / Ctrl+R - Copy / Paste / Reset Offset",
+			"Ctrl+Z / Ctrl+Y - Undo / Redo (Offset / Pos / Cam)",
+			"",
+			"TOOLS & SAVE",
+			"Ctrl+S - Quick Save | Ctrl+Shift+S - Save As",
+			"G - Make Ghost | Shift+G - Toggle Ghost",
+			"H - Toggle UI | F12 - Toggle Silhouettes",
+			"Hold Shift (Faster) / Ctrl (Finer)"
+		];
 
 		helpBg = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
 		helpBg.scale.set(FlxG.width, FlxG.height);
 		helpBg.updateHitbox();
-		helpBg.alpha = 0.6;
+		helpBg.alpha = 0.65;
 		helpBg.cameras = [camHUD];
 		helpBg.active = helpBg.visible = false;
 		add(helpBg);
@@ -202,14 +285,14 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		{
 			if(txt.length < 1) continue;
 
-			var helpText:FlxText = new FlxText(0, 0, 600, txt, 16);
-			helpText.setFormat(null, 16, FlxColor.WHITE, CENTER, OUTLINE_FAST, FlxColor.BLACK);
+			var isHeader:Bool = (txt == "CAMERA" || txt == "CHARACTER & OFFSETS" || txt == "TOOLS & SAVE");
+			var helpText:FlxText = new FlxText(0, 0, 720, txt, isHeader ? 18 : 15);
+			helpText.setFormat(null, isHeader ? 18 : 15, isHeader ? FlxColor.YELLOW : FlxColor.WHITE, CENTER, OUTLINE_FAST, FlxColor.BLACK);
 			helpText.borderColor = FlxColor.BLACK;
 			helpText.scrollFactor.set();
 			helpText.borderSize = 1;
 			helpText.screenCenter();
-			add(helpText);
-			helpText.y += ((i - str.length/2) * 32) + 16;
+			helpText.y += ((i - str.length / 2) * 28) + 14;
 			helpText.active = false;
 			helpTexts.add(helpText);
 		}
@@ -240,6 +323,17 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 
 		if(pos > -1) insert(pos, character);
 		else add(character);
+
+		if(!reload)
+		{
+			undoStack = [];
+			redoStack = [];
+			unsavedProgress = false;
+			if(ghost != null) ghost.visible = false;
+			if(animateGhost != null) animateGhost.visible = false;
+			updateGhostToggleLabel();
+		}
+
 		updateCharacterPositions();
 		reloadAnimList();
 		if(healthBar != null && healthIcon != null) updateHealthBar();
@@ -247,7 +341,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 
 	function makeUIMenu()
 	{
-		UI_box = new PsychUIBox(FlxG.width - 275, 25, 250, 120, ['Ghost', 'Settings']);
+		UI_box = new PsychUIBox(FlxG.width - 275, 25, 250, 145, ['Ghost', 'Settings']);
 		UI_box.scrollFactor.set();
 		UI_box.cameras = [camHUD];
 
@@ -267,82 +361,100 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 	}
 
 	var ghostAlpha:Float = 0.6;
+	var toggleGhostButton:PsychUIButton;
+
+	inline function isGhostVisible():Bool
+	{
+		return (ghost != null && ghost.visible) || (animateGhost != null && animateGhost.visible);
+	}
+
+	function updateGhostToggleLabel():Void
+	{
+		if(toggleGhostButton != null)
+			toggleGhostButton.text.text = isGhostVisible() ? "Hide Ghost" : "Show Ghost";
+	}
+
+	function makeGhost():Void
+	{
+		if(character == null || character.isAnimationNull()) return;
+
+		var myAnim = anims[curAnim];
+		if(!character.isAnimateAtlas)
+		{
+			ghost.loadGraphic(character.graphic);
+			ghost.frames.frames = character.frames.frames;
+			ghost.animation.copyFrom(character.animation);
+			ghost.animation.play(character.animation.curAnim.name, true, false, character.animation.curAnim.curFrame);
+			ghost.animation.pause();
+		}
+		else if(myAnim != null)
+		{
+			if(animateGhost == null)
+			{
+				animateGhost = new FlxAnimate(ghost.x, ghost.y);
+				animateGhost.showPivot = false;
+				insert(members.indexOf(ghost), animateGhost);
+				animateGhost.active = false;
+			}
+
+			if(animateGhostImage != character.imageFile)
+				Paths.loadAnimateAtlas(animateGhost, character.imageFile);
+
+			if(myAnim.indices != null && myAnim.indices.length > 0)
+				animateGhost.anim.addBySymbolIndices('anim', myAnim.name, myAnim.indices, 0, false);
+			else
+				animateGhost.anim.addBySymbol('anim', myAnim.name, 0, false);
+
+			animateGhost.anim.play('anim', true, false, character.atlas.anim.curFrame);
+			animateGhost.anim.pause();
+
+			animateGhostImage = character.imageFile;
+			animateGhost.stableFlip = character.stableFlip;
+			animateGhost.resetFlipBounds();
+		}
+
+		var spr:FlxSprite = !character.isAnimateAtlas ? ghost : animateGhost;
+		if(spr != null)
+		{
+			spr.setPosition(character.x, character.y);
+			spr.antialiasing = character.antialiasing;
+			spr.flipX = character.flipX;
+			spr.alpha = ghostAlpha;
+
+			spr.scale.set(character.scale.x, character.scale.y);
+			spr.updateHitbox();
+
+			spr.offset.set(character.offset.x, character.offset.y);
+			spr.visible = true;
+
+			var otherSpr:FlxSprite = (spr == animateGhost) ? ghost : animateGhost;
+			if(otherSpr != null) otherSpr.visible = false;
+		}
+		updateGhostToggleLabel();
+		showStatus('Ghost set: ' + (myAnim != null ? myAnim.anim : ''));
+	}
+
+	function toggleGhost():Void
+	{
+		var activeSpr:FlxSprite = (character != null && character.isAnimateAtlas) ? animateGhost : ghost;
+		if(activeSpr == null || (!character.isAnimateAtlas && activeSpr.graphic == null))
+		{
+			makeGhost();
+			return;
+		}
+		activeSpr.visible = !activeSpr.visible;
+		updateGhostToggleLabel();
+		showStatus(activeSpr.visible ? 'Ghost shown' : 'Ghost hidden');
+	}
+
 	function addGhostUI()
 	{
 		var tab_group = UI_box.getTab('Ghost').menu;
 
-		//var hideGhostButton:PsychUIButton = null;
-		var makeGhostButton:PsychUIButton = new PsychUIButton(25, 15, "Make Ghost", function() {
-			var anim = anims[curAnim];
-			if(!character.isAnimationNull())
-			{
-				var myAnim = anims[curAnim];
-				if(!character.isAnimateAtlas)
-				{
-					ghost.loadGraphic(character.graphic);
-					ghost.frames.frames = character.frames.frames;
-					ghost.animation.copyFrom(character.animation);
-					ghost.animation.play(character.animation.curAnim.name, true, false, character.animation.curAnim.curFrame);
-					ghost.animation.pause();
-				}
-				else if(myAnim != null) //This is VERY unoptimized and bad, I hope to find a better replacement that loads only a specific frame as bitmap in the future.
-				{
-					if(animateGhost == null) //If I created the animateGhost on create() and you didn't load an atlas, it would crash the game on destroy, so we create it here
-					{
-						animateGhost = new FlxAnimate(ghost.x, ghost.y);
-						animateGhost.showPivot = false;
-						insert(members.indexOf(ghost), animateGhost);
-						animateGhost.active = false;
-					}
+		var makeGhostButton:PsychUIButton = new PsychUIButton(12, 12, "Make Ghost (G)", makeGhost, 108);
+		toggleGhostButton = new PsychUIButton(128, 12, "Show Ghost", toggleGhost, 108);
 
-					if(animateGhost == null || animateGhostImage != character.imageFile)
-						Paths.loadAnimateAtlas(animateGhost, character.imageFile);
-					
-					if(myAnim.indices != null && myAnim.indices.length > 0)
-						animateGhost.anim.addBySymbolIndices('anim', myAnim.name, myAnim.indices, 0, false);
-					else
-						animateGhost.anim.addBySymbol('anim', myAnim.name, 0, false);
-
-					animateGhost.anim.play('anim', true, false, character.atlas.anim.curFrame);
-					animateGhost.anim.pause();
-
-					animateGhostImage = character.imageFile;
-					animateGhost.stableFlip = character.stableFlip;
-					animateGhost.resetFlipBounds();
-				}
-				
-				var spr:FlxSprite = !character.isAnimateAtlas ? ghost : animateGhost;
-				if(spr != null)
-				{
-					spr.setPosition(character.x, character.y);
-					spr.antialiasing = character.antialiasing;
-					spr.flipX = character.flipX;
-					spr.alpha = ghostAlpha;
-
-					spr.scale.set(character.scale.x, character.scale.y);
-					spr.updateHitbox();
-
-					spr.offset.set(character.offset.x, character.offset.y);
-					spr.visible = true;
-
-					var otherSpr:FlxSprite = (spr == animateGhost) ? ghost : animateGhost;
-					if(otherSpr != null) otherSpr.visible = false;
-				}
-				/*hideGhostButton.active = true;
-				hideGhostButton.alpha = 1;*/
-				trace('created ghost image');
-			}
-		});
-
-		/*hideGhostButton = new PsychUIButton(20 + makeGhostButton.width, makeGhostButton.y, "Hide Ghost", function() {
-			ghost.visible = false;
-			hideGhostButton.active = false;
-			hideGhostButton.alpha = 0.6;
-		});
-		hideGhostButton.active = false;
-		hideGhostButton.alpha = 0.6;*/
-
-		var highlightGhost:PsychUICheckBox = new PsychUICheckBox(20 + makeGhostButton.x + makeGhostButton.width, makeGhostButton.y, "Highlight Ghost", 100);
+		var highlightGhost:PsychUICheckBox = new PsychUICheckBox(12, 42, "Highlight Ghost", 120);
 		highlightGhost.onClick = function()
 		{
 			var value = highlightGhost.checked ? 125 : 0;
@@ -357,17 +469,16 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 			}
 		};
 
-		var ghostAlphaSlider:PsychUISlider = new PsychUISlider(15, makeGhostButton.y + 25, function(v:Float)
+		var ghostAlphaSlider:PsychUISlider = new PsychUISlider(12, 68, function(v:Float)
 		{
 			ghostAlpha = v;
 			ghost.alpha = ghostAlpha;
 			if(animateGhost != null) animateGhost.alpha = ghostAlpha;
-
 		}, ghostAlpha, 0, 1);
 		ghostAlphaSlider.label = 'Opacity:';
 
 		tab_group.add(makeGhostButton);
-		//tab_group.add(hideGhostButton);
+		tab_group.add(toggleGhostButton);
 		tab_group.add(highlightGhost);
 		tab_group.add(ghostAlphaSlider);
 	}
@@ -378,7 +489,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 	{
 		var tab_group = UI_box.getTab('Settings').menu;
 
-		check_player = new PsychUICheckBox(10, 60, "Playable Character", 100);
+		check_player = new PsychUICheckBox(10, 65, "Playable Character", 110);
 		check_player.checked = character.isPlayer;
 		check_player.onClick = function()
 		{
@@ -394,6 +505,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 			updatePointerPos();
 			reloadCharacterOptions();
 			reloadCharacterDropDown();
+			showStatus('Reloaded: $_char');
 		});
 
 		var templateCharacter:PsychUIButton = new PsychUIButton(140, 50, "Load Template", function()
@@ -423,16 +535,18 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 			character.missingCharacter = false;
 			character.color = FlxColor.WHITE;
 			character.alpha = 1;
+			undoStack = [];
+			redoStack = [];
 			reloadAnimList();
 			reloadCharacterOptions();
 			updateCharacterPositions();
 			updatePointerPos();
 			reloadCharacterDropDown();
 			updateHealthBar();
+			showStatus('Loaded template');
 		});
 		templateCharacter.normalStyle.bgColor = FlxColor.RED;
 		templateCharacter.normalStyle.textColor = FlxColor.WHITE;
-
 
 		charDropDown = new PsychUIDropDownMenu(10, 30, [''], function(index:Int, intended:String)
 		{
@@ -452,6 +566,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 				reloadCharacterOptions();
 				reloadCharacterDropDown();
 				updatePointerPos();
+				showStatus('Loaded: $_char');
 			}
 			else
 			{
@@ -486,100 +601,105 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		animationLoopCheckBox = new PsychUICheckBox(animationNameInputText.x + 170, animationNameInputText.y - 1, "Should it Loop?", 100);
 
 		animationDropDown = new PsychUIDropDownMenu(15, animationInputText.y - 55, [''], function(selectedAnimation:Int, pressed:String) {
-			var anim:AnimArray = character.animationsArray[selectedAnimation];
-			animationInputText.text = anim.anim;
-			animationNameInputText.text = anim.name;
-			animationLoopCheckBox.checked = anim.loop;
-			animationFramerate.value = anim.fps;
-
-			var indicesStr:String = anim.indices.toString();
-			animationIndicesInputText.text = indicesStr.substr(1, indicesStr.length - 2);
+			if(selectedAnimation < 0 || selectedAnimation >= character.animationsArray.length) return;
+			selectAnimation(selectedAnimation);
 		});
 
 		var addUpdateButton:PsychUIButton = new PsychUIButton(70, animationIndicesInputText.y + 60, "Add/Update", function() {
+			var animKey:String = animationInputText.text.trim();
+			if(animKey.length == 0)
+			{
+				showStatus('Animation name cannot be empty!', FlxColor.RED);
+				return;
+			}
+
 			var indicesText:String = animationIndicesInputText.text.trim();
 			var indices:Array<Int> = [];
 			if(indicesText.length > 0)
 			{
-				var indicesStr:Array<String> = animationIndicesInputText.text.trim().split(',');
-				if(indicesStr.length > 0)
+				var indicesStr:Array<String> = indicesText.split(',');
+				for (ind in indicesStr)
 				{
-					for (ind in indicesStr)
+					var trimmed:String = ind.trim();
+					if(trimmed.contains('-'))
 					{
-						if(ind.contains('-'))
-						{
-							var splitIndices:Array<String> = ind.split('-');
-							var indexStart:Int = Std.parseInt(splitIndices[0]);
-							if(Math.isNaN(indexStart) || indexStart < 0) indexStart = 0;
-	
-							var indexEnd:Int = Std.parseInt(splitIndices[1]);
-							if(Math.isNaN(indexEnd) || indexEnd < indexStart) indexEnd = indexStart;
-	
-							for (index in indexStart...indexEnd+1)
-								indices.push(index);
-						}
-						else
-						{
-							var index:Int = Std.parseInt(ind);
-							if(!Math.isNaN(index) && index > -1)
-								indices.push(index);
-						}
+						var splitIndices:Array<String> = trimmed.split('-');
+						var indexStart:Null<Int> = Std.parseInt(splitIndices[0].trim());
+						if(indexStart == null || indexStart < 0) indexStart = 0;
+
+						var indexEnd:Null<Int> = Std.parseInt(splitIndices[1].trim());
+						if(indexEnd == null || indexEnd < indexStart) indexEnd = indexStart;
+
+						for (index in indexStart...indexEnd + 1)
+							indices.push(index);
+					}
+					else
+					{
+						var index:Null<Int> = Std.parseInt(trimmed);
+						if(index != null && index > -1)
+							indices.push(index);
 					}
 				}
 			}
 
-			var lastAnim:String = (character.animationsArray[curAnim] != null) ? character.animationsArray[curAnim].anim : '';
+			var replaceIdx:Int = -1;
 			var lastOffsets:Array<Int> = [0, 0];
-			for (anim in character.animationsArray)
-				if(animationInputText.text == anim.anim) {
+			for (i in 0...character.animationsArray.length)
+			{
+				var anim = character.animationsArray[i];
+				if(animKey == anim.anim)
+				{
+					replaceIdx = i;
 					lastOffsets = anim.offsets;
-					if(character.hasAnimation(animationInputText.text))
+					if(character.hasAnimation(animKey))
 					{
-						if(!character.isAnimateAtlas) character.animation.remove(animationInputText.text);
-						else @:privateAccess character.atlas.anim.animsMap.remove(animationInputText.text);
+						if(!character.isAnimateAtlas) character.animation.remove(animKey);
+						else @:privateAccess character.atlas.anim.animsMap.remove(animKey);
 					}
-					character.animationsArray.remove(anim);
+					break;
 				}
+			}
 
-			var addedAnim:AnimArray = newAnim(animationInputText.text, animationNameInputText.text);
+			var addedAnim:AnimArray = newAnim(animKey, animationNameInputText.text);
 			addedAnim.fps = Math.round(animationFramerate.value);
 			addedAnim.loop = animationLoopCheckBox.checked;
 			addedAnim.indices = indices;
 			addedAnim.offsets = lastOffsets;
 			addAnimation(addedAnim.anim, addedAnim.name, addedAnim.fps, addedAnim.loop, addedAnim.indices);
-			character.animationsArray.push(addedAnim);
+			character.addOffset(addedAnim.anim, lastOffsets[0], lastOffsets[1]);
 
-			reloadAnimList();
-			@:arrayAccess curAnim = Std.int(Math.max(0, character.animationsArray.indexOf(addedAnim)));
-			character.playAnim(addedAnim.anim, true);
-			trace('Added/Updated animation: ' + animationInputText.text);
+			if(replaceIdx >= 0)
+				character.animationsArray[replaceIdx] = addedAnim;
+			else
+				character.animationsArray.push(addedAnim);
+
+			var targetIdx:Int = replaceIdx >= 0 ? replaceIdx : character.animationsArray.length - 1;
+			reloadAnimList(targetIdx);
+			unsavedProgress = true;
+			showStatus((replaceIdx >= 0 ? 'Updated: ' : 'Added: ') + addedAnim.anim);
 		});
 
 		var removeButton:PsychUIButton = new PsychUIButton(180, animationIndicesInputText.y + 60, "Remove", function() {
+			var animKey:String = animationInputText.text.trim();
 			for (anim in character.animationsArray)
-				if(animationInputText.text == anim.anim)
+				if(animKey == anim.anim)
 				{
-					var resetAnim:Bool = false;
-					if(anim.anim == character.getAnimationName()) resetAnim = true;
 					if(character.hasAnimation(anim.anim))
 					{
 						if(!character.isAnimateAtlas) character.animation.remove(anim.anim);
 						else @:privateAccess character.atlas.anim.animsMap.remove(anim.anim);
-						character.animOffsets.remove(anim.anim);
-						character.animationsArray.remove(anim);
 					}
+					character.animOffsets.remove(anim.anim);
+					character.animationsArray.remove(anim);
 
-					if(resetAnim && character.animationsArray.length > 0) {
-						curAnim = FlxMath.wrap(curAnim, 0, anims.length-1);
-						character.playAnim(anims[curAnim].anim, true);
-					}
-					reloadAnimList();
-					trace('Removed animation: ' + animationInputText.text);
+					var nextIdx:Int = character.animationsArray.length > 0 ? FlxMath.wrap(curAnim, 0, character.animationsArray.length - 1) : 0;
+					reloadAnimList(nextIdx);
+					unsavedProgress = true;
+					showStatus('Removed: ' + animKey);
 					break;
 				}
 		});
 		reloadAnimList();
-		animationDropDown.selectedLabel = anims[0] != null ? anims[0].anim : '';
 
 		tab_group.add(new FlxText(animationDropDown.x, animationDropDown.y - 18, 100, 'Animations:'));
 		tab_group.add(new FlxText(animationInputText.x, animationInputText.y - 18, 100, 'Animation name:'));
@@ -627,25 +747,23 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		});
 
 		var decideIconColor:PsychUIButton = new PsychUIButton(reloadImage.x, reloadImage.y + 30, "Get Icon Color", function()
-			{
-				var coolColor:FlxColor = FlxColor.fromInt(CoolUtil.dominantColor(healthIcon));
-				character.healthColorArray[0] = coolColor.red;
-				character.healthColorArray[1] = coolColor.green;
-				character.healthColorArray[2] = coolColor.blue;
-				updateHealthBar();
-			});
+		{
+			var coolColor:FlxColor = FlxColor.fromInt(CoolUtil.dominantColor(healthIcon));
+			character.healthColorArray[0] = coolColor.red;
+			character.healthColorArray[1] = coolColor.green;
+			character.healthColorArray[2] = coolColor.blue;
+			updateHealthBar();
+			unsavedProgress = true;
+		});
 
 		healthIconInputText = new PsychUIInputText(15, imageInputText.y + 35, 75, healthIcon.getCharacter(), 8);
-
 		vocalsInputText = new PsychUIInputText(15, healthIconInputText.y + 35, 75, character.vocalsFile != null ? character.vocalsFile : '', 8);
 
-		singDurationStepper = new PsychUINumericStepper(15, vocalsInputText.y + 45, 0.1, 4, 0, 999, 1);
-
-		scaleStepper = new PsychUINumericStepper(15, singDurationStepper.y + 40, 0.1, 1, 0.05, 10, 2);
+		singDurationStepper = new PsychUINumericStepper(15, vocalsInputText.y + 45, 0.1, character.singDuration, 0, 999, 1);
+		scaleStepper = new PsychUINumericStepper(15, singDurationStepper.y + 40, 0.1, character.jsonScale, 0.05, 10, 2);
 
 		flipXCheckBox = new PsychUICheckBox(singDurationStepper.x + 80, singDurationStepper.y, "Flip X", 50);
-		flipXCheckBox.checked = character.flipX;
-		if(character.isPlayer) flipXCheckBox.checked = !flipXCheckBox.checked;
+		flipXCheckBox.checked = character.originalFlipX;
 		flipXCheckBox.onClick = function() {
 			character.originalFlipX = !character.originalFlipX;
 			character.flipX = (character.originalFlipX != character.isPlayer);
@@ -719,8 +837,11 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		tab_group.add(saveCharacterButton);
 	}
 
-	public function UIEvent(id:String, sender:Dynamic) {
-		//trace(id, sender);
+	public function UIEvent(id:String, sender:Dynamic)
+	{
+		if(id == PsychUIButton.CLICK_EVENT || id == PsychUIDropDownMenu.CLICK_EVENT || id == PsychUIBox.CLICK_EVENT || id == PsychUICheckBox.CLICK_EVENT)
+			_ignoreMouseThisFrame = true;
+
 		if(id == PsychUICheckBox.CLICK_EVENT)
 			unsavedProgress = true;
 
@@ -748,10 +869,11 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		{
 			if (sender == scaleStepper)
 			{
-				reloadCharacterImage();
 				character.jsonScale = sender.value;
 				character.scale.set(character.jsonScale, character.jsonScale);
 				character.updateHitbox();
+				if(anims != null && anims[curAnim] != null)
+					character.playAnim(anims[curAnim].anim, true);
 				updatePointerPos(false);
 				unsavedProgress = true;
 			}
@@ -775,13 +897,13 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 			else if(sender == positionCameraXStepper)
 			{
 				character.cameraPosition[0] = positionCameraXStepper.value;
-				updatePointerPos();
+				updatePointerPos(false);
 				unsavedProgress = true;
 			}
 			else if(sender == positionCameraYStepper)
 			{
 				character.cameraPosition[1] = positionCameraYStepper.value;
-				updatePointerPos();
+				updatePointerPos(false);
 				unsavedProgress = true;
 			}
 			else if(sender == healthColorStepperR)
@@ -818,7 +940,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 	function reloadCharacterImage()
 	{
 		var lastAnim:String = character.getAnimationName();
-		var anims:Array<AnimArray> = character.animationsArray.copy();
+		var animsCopy:Array<AnimArray> = character.animationsArray.copy();
 		var imagePath:String = character.imageFile != null ? character.imageFile.trim() : '';
 
 		if (imagePath.length == 0)
@@ -841,6 +963,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 				FlxG.log.warn('Could not load atlas $imagePath: $e');
 				FlxDestroyUtil.destroy(newAtlas);
 				FlxG.sound.play(Paths.sound('cancelMenu'));
+				showStatus('Failed to load atlas: $imagePath', FlxColor.RED);
 				return;
 			}
 
@@ -876,6 +999,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 				if (!hasValidAtlas(part))
 				{
 					FlxG.sound.play(Paths.sound('cancelMenu'));
+					showStatus('Image/Atlas not found: $part', FlxColor.RED);
 					return;
 				}
 			}
@@ -895,7 +1019,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		character.color = FlxColor.WHITE;
 		character.alpha = 1;
 
-		for (anim in anims)
+		for (anim in animsCopy)
 		{
 			var animAnim:String = '' + anim.anim;
 			var animName:String = '' + anim.name;
@@ -905,7 +1029,10 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 			addAnimation(animAnim, animName, animFps, animLoop, animIndices);
 		}
 
-		if (anims.length > 0)
+		character.scale.set(character.jsonScale, character.jsonScale);
+		character.updateHitbox();
+
+		if (animsCopy.length > 0)
 		{
 			var canPlayLast:Bool = false;
 			if (lastAnim != '')
@@ -921,9 +1048,12 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 			else
 				character.dance();
 		}
+		updatePointerPos(false);
+		showStatus('Reloaded image: $imagePath');
 	}
 
-	function reloadCharacterOptions() {
+	function reloadCharacterOptions()
+	{
 		if(UI_characterbox == null) return;
 
 		check_player.checked = character.isPlayer;
@@ -940,21 +1070,216 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		positionCameraXStepper.value = character.cameraPosition[0];
 		positionCameraYStepper.value = character.cameraPosition[1];
 		reloadAnimationDropDown();
+		syncAnimFields();
 		updateHealthBar();
+	}
+
+	function selectAnimation(idx:Int, replay:Bool = true):Void
+	{
+		if(anims == null || anims.length == 0) return;
+		flushArrowUndo();
+		curAnim = FlxMath.wrap(idx, 0, anims.length - 1);
+		character.animPaused = false;
+		if(replay)
+			character.playAnim(anims[curAnim].anim, true);
+		updateText();
+		syncAnimFields();
+	}
+
+	function syncAnimFields():Void
+	{
+		if(anims == null || anims.length == 0 || curAnim < 0 || curAnim >= anims.length) return;
+		var anim:AnimArray = anims[curAnim];
+		if(anim == null) return;
+
+		if(animationDropDown != null) animationDropDown.selectedLabel = anim.anim;
+		if(animationInputText != null) animationInputText.text = anim.anim;
+		if(animationNameInputText != null) animationNameInputText.text = anim.name;
+		if(animationLoopCheckBox != null) animationLoopCheckBox.checked = anim.loop;
+		if(animationFramerate != null) animationFramerate.value = anim.fps;
+		if(animationIndicesInputText != null)
+		{
+			var indicesStr:String = anim.indices != null ? anim.indices.toString() : '[]';
+			animationIndicesInputText.text = indicesStr.substr(1, indicesStr.length - 2);
+		}
+	}
+
+	function pushUndo(animName:String, oldX:Float, oldY:Float, newX:Float, newY:Float, type:Int = 0):Void
+	{
+		if(type == UNDO_OFFSET && (animName == null || animName == '')) return;
+		var ox:Float = (type == UNDO_OFFSET) ? Math.round(oldX) : oldX;
+		var oy:Float = (type == UNDO_OFFSET) ? Math.round(oldY) : oldY;
+		var nx:Float = (type == UNDO_OFFSET) ? Math.round(newX) : newX;
+		var ny:Float = (type == UNDO_OFFSET) ? Math.round(newY) : newY;
+		if(ox == nx && oy == ny) return;
+
+		undoStack.push({type: type, anim: animName, oldX: ox, oldY: oy, newX: nx, newY: ny});
+		if(undoStack.length > 50) undoStack.shift();
+		redoStack = [];
+	}
+
+	function flushArrowUndo():Void
+	{
+		if(!_arrowDragging) return;
+		_arrowDragging = false;
+		var anim = (anims != null && curAnim < anims.length) ? anims[curAnim] : null;
+		if(anim != null && anim.anim == _arrowAnimName)
+			pushUndo(_arrowAnimName, _arrowStartOffX, _arrowStartOffY, character.offset.x, character.offset.y, UNDO_OFFSET);
+	}
+
+	function applyOffsetByName(animName:String, x:Float, y:Float):Void
+	{
+		if(anims == null) return;
+		var targetIdx:Int = -1;
+		for (i in 0...anims.length)
+		{
+			if(anims[i].anim == animName)
+			{
+				targetIdx = i;
+				break;
+			}
+		}
+		if(targetIdx < 0) return;
+
+		var anim = anims[targetIdx];
+		var ix:Int = Math.round(x);
+		var iy:Int = Math.round(y);
+		anim.offsets[0] = ix;
+		anim.offsets[1] = iy;
+		character.addOffset(animName, ix, iy);
+
+		if(curAnim != targetIdx)
+		{
+			curAnim = targetIdx;
+			character.animPaused = false;
+			character.playAnim(anim.anim, true);
+			syncAnimFields();
+		}
+		else
+		{
+			character.offset.set(ix, iy);
+		}
+		unsavedProgress = true;
+		updateText();
+	}
+
+	function applyUndoEntry(entry:EditorUndo, useNew:Bool):String
+	{
+		var x:Float = useNew ? entry.newX : entry.oldX;
+		var y:Float = useNew ? entry.newY : entry.oldY;
+		switch(entry.type)
+		{
+			case UNDO_CHAR_POS:
+				character.positionArray[0] = x;
+				character.positionArray[1] = y;
+				if(positionXStepper != null) positionXStepper.value = x;
+				if(positionYStepper != null) positionYStepper.value = y;
+				updateCharacterPositions();
+				unsavedProgress = true;
+				return 'Char pos [$x, $y]';
+
+			case UNDO_CAM_POS:
+				character.cameraPosition[0] = x;
+				character.cameraPosition[1] = y;
+				if(positionCameraXStepper != null) positionCameraXStepper.value = x;
+				if(positionCameraYStepper != null) positionCameraYStepper.value = y;
+				updatePointerPos(false);
+				unsavedProgress = true;
+				return 'Camera pos [$x, $y]';
+
+			default:
+				applyOffsetByName(entry.anim, x, y);
+				return '${entry.anim} [$x, $y]';
+		}
+	}
+
+	function undoOffset():Void
+	{
+		flushArrowUndo();
+		if(undoStack.length == 0)
+		{
+			showStatus('Nothing to undo');
+			return;
+		}
+		var entry = undoStack.pop();
+		redoStack.push(entry);
+		showStatus('Undo: ' + applyUndoEntry(entry, false));
+	}
+
+	function redoOffset():Void
+	{
+		flushArrowUndo();
+		if(redoStack.length == 0)
+		{
+			showStatus('Nothing to redo');
+			return;
+		}
+		var entry = redoStack.pop();
+		undoStack.push(entry);
+		showStatus('Redo: ' + applyUndoEntry(entry, true));
+	}
+
+	function isMouseOverBox(box:PsychUIBox):Bool
+	{
+		if(box == null || !box.visible) return false;
+		var w:Float = box.bg != null ? box.bg.width : box.width;
+		var h:Float = box.isMinimized ? 20 : (box.bg != null ? box.bg.height : box.height);
+		return _uiMouse.x >= box.x && _uiMouse.x <= box.x + w && _uiMouse.y >= box.y && _uiMouse.y <= box.y + h;
+	}
+
+	inline function isMouseOverUI():Bool
+	{
+		return !uiHidden && (isMouseOverBox(UI_box) || isMouseOverBox(UI_characterbox));
+	}
+
+	function setUIVisible(vis:Bool):Void
+	{
+		uiHidden = !vis;
+		UI_box.visible = UI_box.active = vis;
+		UI_characterbox.visible = UI_characterbox.active = vis;
+		healthBar.visible = vis;
+		healthIcon.visible = vis;
+		animsTxt.visible = vis;
+		cameraZoomText.visible = vis;
+		frameAdvanceText.visible = vis;
+		showStatus(vis ? 'UI shown' : 'UI hidden (press H to restore)');
 	}
 
 	var holdingArrowsTime:Float = 0;
 	var holdingArrowsElapsed:Float = 0;
 	var holdingFrameTime:Float = 0;
 	var holdingFrameElapsed:Float = 0;
-	var undoOffsets:Array<Float> = null;
+
 	override function update(elapsed:Float)
 	{
 		super.update(elapsed);
 
+		FlxG.mouse.getScreenPosition(camHUD, _uiMouse);
+		FlxG.mouse.getWorldPosition(camEditor, _worldMouse);
+
+		if(statusTimer > 0)
+		{
+			statusTimer -= elapsed;
+			if(statusTimer <= 0) statusTxt.text = '';
+			else if(statusTimer < 0.5) statusTxt.alpha = statusTimer / 0.5;
+		}
+
+		if(helpBg.visible)
+		{
+			if(FlxG.keys.justPressed.F1 || FlxG.keys.justPressed.ESCAPE)
+				helpBg.visible = helpTexts.visible = false;
+			_prevUiX = _uiMouse.x;
+			_prevUiY = _uiMouse.y;
+			_ignoreMouseThisFrame = false;
+			return;
+		}
+
 		if(PsychUIInputText.focusOn != null)
 		{
 			ClientPrefs.toggleVolumeKeys(false);
+			_prevUiX = _uiMouse.x;
+			_prevUiY = _uiMouse.y;
+			_ignoreMouseThisFrame = false;
 			return;
 		}
 		ClientPrefs.toggleVolumeKeys(true);
@@ -969,46 +1294,178 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		}
 		if(FlxG.keys.pressed.CONTROL) ctrlMult = 0.25;
 
-		// CAMERA CONTROLS
-		if (FlxG.keys.pressed.J) FlxG.camera.scroll.x -= elapsed * 500 * shiftMult * ctrlMult;
-		if (FlxG.keys.pressed.K) FlxG.camera.scroll.y += elapsed * 500 * shiftMult * ctrlMult;
-		if (FlxG.keys.pressed.L) FlxG.camera.scroll.x += elapsed * 500 * shiftMult * ctrlMult;
-		if (FlxG.keys.pressed.I) FlxG.camera.scroll.y -= elapsed * 500 * shiftMult * ctrlMult;
+		var overUI:Bool = isMouseOverUI();
+		var dxUi:Float = _uiMouse.x - _prevUiX;
+		var dyUi:Float = _uiMouse.y - _prevUiY;
 
-		var lastZoom = FlxG.camera.zoom;
-		if(FlxG.keys.justPressed.R && !FlxG.keys.pressed.CONTROL) FlxG.camera.zoom = 1;
-		else if (FlxG.keys.pressed.E && FlxG.camera.zoom < 3) {
-			FlxG.camera.zoom += elapsed * FlxG.camera.zoom * shiftMult * ctrlMult;
-			if(FlxG.camera.zoom > 3) FlxG.camera.zoom = 3;
-		}
-		else if (FlxG.keys.pressed.Q && FlxG.camera.zoom > 0.1) {
-			FlxG.camera.zoom -= elapsed * FlxG.camera.zoom * shiftMult * ctrlMult;
-			if(FlxG.camera.zoom < 0.1) FlxG.camera.zoom = 0.1;
-		}
-
-		if(lastZoom != FlxG.camera.zoom) cameraZoomText.text = 'Zoom: ' + FlxMath.roundDecimal(FlxG.camera.zoom, 2) + 'x';
-
-		// CHARACTER CONTROLS
-		var changedAnim:Bool = false;
-		if(anims.length > 1)
+		if(FlxG.keys.pressed.CONTROL && FlxG.keys.justPressed.S)
 		{
-			if(FlxG.keys.justPressed.W && (changedAnim = true)) curAnim--;
-			else if(FlxG.keys.justPressed.S && (changedAnim = true)) curAnim++;
+			if(FlxG.keys.pressed.SHIFT) saveCharacter();
+			else quickSaveCharacter();
+			_prevUiX = _uiMouse.x;
+			_prevUiY = _uiMouse.y;
+			_ignoreMouseThisFrame = false;
+			return;
+		}
 
-			if(changedAnim)
+		if(FlxG.keys.pressed.J) FlxG.camera.scroll.x -= elapsed * 500 * shiftMult * ctrlMult;
+		if(FlxG.keys.pressed.K) FlxG.camera.scroll.y += elapsed * 500 * shiftMult * ctrlMult;
+		if(FlxG.keys.pressed.L) FlxG.camera.scroll.x += elapsed * 500 * shiftMult * ctrlMult;
+		if(FlxG.keys.pressed.I) FlxG.camera.scroll.y -= elapsed * 500 * shiftMult * ctrlMult;
+
+		if(!overUI && FlxG.mouse.justPressedMiddle) _isPanning = true;
+		if(_isPanning)
+		{
+			if(FlxG.mouse.pressedMiddle)
 			{
-				undoOffsets = null;
-				curAnim = FlxMath.wrap(curAnim, 0, anims.length-1);
-				character.playAnim(anims[curAnim].anim, true);
-				updateText();
+				camEditor.scroll.x -= dxUi / camEditor.zoom;
+				camEditor.scroll.y -= dyUi / camEditor.zoom;
+			}
+			else _isPanning = false;
+		}
+
+		var lastZoom:Float = camEditor.zoom;
+		if(FlxG.keys.justPressed.R && !FlxG.keys.pressed.CONTROL)
+		{
+			camEditor.zoom = 1;
+			updatePointerPos(true);
+			showStatus('Camera reset (1x)');
+		}
+		else if(FlxG.keys.justPressed.F)
+		{
+			updatePointerPos(true);
+			showStatus('Focused on character');
+		}
+		else if(!overUI && FlxG.mouse.wheel != 0)
+		{
+			var oldZoom:Float = camEditor.zoom;
+			var newZoom:Float = FlxMath.bound(oldZoom * Math.pow(1.15, FlxG.mouse.wheel), 0.1, 3.0);
+			if(newZoom != oldZoom)
+			{
+				var relX:Float = _uiMouse.x - camEditor.width * 0.5;
+				var relY:Float = _uiMouse.y - camEditor.height * 0.5;
+				camEditor.zoom = newZoom;
+				camEditor.scroll.x += relX * (1 / oldZoom - 1 / newZoom);
+				camEditor.scroll.y += relY * (1 / oldZoom - 1 / newZoom);
+			}
+		}
+		else if(FlxG.keys.pressed.E && camEditor.zoom < 3)
+		{
+			camEditor.zoom = Math.min(3, camEditor.zoom + elapsed * camEditor.zoom * shiftMult * ctrlMult);
+		}
+		else if(FlxG.keys.pressed.Q && camEditor.zoom > 0.1)
+		{
+			camEditor.zoom = Math.max(0.1, camEditor.zoom - elapsed * camEditor.zoom * shiftMult * ctrlMult);
+		}
+
+		if(lastZoom != camEditor.zoom)
+			cameraZoomText.text = 'Zoom: ' + FlxMath.roundDecimal(camEditor.zoom, 2) + 'x';
+
+		if(!overUI && !_ignoreMouseThisFrame && FlxG.mouse.justPressed)
+		{
+			var handledClick:Bool = false;
+
+			if(!uiHidden && anims != null && anims.length > 0 && !FlxG.keys.pressed.ALT)
+			{
+				var txtW:Float = Math.max(180, animsTxt.textField.textWidth + 12);
+				var txtH:Float = animsTxt.textField.textHeight;
+				if(_uiMouse.x >= animsTxt.x && _uiMouse.x <= animsTxt.x + txtW && _uiMouse.y >= animsTxt.y && _uiMouse.y <= animsTxt.y + txtH)
+				{
+					var lineH:Float = txtH / anims.length;
+					var clickedIdx:Int = Std.int(FlxMath.bound(Math.floor((_uiMouse.y - animsTxt.y) / lineH), 0, anims.length - 1));
+					selectAnimation(clickedIdx);
+					handledClick = true;
+				}
+			}
+
+			if(!handledClick && FlxG.keys.pressed.ALT)
+			{
+				_isDraggingCharPos = true;
+				_charDragMouseX = _worldMouse.x;
+				_charDragMouseY = _worldMouse.y;
+				_charDragStartX = character.positionArray[0];
+				_charDragStartY = character.positionArray[1];
+				handledClick = true;
+			}
+
+			if(!handledClick && cameraFollowPointer != null)
+			{
+				var pad:Float = 12 / camEditor.zoom;
+				if(_worldMouse.x >= cameraFollowPointer.x - pad && _worldMouse.x <= cameraFollowPointer.x + cameraFollowPointer.width + pad
+					&& _worldMouse.y >= cameraFollowPointer.y - pad && _worldMouse.y <= cameraFollowPointer.y + cameraFollowPointer.height + pad)
+				{
+					_isDraggingCamPointer = true;
+					_camDragOffX = _worldMouse.x - cameraFollowPointer.x;
+					_camDragOffY = _worldMouse.y - cameraFollowPointer.y;
+					_camDragStartX = character.cameraPosition[0];
+					_camDragStartY = character.cameraPosition[1];
+				}
 			}
 		}
 
-		var changedOffset = false;
+		if(_isDraggingCamPointer)
+		{
+			if(FlxG.mouse.pressed)
+			{
+				var mp = character.getMidpoint(_tmpPoint);
+				var targetX:Float = _worldMouse.x - _camDragOffX;
+				var targetY:Float = _worldMouse.y - _camDragOffY;
+				var newCamX:Float = !character.isPlayer ? (targetX - mp.x - 150) : (mp.x - 100 - targetX);
+				var newCamY:Float = targetY - mp.y + 100;
+				character.cameraPosition[0] = Math.round(newCamX);
+				character.cameraPosition[1] = Math.round(newCamY);
+				if(positionCameraXStepper != null) positionCameraXStepper.value = character.cameraPosition[0];
+				if(positionCameraYStepper != null) positionCameraYStepper.value = character.cameraPosition[1];
+				updatePointerPos(false);
+				unsavedProgress = true;
+			}
+			else
+			{
+				_isDraggingCamPointer = false;
+				pushUndo('', _camDragStartX, _camDragStartY, character.cameraPosition[0], character.cameraPosition[1], UNDO_CAM_POS);
+				showStatus('Camera pos: [${character.cameraPosition[0]}, ${character.cameraPosition[1]}]');
+			}
+		}
+
+		if(_isDraggingCharPos)
+		{
+			if(FlxG.mouse.pressed)
+			{
+				character.positionArray[0] = Math.round(_charDragStartX + (_worldMouse.x - _charDragMouseX));
+				character.positionArray[1] = Math.round(_charDragStartY + (_worldMouse.y - _charDragMouseY));
+				if(positionXStepper != null) positionXStepper.value = character.positionArray[0];
+				if(positionYStepper != null) positionYStepper.value = character.positionArray[1];
+				updateCharacterPositions();
+				unsavedProgress = true;
+			}
+			else
+			{
+				_isDraggingCharPos = false;
+				pushUndo('', _charDragStartX, _charDragStartY, character.positionArray[0], character.positionArray[1], UNDO_CHAR_POS);
+				showStatus('Char pos: [${character.positionArray[0]}, ${character.positionArray[1]}]');
+			}
+		}
+
+		if(anims.length > 1)
+		{
+			if(FlxG.keys.justPressed.W) selectAnimation(curAnim - 1);
+			else if(FlxG.keys.justPressed.S && !FlxG.keys.pressed.CONTROL) selectAnimation(curAnim + 1);
+		}
+
+		var anim = anims[curAnim];
+		var changedOffset:Bool = false;
 		var moveKeysP = [FlxG.keys.justPressed.LEFT, FlxG.keys.justPressed.RIGHT, FlxG.keys.justPressed.UP, FlxG.keys.justPressed.DOWN];
 		var moveKeys = [FlxG.keys.pressed.LEFT, FlxG.keys.pressed.RIGHT, FlxG.keys.pressed.UP, FlxG.keys.pressed.DOWN];
+
 		if(moveKeysP.contains(true))
 		{
+			if(!_arrowDragging && anim != null)
+			{
+				_arrowDragging = true;
+				_arrowAnimName = anim.anim;
+				_arrowStartOffX = character.offset.x;
+				_arrowStartOffY = character.offset.y;
+			}
 			character.offset.x += ((moveKeysP[0] ? 1 : 0) - (moveKeysP[1] ? 1 : 0)) * shiftMultBig;
 			character.offset.y += ((moveKeysP[2] ? 1 : 0) - (moveKeysP[3] ? 1 : 0)) * shiftMultBig;
 			changedOffset = true;
@@ -1017,63 +1474,102 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		if(moveKeys.contains(true))
 		{
 			holdingArrowsTime += elapsed;
-			if(holdingArrowsTime > 0.6)
+			if(holdingArrowsTime > 0.45)
 			{
 				holdingArrowsElapsed += elapsed;
-				while(holdingArrowsElapsed > (1/60))
+				while(holdingArrowsElapsed > (1 / 60))
 				{
 					character.offset.x += ((moveKeys[0] ? 1 : 0) - (moveKeys[1] ? 1 : 0)) * shiftMultBig;
 					character.offset.y += ((moveKeys[2] ? 1 : 0) - (moveKeys[3] ? 1 : 0)) * shiftMultBig;
-					holdingArrowsElapsed -= (1/60);
+					holdingArrowsElapsed -= (1 / 60);
 					changedOffset = true;
 				}
 			}
 		}
-		else holdingArrowsTime = 0;
-
-		if(FlxG.mouse.pressedRight && (FlxG.mouse.deltaScreenX != 0 || FlxG.mouse.deltaScreenY != 0))
+		else
 		{
-			character.offset.x -= FlxG.mouse.deltaScreenX;
-			character.offset.y -= FlxG.mouse.deltaScreenY;
-			changedOffset = true;
+			holdingArrowsTime = 0;
+			holdingArrowsElapsed = 0;
+			flushArrowUndo();
+		}
+
+		if(!overUI && FlxG.mouse.justPressedRight && anim != null)
+		{
+			_isDraggingOffset = true;
+			_dragAccX = character.offset.x;
+			_dragAccY = character.offset.y;
+			_dragStartOffX = character.offset.x;
+			_dragStartOffY = character.offset.y;
+			_dragAnimName = anim.anim;
+		}
+		if(_isDraggingOffset)
+		{
+			if(FlxG.mouse.pressedRight)
+			{
+				if(dxUi != 0 || dyUi != 0)
+				{
+					var dragMult:Float = (1.0 / camEditor.zoom) * (FlxG.keys.pressed.SHIFT ? 2.0 : 1.0) * ctrlMult;
+					_dragAccX -= dxUi * dragMult;
+					_dragAccY -= dyUi * dragMult;
+					var rx:Int = Math.round(_dragAccX);
+					var ry:Int = Math.round(_dragAccY);
+					if(rx != Std.int(character.offset.x) || ry != Std.int(character.offset.y))
+					{
+						character.offset.set(rx, ry);
+						changedOffset = true;
+					}
+				}
+			}
+			else
+			{
+				_isDraggingOffset = false;
+				pushUndo(_dragAnimName, _dragStartOffX, _dragStartOffY, character.offset.x, character.offset.y, UNDO_OFFSET);
+			}
 		}
 
 		if(FlxG.keys.pressed.CONTROL)
 		{
 			if(FlxG.keys.justPressed.C)
 			{
-				copiedOffset[0] = character.offset.x;
-				copiedOffset[1] = character.offset.y;
-				changedOffset = true;
+				copiedOffset[0] = Math.round(character.offset.x);
+				copiedOffset[1] = Math.round(character.offset.y);
+				showStatus('Copied offset: [${copiedOffset[0]}, ${copiedOffset[1]}]');
 			}
-			else if(FlxG.keys.justPressed.V)
+			else if(FlxG.keys.justPressed.V && anim != null)
 			{
-				undoOffsets = [character.offset.x, character.offset.y];
-				character.offset.x = copiedOffset[0];
-				character.offset.y = copiedOffset[1];
+				pushUndo(anim.anim, character.offset.x, character.offset.y, copiedOffset[0], copiedOffset[1], UNDO_OFFSET);
+				character.offset.set(copiedOffset[0], copiedOffset[1]);
 				changedOffset = true;
+				showStatus('Pasted offset: [${copiedOffset[0]}, ${copiedOffset[1]}]');
 			}
-			else if(FlxG.keys.justPressed.R)
+			else if(FlxG.keys.justPressed.R && anim != null)
 			{
-				undoOffsets = [character.offset.x, character.offset.y];
+				pushUndo(anim.anim, character.offset.x, character.offset.y, 0, 0, UNDO_OFFSET);
 				character.offset.set(0, 0);
 				changedOffset = true;
+				showStatus('Reset offset: ${anim.anim}');
 			}
-			else if(FlxG.keys.justPressed.Z && undoOffsets != null)
+			else if(FlxG.keys.justPressed.Z)
 			{
-				character.offset.x = undoOffsets[0];
-				character.offset.y = undoOffsets[1];
-				changedOffset = true;
+				if(FlxG.keys.pressed.SHIFT) redoOffset();
+				else undoOffset();
+			}
+			else if(FlxG.keys.justPressed.Y)
+			{
+				redoOffset();
 			}
 		}
 
-		var anim = anims[curAnim];
 		if(changedOffset && anim != null && anim.offsets != null)
 		{
-			anim.offsets[0] = Std.int(character.offset.x);
-			anim.offsets[1] = Std.int(character.offset.y);
+			var rx:Int = Math.round(character.offset.x);
+			var ry:Int = Math.round(character.offset.y);
+			anim.offsets[0] = rx;
+			anim.offsets[1] = ry;
 
-			character.addOffset(anim.anim, character.offset.x, character.offset.y);
+			character.addOffset(anim.anim, rx, ry);
+			character.offset.set(rx, ry);
+			unsavedProgress = true;
 			updateText();
 		}
 
@@ -1086,10 +1582,21 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 				holdingFrameTime += elapsed;
 				if(holdingFrameTime > 0.5) holdingFrameElapsed += elapsed;
 			}
-			else holdingFrameTime = 0;
+			else
+			{
+				holdingFrameTime = 0;
+				holdingFrameElapsed = 0;
+			}
 
 			if(FlxG.keys.justPressed.SPACE)
+			{
+				character.animPaused = false;
 				character.playAnim(character.getAnimationName(), true);
+			}
+			else if(FlxG.keys.justPressed.P)
+			{
+				character.animPaused = !character.animPaused;
+			}
 
 			var frames:Int = -1;
 			var length:Int = -1;
@@ -1108,39 +1615,50 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 			{
 				if(FlxG.keys.justPressed.A || FlxG.keys.justPressed.D || holdingFrameTime > 0.5)
 				{
-					var isLeft = false;
-					if((holdingFrameTime > 0.5 && FlxG.keys.pressed.A) || FlxG.keys.justPressed.A) isLeft = true;
+					var isLeft:Bool = (holdingFrameTime > 0.5 && FlxG.keys.pressed.A) || FlxG.keys.justPressed.A;
 					character.animPaused = true;
-	
+
 					if(holdingFrameTime <= 0.5 || holdingFrameElapsed > 0.1)
 					{
-						frames = FlxMath.wrap(frames + Std.int(isLeft ? -shiftMult : shiftMult), 0, length-1);
+						frames = FlxMath.wrap(frames + Std.int(isLeft ? -shiftMult : shiftMult), 0, length - 1);
 						if(!character.isAnimateAtlas) character.animation.curAnim.curFrame = frames;
 						else character.atlas.anim.curFrame = frames;
-						holdingFrameElapsed -= 0.1;
+						if(holdingFrameElapsed > 0.1) holdingFrameElapsed -= 0.1;
 					}
 				}
-	
-				txt = 'Frames: ( $frames / ${length-1} )';
-				//if(character.animation.curAnim.paused) txt += ' - PAUSED';
+
+				txt = 'Frames: ( $frames / ${length - 1} )' + (character.animPaused ? ' [PAUSED]' : '');
 				clr = FlxColor.WHITE;
 			}
 		}
 		if(txt != frameAdvanceText.text) frameAdvanceText.text = txt;
 		frameAdvanceText.color = clr;
 
-		// OTHER CONTROLS
-		if(FlxG.keys.justPressed.F12)
-			silhouettes.visible = !silhouettes.visible;
-
-		if(FlxG.keys.justPressed.F1 || (helpBg.visible && FlxG.keys.justPressed.ESCAPE))
+		if(FlxG.keys.justPressed.G)
 		{
-			helpBg.visible = !helpBg.visible;
-			helpTexts.visible = helpBg.visible;
+			if(FlxG.keys.pressed.SHIFT) toggleGhost();
+			else makeGhost();
+		}
+		if(FlxG.keys.justPressed.H)
+			setUIVisible(uiHidden);
+
+		if(FlxG.keys.justPressed.F12)
+		{
+			silhouettes.visible = !silhouettes.visible;
+			showStatus('Silhouettes: ' + (silhouettes.visible ? 'ON' : 'OFF'));
+		}
+
+		if(FlxG.keys.justPressed.F1)
+		{
+			helpBg.visible = helpTexts.visible = true;
 		}
 		else if(FlxG.keys.justPressed.ESCAPE)
 		{
-			if(!_goToPlayState)
+			if(uiHidden)
+			{
+				setUIVisible(true);
+			}
+			else if(!_goToPlayState)
 			{
 				if(!unsavedProgress)
 				{
@@ -1156,17 +1674,18 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 			}
 			return;
 		}
+
+		_prevUiX = _uiMouse.x;
+		_prevUiY = _uiMouse.y;
+		_ignoreMouseThisFrame = false;
 	}
 
-	final assetFolder = 'week1';  //load from assets/week1/
+	final assetFolder = 'week1';
 	inline function loadBG()
 	{
 		var lastLoaded = Paths.currentLevel;
 		Paths.currentLevel = assetFolder;
 
-		/////////////
-		// bg data //
-		/////////////
 		#if !BASE_GAME_FILES
 		camEditor.bgColor = 0xFF666666;
 		#else
@@ -1181,7 +1700,6 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 
 		dadPosition.set(100, 100);
 		bfPosition.set(770, 100);
-		/////////////
 
 		Paths.currentLevel = lastLoaded;
 	}
@@ -1190,24 +1708,16 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 	{
 		if(character == null || cameraFollowPointer == null) return;
 
-		var offX:Float = 0;
-		var offY:Float = 0;
-		if(!character.isPlayer)
-		{
-			offX = character.getMidpoint().x + 150 + character.cameraPosition[0];
-			offY = character.getMidpoint().y - 100 + character.cameraPosition[1];
-		}
-		else
-		{
-			offX = character.getMidpoint().x - 100 - character.cameraPosition[0];
-			offY = character.getMidpoint().y - 100 + character.cameraPosition[1];
-		}
+		var mp = character.getMidpoint(_tmpPoint);
+		var offX:Float = !character.isPlayer ? (mp.x + 150 + character.cameraPosition[0]) : (mp.x - 100 - character.cameraPosition[0]);
+		var offY:Float = mp.y - 100 + character.cameraPosition[1];
 		cameraFollowPointer.setPosition(offX, offY);
 
 		if(snap)
 		{
-			FlxG.camera.scroll.x = cameraFollowPointer.getMidpoint().x - FlxG.width/2;
-			FlxG.camera.scroll.y = cameraFollowPointer.getMidpoint().y - FlxG.height/2;
+			var pMid = cameraFollowPointer.getMidpoint(_tmpPoint);
+			FlxG.camera.scroll.x = pMid.x - FlxG.width / 2;
+			FlxG.camera.scroll.y = pMid.y - FlxG.height / 2;
 		}
 	}
 
@@ -1221,21 +1731,26 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		updatePresence();
 	}
 
-	inline function updatePresence() {
+	inline function updatePresence()
+	{
 		#if DISCORD_ALLOWED
-		// Updating Discord Rich Presence
 		DiscordClient.changePresence("Character Editor", "Character: " + _char, healthIcon.getCharacter());
 		#end
 	}
 
-	inline function reloadAnimList()
+	inline function reloadAnimList(targetIdx:Int = 0)
 	{
 		anims = character.animationsArray;
-		if(anims.length > 0) character.playAnim(anims[0].anim, true);
-		curAnim = 0;
+		curAnim = (anims.length > 0) ? Std.int(FlxMath.bound(targetIdx, 0, anims.length - 1)) : 0;
+		if(anims.length > 0)
+		{
+			character.animPaused = false;
+			character.playAnim(anims[curAnim].anim, true);
+		}
 
 		updateText();
 		if(animationDropDown != null) reloadAnimationDropDown();
+		syncAnimFields();
 	}
 
 	inline function updateText()
@@ -1250,10 +1765,10 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 			if(num == curAnim)
 			{
 				var n:Int = intendText.length;
-				intendText += anim.anim + ": " + anim.offsets;
+				intendText += '> ' + anim.anim + ': ' + anim.offsets;
 				animsTxt.addFormat(selectedFormat, n, intendText.length);
 			}
-			else intendText += anim.anim + ": " + anim.offsets;
+			else intendText += anim.anim + ': ' + anim.offsets;
 		}
 		animsTxt.text = intendText;
 	}
@@ -1310,7 +1825,8 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 	}
 
 	var characterList:Array<String> = [];
-	function reloadCharacterDropDown() {
+	function reloadCharacterDropDown()
+	{
 		characterList = Mods.mergeAllTextsNamed('data/characterList.txt');
 		var foldersToCheck:Array<String> = Mods.directoriesWithFile(Paths.getSharedPath(), 'characters/');
 		for (folder in foldersToCheck)
@@ -1327,54 +1843,49 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		charDropDown.selectedLabel = _char;
 	}
 
-	function reloadAnimationDropDown() {
+	function reloadAnimationDropDown()
+	{
 		var animList:Array<String> = [];
 		for (anim in anims) animList.push(anim.anim);
-		if(animList.length < 1) animList.push('NO ANIMATIONS'); //Prevents crash
+		if(animList.length < 1) animList.push('NO ANIMATIONS');
 
 		animationDropDown.list = animList;
+		if(anims.length > 0 && curAnim < anims.length)
+			animationDropDown.selectedLabel = anims[curAnim].anim;
 	}
 
-	// save
 	var _file:FileReference;
-	function onSaveComplete(_):Void
+	function cleanupFileRef():Void
 	{
 		if(_file == null) return;
-		_file.removeEventListener(Event.COMPLETE, onSaveComplete);
+		_file.removeEventListener(#if desktop Event.SELECT #else Event.COMPLETE #end, onSaveComplete);
 		_file.removeEventListener(Event.CANCEL, onSaveCancel);
 		_file.removeEventListener(IOErrorEvent.IO_ERROR, onSaveError);
 		_file = null;
+	}
+
+	function onSaveComplete(_):Void
+	{
+		cleanupFileRef();
+		unsavedProgress = false;
+		showStatus('Saved: $_char.json', FlxColor.LIME);
 		FlxG.log.notice("Successfully saved file.");
 	}
 
-	/**
-		* Called when the save file dialog is cancelled.
-		*/
 	function onSaveCancel(_):Void
 	{
-		if(_file == null) return;
-		_file.removeEventListener(Event.COMPLETE, onSaveComplete);
-		_file.removeEventListener(Event.CANCEL, onSaveCancel);
-		_file.removeEventListener(IOErrorEvent.IO_ERROR, onSaveError);
-		_file = null;
+		cleanupFileRef();
 	}
 
-	/**
-		* Called if there is an error while saving the gameplay recording.
-		*/
 	function onSaveError(_):Void
 	{
-		if(_file == null) return;
-		_file.removeEventListener(Event.COMPLETE, onSaveComplete);
-		_file.removeEventListener(Event.CANCEL, onSaveCancel);
-		_file.removeEventListener(IOErrorEvent.IO_ERROR, onSaveError);
-		_file = null;
+		cleanupFileRef();
+		showStatus('Error saving file!', FlxColor.RED);
 		FlxG.log.error("Problem saving file");
 	}
 
-	function saveCharacter() {
-		if(_file != null) return;
-
+	function getCharacterJsonData():String
+	{
 		var json:Dynamic = {
 			"animations": character.animationsArray,
 			"image": character.imageFile,
@@ -1382,7 +1893,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 			"sing_duration": character.singDuration,
 			"healthicon": character.healthIcon,
 
-			"position":	character.positionArray,
+			"position": character.positionArray,
 			"camera_position": character.cameraPosition,
 
 			"flip_x": character.originalFlipX,
@@ -1394,8 +1905,53 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 
 		if (character.stableFlip)
 			json.stable_flip = true;
-		var data:String = PsychJsonPrinter.print(json, ['offsets', 'position', 'healthbar_colors', 'camera_position', 'indices']);
+		return PsychJsonPrinter.print(json, ['offsets', 'position', 'healthbar_colors', 'camera_position', 'indices']);
+	}
 
+	function quickSaveCharacter():Void
+	{
+		#if sys
+		var data:String = getCharacterJsonData();
+		if (data.length == 0) return;
+
+		var savePath:String = null;
+		var relPath:String = 'characters/$_char.json';
+		#if MODS_ALLOWED
+		var modPath:String = Paths.modFolders(relPath);
+		if (FileSystem.exists(modPath))
+			savePath = modPath;
+		#end
+		if (savePath == null)
+		{
+			var found:String = Paths.getPath(relPath, TEXT, null, true);
+			if (found != null && FileSystem.exists(found))
+				savePath = found;
+		}
+
+		if (savePath != null)
+		{
+			try
+			{
+				File.saveContent(savePath, data);
+				unsavedProgress = false;
+				showStatus('Quick Saved: $savePath', FlxColor.LIME);
+				FlxG.sound.play(Paths.sound('scrollMenu'), 0.4);
+				return;
+			}
+			catch (e:Dynamic)
+			{
+				showStatus('Quick save failed: $e', FlxColor.RED);
+			}
+		}
+		#end
+		saveCharacter();
+	}
+
+	function saveCharacter()
+	{
+		if(_file != null) return;
+
+		var data:String = getCharacterJsonData();
 		if (data.length > 0)
 		{
 			_file = new FileReference();

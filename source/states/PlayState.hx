@@ -351,6 +351,8 @@ class PlayState extends MusicBeatState
 
 	var keysPressed:Array<Int> = [];
 	var boyfriendIdleTime:Float = 0.0;
+	var _lastBfAnimName:String = null;
+	var _lastBfAnimIdle:Bool = false;
 	var boyfriendIdled:Bool = false;
 
 	public static var instance:PlayState;
@@ -1474,7 +1476,12 @@ class PlayState extends MusicBeatState
 		cam.updateFollow(playbackRate, !inCutscene && !paused);
 		if (!inCutscene && !paused) {
 			var bfAnim:String = boyfriend.getAnimationName();
-			var idleAnim:Bool = (bfAnim.startsWith('idle') || bfAnim.startsWith('danceLeft') || bfAnim.startsWith('danceRight'));
+			if (bfAnim != _lastBfAnimName)
+			{
+				_lastBfAnimName = bfAnim;
+				_lastBfAnimIdle = bfAnim != null && (bfAnim.startsWith('idle') || bfAnim.startsWith('danceLeft') || bfAnim.startsWith('danceRight'));
+			}
+			var idleAnim:Bool = _lastBfAnimIdle;
 			if (!startingSong && !endingSong && idleAnim) {
 				boyfriendIdleTime += elapsed;
 				if (boyfriendIdleTime >= 0.15) {
@@ -1556,9 +1563,11 @@ class PlayState extends MusicBeatState
 
 		cam.updateZoom(elapsed, playbackRate);
 
+		#if debug
 		FlxG.watch.addQuick("secShit", curSection);
 		FlxG.watch.addQuick("beatShit", curBeat);
 		FlxG.watch.addQuick("stepShit", curStep);
+		#end
 
 		if (!ClientPrefs.data.noReset && controls.RESET && canReset && !inCutscene && startedCountdown && !endingSong)
 		{
@@ -2389,7 +2398,7 @@ class PlayState extends MusicBeatState
 				playerDance();
 
 			#if ACHIEVEMENTS_ALLOWED
-			else checkForAchievement(['oversinging']);
+			else if (boyfriend.holdTimer >= 10) checkForAchievement(_oversingingArgs);
 			#end
 		}
 
@@ -2433,10 +2442,15 @@ class PlayState extends MusicBeatState
 		if(note != null) subtract = note.missHealth;
 
 		if (note != null && guitarHeroSustains && note.parent == null) {
-			if(note.tail.length > 0) {
+			if (note.missed)
+				return;
+
+			if (note.tail.length > 0) {
 				note.alpha = 0.35;
-				for(childNote in note.tail) {
-					childNote.alpha = note.alpha;
+				note.multAlpha = 0.35;
+				for (childNote in note.tail) {
+					childNote.alpha = 0.35;
+					childNote.multAlpha = 0.35;
 					childNote.missed = true;
 					childNote.canBeHit = false;
 					childNote.ignoreNote = true;
@@ -2446,11 +2460,7 @@ class PlayState extends MusicBeatState
 				note.canBeHit = false;
 
 				subtract *= note.tail.length + 1;
-
 			}
-
-			if (note.missed)
-				return;
 		}
 		if (note != null && guitarHeroSustains && note.parent != null && note.isSustainNote) {
 			if (note.missed)
@@ -2459,6 +2469,8 @@ class PlayState extends MusicBeatState
 			var parentNote:Note = note.parent;
 			if (parentNote.wasGoodHit && parentNote.tail != null && parentNote.tail.length > 0) {
 				for (child in parentNote.tail) if (child != note) {
+					child.alpha = 0.35;
+					child.multAlpha = 0.35;
 					child.missed = true;
 					child.canBeHit = false;
 					child.ignoreNote = true;
@@ -2732,6 +2744,7 @@ class PlayState extends MusicBeatState
 		FlxG.animationTimeScale = 1;
 
 		Note.globalRgbShaders = [];
+		Note.clearTiledHoldCache();
 		objects.NoteSplash.PixelSplashShaderRef.shaderCache.clear();
 		backend.NoteTypesConfig.clearNoteTypesData();
 
@@ -3082,6 +3095,7 @@ class PlayState extends MusicBeatState
 	}
 
 	#if ACHIEVEMENTS_ALLOWED
+	static var _oversingingArgs:Array<String> = ['oversinging'];
 	private function checkForAchievement(achievesToCheck:Array<String> = null)
 	{
 		if(chartingMode) return;

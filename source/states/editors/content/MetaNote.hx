@@ -18,25 +18,33 @@ class MetaNote extends Note
 		super(time, data, null, false, true);
 		this.songData = songData;
 		this.strumTime = time;
-		this.chartNoteData = data;
+		this.chartNoteData = (data >= 0 && songData != null && songData.length > 1) ? Std.int(songData[1]) : data;
 	}
 
 	public function changeNoteData(v:Int)
 	{
-		this.chartNoteData = v; //despite being so arbitrary its sadly needed to fix a bug on moving notes
+		this.chartNoteData = v;
 		this.songData[1] = v;
 		this.noteData = v % ChartingState.GRID_COLUMNS_PER_PLAYER;
-		this.mustPress = (v < ChartingState.GRID_COLUMNS_PER_PLAYER);
-		
-		if(!PlayState.isPixelStage)
-			loadNoteAnims();
-		else
-			loadPixelNoteAnims();
 
-		if(Note.globalRgbShaders.contains(rgbShader.parent)) //Is using a default shader
+		var lineID:Int = (v < ChartingState.GRID_COLUMNS_PER_PLAYER) ? 1 : (v < ChartingState.GRID_COLUMNS_PER_PLAYER * 2 ? 0 : Std.int(v / ChartingState.GRID_COLUMNS_PER_PLAYER));
+		this.mustPress = (PlayState.SONG != null && PlayState.SONG.strumLines != null && PlayState.SONG.strumLines[lineID] != null)
+			? (PlayState.SONG.strumLines[lineID].type == 1)
+			: (v < ChartingState.GRID_COLUMNS_PER_PLAYER);
+
+		var animName:String = Note.colArray[this.noteData % Note.colArray.length] + 'Scroll';
+		if(!animation.exists(animName))
+		{
+			if(!PlayState.isPixelStage)
+				loadNoteAnims();
+			else
+				loadPixelNoteAnims();
+		}
+
+		if(rgbShader != null && Note.globalRgbShaders.contains(rgbShader.parent))
 			rgbShader = new RGBShaderReference(this, Note.initializeGlobalRGBShader(noteData));
 
-		animation.play(Note.colArray[this.noteData % Note.colArray.length] + 'Scroll');
+		animation.play(animName);
 		updateHitbox();
 		if(width > height)
 			setGraphicSize(ChartingState.GRID_SIZE);
@@ -53,10 +61,13 @@ class MetaNote extends Note
 	}
 
 	var _lastZoom:Float = -1;
+	var _lastStepCrochet:Float = -1;
 	public function setSustainLength(v:Float, stepCrochet:Float, zoom:Float = 1)
 	{
 		_lastZoom = zoom;
-		v = Math.round(v / (stepCrochet / 2)) * (stepCrochet / 2);
+		_lastStepCrochet = stepCrochet;
+		var halfStep:Float = stepCrochet * 0.5;
+		if(halfStep > 0) v = Math.round(v / halfStep) * halfStep;
 		songData[2] = sustainLength = Math.max(Math.min(v, stepCrochet * 128), 0);
 
 		if(sustainLength > 0)
@@ -66,7 +77,7 @@ class MetaNote extends Note
 				sustainSprite = new FlxSprite().makeGraphic(1, 1, FlxColor.WHITE);
 				sustainSprite.scrollFactor.x = 1;
 			}
-			sustainSprite.setGraphicSize(8, Math.max(ChartingState.GRID_SIZE/4, (Math.round((v * ChartingState.GRID_SIZE + ChartingState.GRID_SIZE) / stepCrochet) * zoom) - ChartingState.GRID_SIZE/2));
+			sustainSprite.setGraphicSize(8, Math.max(ChartingState.GRID_SIZE / 4, (Math.round((sustainLength * ChartingState.GRID_SIZE + ChartingState.GRID_SIZE) / stepCrochet) * zoom) - ChartingState.GRID_SIZE / 2));
 			sustainSprite.updateHitbox();
 		}
 	}
@@ -76,7 +87,7 @@ class MetaNote extends Note
 
 	public function updateSustainToZoom(stepCrochet:Float, zoom:Float = 1)
 	{
-		if(_lastZoom == zoom) return;
+		if(_lastZoom == zoom && _lastStepCrochet == stepCrochet) return;
 		setSustainLength(sustainLength, stepCrochet, zoom);
 	}
 
@@ -85,7 +96,7 @@ class MetaNote extends Note
 		if(_lastZoom < 0) return;
 		setSustainLength(sustainLength, stepCrochet, _lastZoom);
 	}
-	
+
 	var _noteTypeText:FlxText;
 	public function findNoteTypeText(num:Int)
 	{
@@ -112,8 +123,8 @@ class MetaNote extends Note
 	{
 		if(sustainSprite != null && sustainSprite.exists && sustainSprite.visible && sustainLength > 0)
 		{
-			sustainSprite.x = this.x + this.width/2 - sustainSprite.width/2;
-			sustainSprite.y = this.y + this.height/2;
+			sustainSprite.x = this.x + this.width / 2 - sustainSprite.width / 2;
+			sustainSprite.y = this.y + this.height / 2;
 			sustainSprite.alpha = this.alpha;
 			sustainSprite.draw();
 		}
@@ -121,8 +132,8 @@ class MetaNote extends Note
 
 		if(_noteTypeText != null && _noteTypeText.exists && _noteTypeText.visible)
 		{
-			_noteTypeText.x = this.x + this.width/2 - _noteTypeText.width/2;
-			_noteTypeText.y = this.y + this.height/2 - _noteTypeText.height/2;
+			_noteTypeText.x = this.x + this.width / 2 - _noteTypeText.width / 2;
+			_noteTypeText.y = this.y + this.height / 2 - _noteTypeText.height / 2;
 			_noteTypeText.alpha = this.alpha;
 			_noteTypeText.draw();
 		}
@@ -138,28 +149,31 @@ class MetaNote extends Note
 class EventMetaNote extends MetaNote
 {
 	public var eventText:FlxText;
+	public var selectedSubEvent:Int = -1;
+	public var events:Array<Array<String>>;
+
 	public function new(time:Float, eventData:Dynamic)
 	{
 		super(time, -1, eventData);
 		this.isEvent = true;
 		events = eventData[1];
-		//trace('events: $events');
-		
+
 		loadGraphic(Paths.image('editors/eventIcon'));
 		setGraphicSize(ChartingState.GRID_SIZE);
 		updateHitbox();
 
 		eventText = new FlxText(0, 0, 400, '', 12);
-		eventText.setFormat(Paths.font('vcr.ttf'), 12, FlxColor.WHITE, RIGHT);
+		eventText.setFormat(Paths.font('vcr.ttf'), 12, FlxColor.WHITE, RIGHT, OUTLINE_FAST, FlxColor.BLACK);
+		eventText.borderSize = 1;
 		eventText.scrollFactor.x = 1;
 		updateEventText();
 	}
-	
+
 	override function draw()
 	{
 		if(eventText != null && eventText.exists && eventText.visible)
 		{
-			eventText.y = this.y + this.height/2 - eventText.height/2;
+			eventText.y = this.y + this.height / 2 - eventText.height / 2;
 			eventText.alpha = this.alpha;
 			eventText.draw();
 		}
@@ -168,21 +182,56 @@ class EventMetaNote extends MetaNote
 
 	override function setSustainLength(v:Float, stepCrochet:Float, zoom:Float = 1) {}
 
-	public var events:Array<Array<String>>;
 	public function updateEventText()
 	{
-		var myTime:Float = Math.floor(this.strumTime);
+		var myTime:Int = Math.floor(this.strumTime);
+		if(events == null || events.length == 0)
+		{
+			eventText.text = 'ERROR FAILSAFE';
+			return;
+		}
+
 		if(events.length == 1)
 		{
-			var event = events[0];
-			eventText.text = 'Event: ${event[0]} ($myTime ms)\nValue 1: ${event[1]}\nValue 2: ${event[2]}';
+			var ev = events[0];
+			var name:String = (ev[0] != null && ev[0].length > 0) ? ev[0] : '(Empty)';
+			var v1:String = (ev[1] != null) ? ev[1] : '';
+			var v2:String = (ev[2] != null) ? ev[2] : '';
+			var vals:String = (v1.length > 0 || v2.length > 0) ? '\nV1: $v1 | V2: $v2' : '';
+			eventText.text = '$name ($myTime ms)$vals';
 		}
-		else if(events.length > 1)
+		else
 		{
-			var eventNames:Array<String> = [for (event in events) event[0]];
-			eventText.text = '${events.length} Events ($myTime ms):\n${eventNames.join(', ')}';
+			var maxShow:Int = 6;
+			var total:Int = events.length;
+			var startIdx:Int = 0;
+			if(total > maxShow && selectedSubEvent >= 0)
+			{
+				var s:Int = selectedSubEvent - Std.int(maxShow / 2);
+				if(s < 0) s = 0;
+				if(s > total - maxShow) s = total - maxShow;
+				startIdx = s;
+			}
+			var endIdx:Int = (startIdx + maxShow < total) ? (startIdx + maxShow) : total;
+
+			var lines:Array<String> = ['[$total Events] ($myTime ms)'];
+			if(startIdx > 0) lines.push('... +$startIdx above');
+			for (i in startIdx...endIdx)
+			{
+				var ev = events[i];
+				var name:String = (ev[0] != null && ev[0].length > 0) ? ev[0] : '(Empty)';
+				var v1:String = (ev[1] != null) ? ev[1] : '';
+				var v2:String = (ev[2] != null) ? ev[2] : '';
+				var marker:String = (i == selectedSubEvent) ? '> ' : '';
+				var vals:String = '';
+				if(v1.length > 0 && v2.length > 0) vals = ' ($v1 | $v2)';
+				else if(v1.length > 0) vals = ' ($v1)';
+				else if(v2.length > 0) vals = ' (| $v2)';
+				lines.push('$marker${i + 1}. $name$vals');
+			}
+			if(endIdx < total) lines.push('... +${total - endIdx} more');
+			eventText.text = lines.join('\n');
 		}
-		else eventText.text = 'ERROR FAILSAFE';
 	}
 
 	override function destroy()

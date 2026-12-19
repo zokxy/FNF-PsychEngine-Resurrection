@@ -1,8 +1,8 @@
 package states.editors.content;
 
 import flixel.addons.display.FlxGridOverlay;
+import flixel.util.FlxDestroyUtil;
 
-// Laggier than a single sprite for the grid, but this is to avoid having to re-create the sprite constantly
 class ChartingGridSprite extends FlxSprite
 {
 	public var rows(default, set):Float = 16;
@@ -51,56 +51,58 @@ class ChartingGridSprite extends FlxSprite
 
 	override function draw()
 	{
-		if(!visible || alpha == 0 || y - camera.scroll.y >= FlxG.height) return;
-		scale.y = ChartingState.GRID_SIZE * Math.min(1, rows);
-		offset.y = -0.5 * (scale.y - 1);
+		if(!visible || alpha == 0) return;
 
-		super.draw();
-		if(rows <= 1)
+		var camY:Float = (camera != null) ? camera.scroll.y : 0;
+		if(y - camY >= FlxG.height || y + height <= camY) return;
+
+		var step:Float = ChartingState.GRID_SIZE + spacing;
+		var totalRows:Int = Math.ceil(rows);
+		var startRow:Int = Std.int(Math.max(0, Math.floor((camY - y) / step)));
+		if(startRow < totalRows)
 		{
-			_drawStripes();
-			return;
-		}
+			var initialY:Float = y;
+			for (i in startRow...totalRows)
+			{
+				y = initialY + i * step;
+				if(y - camY >= FlxG.height)
+					break;
 
-		var initialY:Float = y;
-		for (i in 1...Math.ceil(rows))
-		{
-			y += ChartingState.GRID_SIZE + spacing;
-			if(y - camera.scroll.y >= FlxG.height)
-				break;
-
-			animation.play((i % 2 == 1) ? 'odd' : 'even', true);
-			scale.y = ChartingState.GRID_SIZE * Math.min(1, rows - i);
-			offset.y = -0.5 * (scale.y - 1);
-			super.draw();
+				animation.play((i % 2 == 1) ? 'odd' : 'even', true);
+				scale.y = ChartingState.GRID_SIZE * Math.min(1, rows - i);
+				offset.y = -0.5 * (scale.y - 1);
+				super.draw();
+			}
+			animation.play('even', true);
+			y = initialY;
 		}
-		animation.play('even', true);
-		y = initialY;
 
 		_drawStripes();
 
-		if(vortexLineEnabled)
+		if(vortexLineEnabled && vortexLineSpace > 0)
 		{
 			vortexLine.x = this.x;
-			vortexLine.y = this.y - 1;
-			while (true)
+			var startV:Int = Std.int(Math.max(1, Math.floor((camY - (this.y - 1)) / vortexLineSpace)));
+			var vy:Float = (this.y - 1) + startV * vortexLineSpace;
+			var maxY:Float = Math.min(this.y + this.height, camY + FlxG.height);
+			while (vy < maxY)
 			{
-				vortexLine.y += vortexLineSpace;
-				if(vortexLine.y >= this.y + this.height) break;
-
+				vortexLine.y = vy;
 				vortexLine.draw();
+				vy += vortexLineSpace;
 			}
 		}
 	}
 
 	function _drawStripes()
 	{
-		for (i => column in stripes)
+		if(stripes == null) return;
+		for (column in stripes)
 		{
 			if(column == 0)
 				stripe.x = this.x;
-			else 
-				stripe.x = this.x + ChartingState.GRID_SIZE * column - stripe.width/2;
+			else
+				stripe.x = this.x + ChartingState.GRID_SIZE * column - stripe.width / 2;
 			stripe.draw();
 		}
 	}
@@ -131,5 +133,12 @@ class ChartingGridSprite extends FlxSprite
 	{
 		height = ((ChartingState.GRID_SIZE + spacing) * rows) - spacing;
 		updateStripes();
+	}
+
+	override function destroy()
+	{
+		stripe = FlxDestroyUtil.destroy(stripe);
+		vortexLine = FlxDestroyUtil.destroy(vortexLine);
+		super.destroy();
 	}
 }

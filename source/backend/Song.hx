@@ -28,6 +28,7 @@ typedef SwagSong =
 
 	@:optional var disableNoteRGB:Bool;
 	@:optional var vsliceSustains:Bool;
+	@:optional var sustainMode:Null<Int>;
 
 	@:optional var arrowSkin:String;
 	@:optional var splashSkin:String;
@@ -76,6 +77,7 @@ class Song
 	public var gameOverEnd:String;
 	public var disableNoteRGB:Bool = false;
 	public var vsliceSustains:Bool = false;
+	public var sustainMode:Null<Int> = null;
 	public var speed:Float = 1;
 	public var stage:String;
 	public var player1:String = 'bf';

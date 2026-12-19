@@ -46,6 +46,7 @@ enum abstract UndoAction(String)
 	var DELETE_NOTE = 'Delete Note';
 	var MOVE_NOTE = 'Move Note';
 	var SELECT_NOTE = 'Select Note';
+	var EDIT_EVENT = 'Edit Event';
 }
 
 enum abstract ChartingTheme(String)
@@ -186,6 +187,13 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	var isMovingNotes:Bool = false;
 	var movingNotesLastData:Int = 0;
 	var movingNotesLastY:Float = 0;
+
+	var draggingSustainNote:MetaNote = null;
+	var uiHidden:Bool = false;
+	var _qHoldTime:Float = 0;
+	var _qHoldElapsed:Float = 0;
+	var _eHoldTime:Float = 0;
+	var _eHoldElapsed:Float = 0;
 	
 	var vocals:FlxSound = new FlxSound();
 	var allVoiceTracks:Array<FlxSound> = [];
@@ -346,7 +354,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		infoBox.getTab('Information').menu.add(infoText);
 		add(infoBox);
 
-		mainBox = new PsychUIBox(mainBoxPosition.x, mainBoxPosition.y, 330, 280, ['Charting', 'Data', 'Events', 'Lines', 'Note', 'Section', 'Song']);
+		mainBox = new PsychUIBox(mainBoxPosition.x, mainBoxPosition.y, 330, 305, ['Charting', 'Data', 'Events', 'Lines', 'Note', 'Section', 'Song']);
 		mainBox.selectedName = 'Song';
 		mainBox.scrollFactor.set();
 		mainBox.cameras = [camUI];
@@ -458,38 +466,27 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		fullTipText.visible = fullTipText.active = false;
 		fullTipText.text = [
 			"W/S/Mouse Wheel - Move Conductor's Time",
-			"A/D - Change Sections",
-			"Home/End - Jump to Start/End of Song",
-			"Middle Mouse Drag / Ctrl + Wheel - Scroll Grid Horizontally",
-			"Ctrl + Left/Right - Scroll Grid by Strumline",
-			"Q/E - Decrease/Increase Note Sustain Length",
-			"Hold Shift/Alt to Increase/Decrease move by 4x",
+			"A/D - Change Sections | Home/End - Start/End of Song",
+			"Middle Drag / Ctrl + Wheel / Ctrl + Left,Right - Horizontal Scroll",
+			"Z/X or Alt + Wheel - Zoom In/Out | Left/Right - Change Snap",
+			"Click & Drag Down - Place Note + Sustain | Hold Q/E - Sustain Length",
+			"Click Character Icon - Set Section Camera Target",
+			"M - Toggle Must Hit | G - Toggle GF Section | H - Hide/Show UI",
+			"V - Toggle Waveform | Shift + V - Cycle Waveform Track",
+			"Hold Shift/Alt - 4x Faster/Slower Move",
 			"",
-			"F12 - Preview Chart",
-			"Enter - Playtest Chart",
-			"Space - Stop/Resume song",
-			"",
-			"Alt + Click - Select Note(s)",
-			"Shift + Click - Select/Unselect Note(s)",
-			"Right Click - Selection Box",
-			"Ctrl + Click - Move Selected Notes",
-			"",
-			"R - Reset Section",
-			"Shift + R - Go Back to the Start of the Song",
-			"Z/X - Zoom in/out",
-			"Left/Right - Change Snap",
+			"F12 - Preview | Enter - Playtest | Space - Play/Pause",
+			"Alt/Shift + Click - Select | Right Drag - Box Select | Ctrl + Click - Move",
+			"R - Reset Section | Shift + R - Start of Song",
 			#if FLX_PITCH
-			"Left Bracket / Right Bracket - Change Song Playback Rate",
-			"ALT + Left Bracket / Right Bracket - Reset Song Playback Rate",
+			"[ / ] - Playback Rate | Alt + [ / ] - Reset Playback Rate",
 			#end
 			"",
-			"Ctrl + Z - Undo",
-			"Ctrl + Y - Redo",
-			"Ctrl + X - Cut Selected Notes",
-			"Ctrl + C - Copy Selected Notes",
-			"Ctrl + V - Paste Copied Notes",
-			"Ctrl + A - Select all in current Section",
-			"Ctrl + S - Quicksave",
+			"Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z) - Undo / Redo",
+			"Ctrl+X / C / V - Cut / Copy / Paste | Ctrl+Shift+V - Paste at Playhead",
+			"Ctrl+A - Select Section | Ctrl+S - Quicksave | Ctrl+Shift+S - Save As",
+			"Event Cell: Click - Edit | , / . - Switch Sub-Event | Shift + ,/. - Reorder",
+			"Event Cell: Insert - Add | Ctrl+D - Duplicate | Ctrl+Alt+C/V - Copy/Paste Sub-Event",
 		].join('\n');
 		fullTipText.screenCenter();
 		add(fullTipText);
@@ -568,7 +565,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			gfVersion: 'gf',
 			stage: 'stage',
 			format: 'psych_v1',
-			vsliceSustains: true
+			vsliceSustains: true,
+			sustainMode: 2
 		};
 		Song.chartPath = null;
 		loadChart(song);
@@ -620,6 +618,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		gameOverRetryInputText.text = PlayState.SONG.gameOverEnd;
 
 		noRGBCheckBox.checked = (PlayState.SONG.disableNoteRGB == true);
+		var sustainModeLoaded:Null<Int> = PlayState.SONG.sustainMode;
+		sustainModeDropDown.selectedIndex = sustainModeLoaded != null ? Std.int(FlxMath.bound(sustainModeLoaded, 0, 2)) : (PlayState.SONG.vsliceSustains == true ? 2 : 0);
 		noteTextureInputText.text = PlayState.SONG.arrowSkin;
 		noteSplashesInputText.text = PlayState.SONG.splashSkin;
 
@@ -899,6 +899,10 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				{
 					scrollX = clampScrollX(scrollX - FlxG.mouse.wheel * GRID_SIZE * 2);
 				}
+				else if(holdingAlt && FlxG.mouse.wheel != 0)
+				{
+					changeGridZoom(FlxG.mouse.wheel > 0 ? 1 : -1);
+				}
 				else if(FlxG.keys.pressed.W != FlxG.keys.pressed.S || FlxG.mouse.wheel != 0)
 				{
 					if(FlxG.sound.music.playing)
@@ -965,16 +969,28 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				return;
 			}
 			else if(FlxG.keys.pressed.CONTROL && !isMovingNotes && (FlxG.keys.justPressed.Z || FlxG.keys.justPressed.Y || FlxG.keys.justPressed.X ||
-				FlxG.keys.justPressed.C || FlxG.keys.justPressed.V || FlxG.keys.justPressed.A || FlxG.keys.justPressed.S || FlxG.keys.justPressed.LEFT || FlxG.keys.justPressed.RIGHT))
+				FlxG.keys.justPressed.C || FlxG.keys.justPressed.V || FlxG.keys.justPressed.A || FlxG.keys.justPressed.S || FlxG.keys.justPressed.D || FlxG.keys.justPressed.LEFT || FlxG.keys.justPressed.RIGHT))
 			{
 				canContinue = false;
 				if(FlxG.keys.justPressed.Z)
-					undo();
+				{
+					if(FlxG.keys.pressed.SHIFT) redo();
+					else undo();
+				}
 				else if(FlxG.keys.justPressed.Y)
 					redo();
-				else if((doCut = FlxG.keys.justPressed.X) || FlxG.keys.justPressed.C) // Cut (Ctrl + X) and Copy (Ctrl + C)
+				else if(FlxG.keys.justPressed.D)
 				{
-					if(selectedNotes.length > 0)
+					if(selectedNotes.length == 1 && selectedNotes[0].isEvent)
+						duplicateSelectedSubEvent();
+				}
+				else if((doCut = FlxG.keys.justPressed.X) || FlxG.keys.justPressed.C)
+				{
+					if(!doCut && holdingAlt && selectedNotes.length == 1 && selectedNotes[0].isEvent)
+					{
+						copySelectedSubEvent(false);
+					}
+					else if(selectedNotes.length > 0)
 					{
 						copiedNotes = [];
 						copiedEvents = [];
@@ -990,15 +1006,23 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 							else copiedNotes.push(copied);
 						}
 						pushedNotes.sort((a:Array<Dynamic>, b:Array<Dynamic>) -> FlxSort.byValues(FlxSort.ASCENDING, a[0], b[0]));
-						
+
 						var minTime:Float = pushedNotes[0][0];
 						for (note in pushedNotes)
 							note[0] -= minTime;
 					}
 				}
-				else if(FlxG.keys.justPressed.V) // Paste (Ctrl + V)
+				else if(FlxG.keys.justPressed.V)
 				{
-					if(copiedNotes.length > 0 || copiedEvents.length > 0)
+					if(holdingAlt)
+					{
+						pasteSubEvents();
+					}
+					else if(FlxG.keys.pressed.SHIFT)
+					{
+						pasteAtPlayhead();
+					}
+					else if(copiedNotes.length > 0 || copiedEvents.length > 0)
 					{
 						selectionBox.visible = false;
 						stopMovingNotes();
@@ -1016,7 +1040,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 							didFind = true;
 						}
 						if(!didFind) minNoteData = 0;
-						
+
 						var pushedNotes:Array<MetaNote> = [];
 						var pushedEvents:Array<EventMetaNote> = [];
 						for (note in selectedNotes)
@@ -1034,16 +1058,15 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 						moveSelectedNotes(Std.int(minNoteData), selectedNotes[0].y);
 					}
 				}
-				else if(FlxG.keys.justPressed.A) // Select All (Ctrl + A)
+				else if(FlxG.keys.justPressed.A)
 				{
 					var sel = selectedNotes;
 					selectedNotes = curRenderedNotes.members.copy();
 					addUndoAction(SELECT_NOTE, {old: sel, current: selectedNotes.copy()});
 					onSelectNote();
-					trace('Notes selected: ' + selectedNotes.length);
 				}
-				else if(FlxG.keys.justPressed.S) // Save (Ctrl + S)
-					saveChart();
+				else if(FlxG.keys.justPressed.S)
+					saveChart(!FlxG.keys.pressed.SHIFT);
 				else if(FlxG.keys.justPressed.LEFT)
 					scrollX = clampScrollX(scrollX - GRID_SIZE * GRID_COLUMNS_PER_PLAYER);
 				else if(FlxG.keys.justPressed.RIGHT)
@@ -1086,7 +1109,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			}
 			else if(canContinue)
 			{
-				if(FlxG.keys.justPressed.LEFT != FlxG.keys.justPressed.RIGHT) //Lower/Higher quant
+				if(FlxG.keys.justPressed.LEFT != FlxG.keys.justPressed.RIGHT)
 				{
 					if(FlxG.keys.justPressed.LEFT)
 						curQuant = quantizations[Std.int(Math.max(quantizations.indexOf(curQuant) - 1, 0))];
@@ -1094,44 +1117,71 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 						curQuant = quantizations[Std.int(Math.min(quantizations.indexOf(curQuant) + 1, quantizations.length - 1))];
 					forceDataUpdate = true;
 				}
-				else if(FlxG.keys.justPressed.Z != FlxG.keys.justPressed.X) //Decrease/Increase Zoom
+				else if(FlxG.keys.justPressed.Z != FlxG.keys.justPressed.X)
 				{
-					if(FlxG.keys.justPressed.Z)
-						curZoom = zoomList[Std.int(Math.max(zoomList.indexOf(curZoom) - 1, 0))];
+					changeGridZoom(FlxG.keys.justPressed.Z ? -1 : 1);
+				}
+				else if(FlxG.keys.justPressed.M)
+				{
+					var sec = getCurChartSection();
+					if(sec != null)
+					{
+						Reflect.deleteField(sec, 'cameraTarget');
+						sec.mustHitSection = !sec.mustHitSection;
+						mustHitCheckBox.checked = sec.mustHitSection;
+						updateCamTargetList();
+						updateHeads(true);
+						showOutput('Must Hit: ' + (sec.mustHitSection ? 'Player' : 'Opponent'));
+					}
+				}
+				else if(FlxG.keys.justPressed.G)
+				{
+					var sec = getCurChartSection();
+					if(sec != null)
+					{
+						sec.gfSection = !sec.gfSection;
+						gfSectionCheckBox.checked = sec.gfSection;
+						updateHeads(true);
+						showOutput('GF Section: ' + (sec.gfSection ? 'ON' : 'OFF'));
+					}
+				}
+				else if(FlxG.keys.justPressed.H)
+				{
+					toggleUI();
+				}
+				else if(FlxG.keys.justPressed.V)
+				{
+					if(FlxG.keys.pressed.SHIFT)
+						cycleWaveformTarget();
 					else
-						curZoom = zoomList[Std.int(Math.min(zoomList.indexOf(curZoom) + 1, zoomList.length - 1))];
-	
-					notes.sort(PlayState.sortByTime);
-					var noteSec:Int = 0;
-					var nextSectionTime:Float = cachedSectionTimes[noteSec + 1];
-					var curSectionTime:Float = cachedSectionTimes[noteSec];
-					for (num => note in notes)
 					{
-						if(note == null) continue;
-			
-						while(cachedSectionTimes[noteSec + 1] <= note.strumTime)
-						{
-							noteSec++;
-							nextSectionTime = cachedSectionTimes[noteSec + 1];
-							curSectionTime = cachedSectionTimes[noteSec];
-						}
-						positionNoteYOnTime(note, noteSec);
-						note.updateSustainToZoom(cachedSectionCrochets[noteSec] / 4, curZoom);
+						chartEditorSave.data.waveformEnabled = waveformEnabled = !waveformEnabled;
+						updateWaveform();
+						showOutput('Waveform: ' + (waveformEnabled ? 'ON' : 'OFF'));
 					}
-	
-					for (event in events)
+				}
+				else if(FlxG.keys.justPressed.COMMA || FlxG.keys.justPressed.PERIOD)
+				{
+					if(selectedNotes.length == 1 && selectedNotes[0].isEvent)
 					{
-						var secNum:Int = 0;
-						for (time in cachedSectionTimes)
+						var dir:Int = FlxG.keys.justPressed.COMMA ? -1 : 1;
+						if(FlxG.keys.pressed.SHIFT)
+							moveSelectedSubEvent(dir);
+						else
 						{
-							if(time > event.strumTime) break;
-							secNum++;
+							var ev:EventMetaNote = cast (selectedNotes[0], EventMetaNote);
+							if(ev.events.length > 1)
+							{
+								curEventSelected = FlxMath.wrap(curEventSelected + dir, 0, ev.events.length - 1);
+								updateSelectedEventText();
+							}
 						}
-						positionNoteYOnTime(event, secNum);
 					}
-					loadSection();
-					showOutput('Zoom: ${Math.round(curZoom * 100)}%');
-					updateScrollY();
+				}
+				else if(FlxG.keys.justPressed.INSERT)
+				{
+					if(selectedNotes.length == 1 && selectedNotes[0].isEvent)
+						addSubEventToSelected();
 				}
 			}
 		}
@@ -1185,11 +1235,66 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			updateSelectionBox();
 		}
 		
-		if(FlxG.mouse.justPressed && (FlxG.mouse.overlaps(mainBox.bg) || FlxG.mouse.overlaps(infoBox.bg)))
+		if(!uiHidden && FlxG.mouse.justPressed && (FlxG.mouse.overlaps(mainBox.bg) || FlxG.mouse.overlaps(infoBox.bg)))
 			ignoreClickForThisFrame = true;
+
+		if(!ignoreClickForThisFrame && FlxG.mouse.justPressed && !isMovingNotes)
+		{
+			for (i => icon in icons)
+			{
+				if(icon != null && FlxG.mouse.x >= icon.x && FlxG.mouse.x <= icon.x + icon.width
+					&& FlxG.mouse.screenY >= icon.y && FlxG.mouse.screenY <= icon.y + icon.height)
+				{
+					var lineID:Int = gridToLineID(i);
+					var sec = getCurChartSection();
+					if(sec != null)
+					{
+						if(GRID_PLAYERS <= 2)
+						{
+							Reflect.deleteField(sec, 'cameraTarget');
+							sec.mustHitSection = (lineID == 1);
+							mustHitCheckBox.checked = sec.mustHitSection;
+						}
+						else
+						{
+							sec.cameraTarget = lineID;
+							if(lineID == 0 || lineID == 1)
+							{
+								sec.mustHitSection = (lineID == 1);
+								mustHitCheckBox.checked = sec.mustHitSection;
+							}
+						}
+						updateCamTargetList();
+						updateHeads(true);
+						showOutput('Cam Target: Line ${lineID + 1}');
+						ignoreClickForThisFrame = true;
+					}
+					break;
+				}
+			}
+		}
 
 		var minX:Float = gridBg.x;
 		if(SHOW_EVENT_COLUMN && lockedEvents) minX += GRID_SIZE;
+
+		if(draggingSustainNote != null)
+		{
+			if(FlxG.mouse.pressed && draggingSustainNote.exists)
+			{
+				var dragY:Float = FlxG.mouse.y - gridBg.y;
+				if(!FlxG.keys.pressed.SHIFT)
+					dragY -= dragY % (GRID_SIZE / (curQuant / 16));
+				var targetTime:Float = (dragY / GRID_SIZE * Conductor.stepCrochet / curZoom) + cachedSectionTimes[curSec];
+				var rawLen:Float = Math.max(0, targetTime - draggingSustainNote.strumTime);
+				var stepC:Float = cachedSectionCrochets[curSec] / 4;
+				var prevLen:Float = draggingSustainNote.sustainLength;
+				draggingSustainNote.setSustainLength(rawLen, stepC, curZoom);
+				if(draggingSustainNote.sustainLength != prevLen && selectedNotes.length == 1 && selectedNotes[0] == draggingSustainNote)
+					susLengthLastVal = susLengthStepper.value = draggingSustainNote.sustainLength;
+			}
+			else
+				draggingSustainNote = null;
+		}
 
 		if(isMovingNotes && FlxG.mouse.justReleased)
 			stopMovingNotes();
@@ -1299,7 +1404,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 						var chartY:Float = FlxG.mouse.y - note.chartY;
 						return ((note.isEvent && noteData < 0) || (!note.isEvent && note.songData[1] == noteData)) && chartY >= 0 && chartY < GRID_SIZE;
 					});
-					closeNotes.sort(function(a:MetaNote, b:MetaNote) return Math.abs(a.strumTime - FlxG.mouse.y) < Math.abs(b.strumTime - FlxG.mouse.y) ? 1 : -1);
+					closeNotes.sort(function(a:MetaNote, b:MetaNote) return Math.abs(a.chartY - FlxG.mouse.y) < Math.abs(b.chartY - FlxG.mouse.y) ? -1 : 1);
 
 					var closest = closeNotes[0];
 					if(closest != null && (!closest.isEvent || !lockedEvents))
@@ -1320,18 +1425,36 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 							}
 							trace('Notes selected: ' + selectedNotes.length);
 						}
-						else if(!FlxG.keys.pressed.CONTROL) // Remove Note/Event
+						else if(!FlxG.keys.pressed.CONTROL)
 						{
-							var kind:String = !closest.isEvent ? 'note' : 'event';
-							trace('Removed $kind at time: ${closest.strumTime}');
-							if(!closest.isEvent)
-								notes.remove(closest);
+							if(closest.isEvent)
+							{
+								if(selectedNotes.length == 1 && selectedNotes[0] == closest)
+								{
+									var ev:EventMetaNote = cast (closest, EventMetaNote);
+									events.remove(ev);
+									selectedNotes.remove(closest);
+									curRenderedNotes.remove(closest, true);
+									addUndoAction(DELETE_NOTE, {events: [ev]});
+									onSelectNote();
+								}
+								else
+								{
+									var sel = selectedNotes.copy();
+									resetSelectedNotes();
+									selectedNotes.push(closest);
+									curEventSelected = 0;
+									addUndoAction(SELECT_NOTE, {old: sel, current: selectedNotes.copy()});
+									if(!uiHidden) mainBox.selectedName = 'Events';
+								}
+							}
 							else
-								events.remove(cast (closest, EventMetaNote));
-
-							selectedNotes.remove(closest);
-							curRenderedNotes.remove(closest, true);
-							addUndoAction(DELETE_NOTE, !closest.isEvent ? {notes: [closest]} : {events: [closest]});
+							{
+								notes.remove(closest);
+								selectedNotes.remove(closest);
+								curRenderedNotes.remove(closest, true);
+								addUndoAction(DELETE_NOTE, {notes: [closest]});
+							}
 						}
 						if(selectedNotes.length == 1) onSelectNote();
 						forceDataUpdate = true;
@@ -1367,6 +1490,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 							selectedNotes.push(noteAdded);
 							addUndoAction(ADD_NOTE, {notes: [noteAdded]});
+							draggingSustainNote = noteAdded;
 						}
 						else if(!lockedEvents)
 						{
@@ -1391,6 +1515,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 							selectedNotes.push(eventAdded);
 							addUndoAction(ADD_NOTE, {events: [eventAdded]});
+							curEventSelected = 0;
+							if(!uiHidden) mainBox.selectedName = 'Events';
 						}
 						onSelectNote();
 						softReloadNotes();
@@ -1412,11 +1538,10 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			var curTime:String = FlxStringUtil.formatTime(Conductor.songPosition / 1000, true);
 			var songLength:String = (FlxG.sound.music != null) ? FlxStringUtil.formatTime(FlxG.sound.music.length / 1000, true) : '???';
 			var str:String =  '$curTime / $songLength' +
-							  '\n\nSection: $curSec' +
-							  '\nBeat: $curBeat' +
-							  '\nStep: $curStep' +
-							  '\n\nBeat Snap: ${curQuant} / 16' +
-							  '\nSelected: ${selectedNotes.length}';
+							  '\n\nSection: $curSec | Beat: $curBeat' +
+							  '\nStep: $curStep | BPM: ${cachedSectionBPMs[curSec]}' +
+							  '\n\nSnap: ${curQuant}/16 | Zoom: ${Math.round(curZoom * 100)}%' +
+							  '\nRate: ${FlxMath.roundDecimal(playbackRate, 2)}x | Sel: ${selectedNotes.length}';
 
 			if(str != infoText.text)
 			{
@@ -1473,38 +1598,68 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		{
 			noteSelectionSine += elapsed;
 			var sineValue:Float = 0.75 + Math.cos(Math.PI * noteSelectionSine * (isMovingNotes ? 8 : 2)) / 4;
-			//trace(sineValue);
 
-			var qPress = FlxG.keys.justPressed.Q;
-			var ePress = FlxG.keys.justPressed.E;
-			var addSus = (FlxG.keys.pressed.SHIFT ? 4 : 1) * (Conductor.stepCrochet / 2);
-			if(qPress) addSus *= -1;
+			var qStep:Bool = FlxG.keys.justPressed.Q;
+			var eStep:Bool = FlxG.keys.justPressed.E;
+			if(FlxG.keys.pressed.Q && !FlxG.keys.pressed.E)
+			{
+				_qHoldTime += elapsed;
+				if(_qHoldTime > 0.35)
+				{
+					_qHoldElapsed += elapsed;
+					if(_qHoldElapsed >= 0.05)
+					{
+						_qHoldElapsed -= 0.05;
+						qStep = true;
+					}
+				}
+			}
+			else { _qHoldTime = 0; _qHoldElapsed = 0; }
 
-			if(qPress != ePress && selectedNotes.length != 1)
+			if(FlxG.keys.pressed.E && !FlxG.keys.pressed.Q)
+			{
+				_eHoldTime += elapsed;
+				if(_eHoldTime > 0.35)
+				{
+					_eHoldElapsed += elapsed;
+					if(_eHoldElapsed >= 0.05)
+					{
+						_eHoldElapsed -= 0.05;
+						eStep = true;
+					}
+				}
+			}
+			else { _eHoldTime = 0; _eHoldElapsed = 0; }
+
+			var addSus:Float = (FlxG.keys.pressed.SHIFT ? 4 : 1) * (Conductor.stepCrochet / 2);
+			if(qStep) addSus *= -1;
+
+			if(qStep != eStep && selectedNotes.length != 1)
 				susLengthStepper.value += addSus;
 
-			var noteSec:Int = 0;
 			for (note in selectedNotes)
 			{
 				if(note == null || !note.exists) continue;
 
 				if(!note.isEvent)
 				{
-					if(qPress != ePress)
+					if(qStep != eStep)
 					{
-						while(cachedSectionTimes.length > noteSec + 1 && cachedSectionTimes[noteSec + 1] <= note.strumTime)
-							noteSec++;
-
-						note.setSustainLength(note.sustainLength + addSus, cachedSectionCrochets[noteSec] / 4, curZoom);
+						var nSec:Int = findSectionAtTime(note.strumTime);
+						note.setSustainLength(note.sustainLength + addSus, cachedSectionCrochets[nSec] / 4, curZoom);
 						if(selectedNotes.length == 1)
-							susLengthStepper.value = note.sustainLength;
+							susLengthLastVal = susLengthStepper.value = note.sustainLength;
 					}
-					note.animation.update(elapsed); //let selected notes be animated for better visibility
+					note.animation.update(elapsed);
 				}
 				note.colorTransform.redMultiplier = note.colorTransform.greenMultiplier = note.colorTransform.blueMultiplier = sineValue;
 			}
 		}
-		else noteSelectionSine = 0;
+		else
+		{
+			noteSelectionSine = 0;
+			_qHoldTime = _qHoldElapsed = _eHoldTime = _eHoldElapsed = 0;
+		}
 
 		outputTxt.alpha = outputAlpha;
 		outputTxt.visible = (outputAlpha > 0);
@@ -1529,12 +1684,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			if(!note.isEvent)
 			{
 				notes.remove(note);
-				var secNum:Int = 0;
-				for (time in cachedSectionTimes)
-				{
-					if(time > note.strumTime) break;
-					secNum++;
-				}
+				var secNum:Int = findSectionAtTime(note.strumTime);
 				originalNotes.push(note);
 				var mov:MetaNote = createNote(note.songData, secNum);
 				movingNotes.add(mov);
@@ -1652,6 +1802,15 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 			note.colorTransform.redMultiplier = note.colorTransform.greenMultiplier = note.colorTransform.blueMultiplier = 1;
 			if(note.animation.curAnim != null) note.animation.curAnim.curFrame = 0;
+			if(note.isEvent)
+			{
+				var ev:EventMetaNote = cast (note, EventMetaNote);
+				if(ev.selectedSubEvent != -1)
+				{
+					ev.selectedSubEvent = -1;
+					ev.updateEventText();
+				}
+			}
 		}
 		selectedNotes = [];
 		onSelectNote();
@@ -1660,27 +1819,19 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 	function onSelectNote()
 	{
-		if(selectedNotes.length == 1) //Only one note selected
+		if(selectedNotes.length == 1)
 		{
 			var note:MetaNote = selectedNotes[0];
 			strumTimeStepper.value = note.strumTime;
-			if(!note.isEvent) //Normal note
+			if(!note.isEvent)
 			{
-				if(!note.isEvent)
-				{
-					susLengthLastVal = susLengthStepper.value = note.sustainLength;
-					noteTypeDropDown.selectedIndex = Std.int(Math.max(0, noteTypes.indexOf(note.noteType)));
-				}
-				else
-				{
-					susLengthLastVal = susLengthStepper.value = 0;
-					noteTypeDropDown.selectedLabel = '';
-				}
+				susLengthLastVal = susLengthStepper.value = note.sustainLength;
+				noteTypeDropDown.selectedIndex = Std.int(Math.max(0, noteTypes.indexOf(note.noteType)));
 			}
-			else //Event note
+			else
 			{
-				var eventNote:EventMetaNote = cast (selectedNotes[0], EventMetaNote);
-				updateSelectedEventText();
+				susLengthLastVal = susLengthStepper.value = 0;
+				noteTypeDropDown.selectedLabel = '';
 			}
 		}
 		else if(selectedNotes.length > 1)
@@ -1689,39 +1840,78 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			susLengthLastVal = susLengthStepper.value = 0;
 			strumTimeStepper.value = selectedNotes[0].strumTime;
 			noteTypeDropDown.selectedLabel = '';
-			eventDropDown.selectedLabel = '';
-			value1InputText.text = '';
-			value2InputText.text = '';
 		}
+		updateSelectedEventText();
 		forceDataUpdate = true;
 	}
 
 	function updateSelectedEventText()
 	{
+		if(_lastHighlightedEvent != null && (selectedNotes.length != 1 || selectedNotes[0] != _lastHighlightedEvent))
+		{
+			if(_lastHighlightedEvent.exists && _lastHighlightedEvent.selectedSubEvent != -1)
+			{
+				_lastHighlightedEvent.selectedSubEvent = -1;
+				_lastHighlightedEvent.updateEventText();
+			}
+			_lastHighlightedEvent = null;
+		}
+
+		if(selectedEventText == null) return;
+
+		_updatingEventUI = true;
 		if(selectedNotes.length == 1 && selectedNotes[0].isEvent)
 		{
 			var eventNote:EventMetaNote = cast (selectedNotes[0], EventMetaNote);
+			if(eventNote.events.length < 1)
+				setEventSubEvents(eventNote, [['', '', '']]);
+
 			curEventSelected = Std.int(FlxMath.bound(curEventSelected, 0, eventNote.events.length - 1));
-			selectedEventText.text = 'Selected Event: ${curEventSelected + 1} / ${eventNote.events.length}';
+			selectedEventText.text = 'Stack: ${curEventSelected + 1}/${eventNote.events.length}';
 			selectedEventText.visible = true;
-			
+
+			if(eventNote.selectedSubEvent != curEventSelected)
+			{
+				eventNote.selectedSubEvent = curEventSelected;
+				eventNote.updateEventText();
+			}
+			_lastHighlightedEvent = eventNote;
+
 			var myEvent:Array<String> = eventNote.events[curEventSelected];
 			if(myEvent != null)
 			{
 				var eventName:String = (myEvent[0] != null) ? myEvent[0] : '';
+				var foundIdx:Int = 0;
 				for (num => event in eventsList)
 				{
 					if(event[0] == eventName)
 					{
-						eventDropDown.selectedIndex = num;
+						foundIdx = num;
 						break;
 					}
 				}
+				eventDropDown.selectedIndex = foundIdx;
+				eventDescriptionText.text = (eventsList[foundIdx] != null && eventsList[foundIdx][1] != null) ? eventsList[foundIdx][1] : '';
 				value1InputText.text = (myEvent[1] != null) ? myEvent[1] : '';
 				value2InputText.text = (myEvent[2] != null) ? myEvent[2] : '';
 			}
 		}
-		else selectedEventText.visible = false;
+		else
+		{
+			var selEvs = getSelectedEventNotes();
+			if(selEvs.length > 0)
+			{
+				selectedEventText.text = '${selEvs.length} Cells Sel.';
+				eventDropDown.selectedLabel = '';
+				value1InputText.text = '';
+				value2InputText.text = '';
+			}
+			else
+				selectedEventText.text = 'New Event';
+			selectedEventText.visible = true;
+		}
+		_updatingEventUI = false;
+		refreshEventStackUI();
 	}
 
 	function createGrids()
@@ -2168,13 +2358,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		swagEvent.eventText.x = swagEvent.x - swagEvent.eventText.width - 10;
 		swagEvent.active = false;
 
-		var secNum:Int = 0;
-		for (i in 1...cachedSectionTimes.length)
-		{
-			if(cachedSectionTimes[i] > daStrumTime) break;
-			secNum++;
-		}
-		positionNoteYOnTime(swagEvent, secNum);
+		positionNoteYOnTime(swagEvent, findSectionAtTime(daStrumTime));
 		return swagEvent;
 	}
 
@@ -2351,6 +2535,172 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		updateWaveform();
 	}
 
+	function findSectionAtTime(time:Float):Int
+	{
+		var len:Int = PlayState.SONG.notes.length;
+		if(len <= 1 || cachedSectionTimes == null || cachedSectionTimes.length <= 1) return 0;
+		var lo:Int = 0;
+		var hi:Int = Std.int(Math.min(len - 1, cachedSectionTimes.length - 1));
+		while(lo < hi)
+		{
+			var mid:Int = (lo + hi + 1) >> 1;
+			if(cachedSectionTimes[mid] <= time) lo = mid;
+			else hi = mid - 1;
+		}
+		return lo;
+	}
+
+	function findNoteIndex(minTime:Float):Int
+	{
+		var lo:Int = 0;
+		var hi:Int = notes.length;
+		while(lo < hi)
+		{
+			var mid:Int = (lo + hi) >> 1;
+			if(notes[mid] == null || notes[mid].strumTime < minTime) lo = mid + 1;
+			else hi = mid;
+		}
+		return lo;
+	}
+
+	function findEventIndex(minTime:Float):Int
+	{
+		var lo:Int = 0;
+		var hi:Int = events.length;
+		while(lo < hi)
+		{
+			var mid:Int = (lo + hi) >> 1;
+			if(events[mid] == null || events[mid].strumTime < minTime) lo = mid + 1;
+			else hi = mid;
+		}
+		return lo;
+	}
+
+	function changeGridZoom(dir:Int):Void
+	{
+		var idx:Int = zoomList.indexOf(curZoom);
+		var nextIdx:Int = Std.int(FlxMath.bound(idx + dir, 0, zoomList.length - 1));
+		if(nextIdx == idx) return;
+
+		curZoom = zoomList[nextIdx];
+		notes.sort(PlayState.sortByTime);
+		var noteSec:Int = 0;
+		for (note in notes)
+		{
+			if(note == null) continue;
+			while(noteSec + 1 < PlayState.SONG.notes.length && cachedSectionTimes[noteSec + 1] <= note.strumTime)
+				noteSec++;
+			positionNoteYOnTime(note, noteSec);
+			if(note.hasSustain) note.updateSustainToZoom(cachedSectionCrochets[noteSec] / 4, curZoom);
+		}
+		for (event in events)
+		{
+			if(event == null) continue;
+			positionNoteYOnTime(event, findSectionAtTime(event.strumTime));
+		}
+		loadSection();
+		showOutput('Zoom: ${Math.round(curZoom * 100)}%');
+		updateScrollY();
+	}
+
+	function toggleUI():Void
+	{
+		uiHidden = !uiHidden;
+		mainBox.visible = mainBox.active = !uiHidden;
+		infoBox.visible = infoBox.active = !uiHidden;
+		upperBox.visible = upperBox.active = !uiHidden;
+		if(uiHidden)
+		{
+			upperBox.isMinimized = true;
+			upperBox.bg.visible = false;
+		}
+		showOutput(uiHidden ? 'UI Hidden (H to restore)' : 'UI Restored');
+	}
+
+	function cycleWaveformTarget():Void
+	{
+		waveformEnabled = true;
+		chartEditorSave.data.waveformEnabled = true;
+
+		if(waveformTarget == INST)
+		{
+			waveformTarget = PER_LINE;
+			showOutput('Waveform: Per-Line Voices');
+		}
+		else if(waveformTarget == PER_LINE)
+		{
+			if(allVoiceTracks.length > 0)
+			{
+				waveformTarget = CUSTOM;
+				waveformVoiceIndex = 0;
+				showOutput('Waveform: ${voiceTrackLabels[0]}');
+			}
+			else
+			{
+				waveformTarget = INST;
+				showOutput('Waveform: Instrumental');
+			}
+		}
+		else if(waveformTarget == CUSTOM && waveformVoiceIndex + 1 < allVoiceTracks.length)
+		{
+			waveformVoiceIndex++;
+			showOutput('Waveform: ${voiceTrackLabels[waveformVoiceIndex]}');
+		}
+		else
+		{
+			waveformTarget = INST;
+			showOutput('Waveform: Instrumental');
+		}
+
+		chartEditorSave.data.waveformTarget = waveformTarget;
+		updateWaveform();
+	}
+
+	function pasteAtPlayhead():Void
+	{
+		if(copiedNotes.length == 0 && copiedEvents.length == 0)
+		{
+			showOutput('Nothing to paste!', true);
+			return;
+		}
+		var secStart:Float = cachedSectionTimes[curSec];
+		var step:Float = (cachedSectionCrochets[curSec] / 4) / (curQuant / 16);
+		var baseTime:Float = secStart + Math.round((Conductor.songPosition - secStart) / step) * step;
+
+		selectionBox.visible = false;
+		stopMovingNotes();
+		resetSelectedNotes();
+
+		var nts:Array<MetaNote> = [];
+		var evs:Array<EventMetaNote> = [];
+		for (note in copiedNotes)
+		{
+			if(note == null) continue;
+			var dataCopy:Array<Dynamic> = makeNoteDataCopy(note, false);
+			dataCopy[0] += baseTime;
+			var created:MetaNote = createNote(dataCopy, findSectionAtTime(dataCopy[0]));
+			notes.push(created);
+			selectedNotes.push(created);
+			nts.push(created);
+		}
+		for (event in copiedEvents)
+		{
+			if(event == null) continue;
+			var dataCopy:Array<Dynamic> = makeNoteDataCopy(event, true);
+			dataCopy[0] += baseTime;
+			var created:EventMetaNote = createEvent(dataCopy);
+			events.push(created);
+			selectedNotes.push(created);
+			evs.push(created);
+		}
+		if(nts.length > 0) notes.sort(PlayState.sortByTime);
+		if(evs.length > 0) events.sort(PlayState.sortByTime);
+		softReloadNotes();
+		onSelectNote();
+		addUndoAction(ADD_NOTE, {notes: nts, events: evs});
+		showOutput('Pasted ${nts.length + evs.length} at playhead');
+	}
+
 	function softReloadNotes(onlyCurrent:Bool = false)
 	{
 		if(!onlyCurrent) behindRenderedNotes.clear();
@@ -2358,68 +2708,99 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 		var minTime:Float = getMinNoteTime(curSec);
 		var maxTime:Float = getMaxNoteTime(curSec);
-		function curSecFilter(note:MetaNote)
-		{
-			return (note.strumTime >= minTime && note.strumTime < maxTime);
-		}
+		var curStepC:Float = cachedSectionCrochets[curSec] / 4;
 
-		var firstNote:Bool = false;
-		var firstEvent:Bool = false;
-		sectionFirstNoteID = 0;
-		sectionFirstEventID = 0;
-		for (num => note in notes)
+		var i:Int = findNoteIndex(minTime);
+		sectionFirstNoteID = i;
+		while(i < notes.length)
 		{
-			if(note != null && curSecFilter(note))
-			{
-				if(!firstNote) sectionFirstNoteID = num;
-				curRenderedNotes.add(note);
-				note.alpha = (note.strumTime >= Conductor.songPosition) ? 1 : 0.6;
-				if(note.hasSustain) note.updateSustainToZoom(cachedSectionCrochets[curSec] / 4, curZoom);
-			}
+			var note:MetaNote = notes[i++];
+			if(note == null) continue;
+			if(note.strumTime >= maxTime) break;
+
+			curRenderedNotes.add(note);
+			note.alpha = (note.strumTime >= Conductor.songPosition) ? 1 : 0.6;
+			if(note.hasSustain) note.updateSustainToZoom(curStepC, curZoom);
 		}
 
 		if(SHOW_EVENT_COLUMN)
 		{
-			for (num => event in events)
+			var ei:Int = findEventIndex(minTime);
+			sectionFirstEventID = ei;
+			while(ei < events.length)
 			{
-				if(event != null && curSecFilter(event))
-				{
-					if(!firstEvent) sectionFirstEventID = num;
-					curRenderedNotes.add(event);
-					event.alpha = (event.strumTime >= Conductor.songPosition) ? 1 : 0.6;
-					event.eventText.visible = true;
-				}
+				var event:EventMetaNote = events[ei++];
+				if(event == null) continue;
+				if(event.strumTime >= maxTime) break;
+
+				curRenderedNotes.add(event);
+				event.alpha = (event.strumTime >= Conductor.songPosition) ? 1 : 0.6;
+				event.eventText.visible = true;
 			}
 		}
 
-		if(!onlyCurrent)
+		if(!onlyCurrent && (showPreviousSection || showNextSection))
 		{
-			if(showPreviousSection || showNextSection)
+			if(prevGridBg.visible && curSec > 0)
 			{
-				var prevMinTime:Float = getMinNoteTime(curSec-1);
-				var prevMaxTime:Float = getMaxNoteTime(curSec-1);
-				var nextMinTime:Float = getMinNoteTime(curSec+1);
-				var nextMaxTime:Float = getMaxNoteTime(curSec+1);
-				function otherSecFilter(note:MetaNote)
+				var pMin:Float = getMinNoteTime(curSec - 1);
+				var pMax:Float = getMaxNoteTime(curSec - 1);
+				var pStep:Float = cachedSectionCrochets[curSec - 1] / 4;
+				var pi:Int = findNoteIndex(pMin);
+				while(pi < notes.length)
 				{
-					return (prevGridBg.visible && (note.strumTime >= prevMinTime && note.strumTime < prevMaxTime)) ||
-						(nextGridBg.visible && (note.strumTime >= nextMinTime && note.strumTime < nextMaxTime));
-				}
-	
-				for(note in notes.filter(otherSecFilter))
-				{
+					var note:MetaNote = notes[pi++];
+					if(note == null) continue;
+					if(note.strumTime >= pMax) break;
+
 					behindRenderedNotes.add(note);
 					note.alpha = 0.4;
-					if(note.hasSustain) note.updateSustainToZoom(cachedSectionCrochets[curSec] / 4, curZoom);
+					if(note.hasSustain) note.updateSustainToZoom(pStep, curZoom);
 				}
-
 				if(SHOW_EVENT_COLUMN)
 				{
-					for(event in events.filter(otherSecFilter))
+					var pei:Int = findEventIndex(pMin);
+					while(pei < events.length)
 					{
-						behindRenderedNotes.add(event);
-						event.alpha = 0.4;
-						event.eventText.visible = false;
+						var ev:EventMetaNote = events[pei++];
+						if(ev == null) continue;
+						if(ev.strumTime >= pMax) break;
+
+						behindRenderedNotes.add(ev);
+						ev.alpha = 0.4;
+						ev.eventText.visible = false;
+					}
+				}
+			}
+
+			if(nextGridBg.visible && curSec + 1 < PlayState.SONG.notes.length)
+			{
+				var nMin:Float = getMinNoteTime(curSec + 1);
+				var nMax:Float = getMaxNoteTime(curSec + 1);
+				var nStep:Float = cachedSectionCrochets[curSec + 1] / 4;
+				var ni:Int = findNoteIndex(nMin);
+				while(ni < notes.length)
+				{
+					var note:MetaNote = notes[ni++];
+					if(note == null) continue;
+					if(note.strumTime >= nMax) break;
+
+					behindRenderedNotes.add(note);
+					note.alpha = 0.4;
+					if(note.hasSustain) note.updateSustainToZoom(nStep, curZoom);
+				}
+				if(SHOW_EVENT_COLUMN)
+				{
+					var nei:Int = findEventIndex(nMin);
+					while(nei < events.length)
+					{
+						var ev:EventMetaNote = events[nei++];
+						if(ev == null) continue;
+						if(ev.strumTime >= nMax) break;
+
+						behindRenderedNotes.add(ev);
+						ev.alpha = 0.4;
+						ev.eventText.visible = false;
 					}
 				}
 			}
@@ -2624,7 +3005,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	var gameOverLoopInputText:PsychUIInputText;
 	var gameOverRetryInputText:PsychUIInputText;
 	var noRGBCheckBox:PsychUICheckBox;
-	var vsliceSustainsCheckBox:PsychUICheckBox;
+	static final SUSTAIN_MODE_LABELS:Array<String> = ['Sustain: Psych', 'Sustain: Stretched', 'Sustain: Tiled'];
+	var sustainModeDropDown:PsychUIDropDownMenu;
 	var noteTextureInputText:PsychUIInputText;
 	var noteSplashesInputText:PsychUIInputText;
 	function addDataTab()
@@ -2663,10 +3045,13 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 		objY += 35;
 		noRGBCheckBox = new PsychUICheckBox(objX, objY, 'Disable Note RGB', 100, updateNotesRGB);
-		vsliceSustainsCheckBox = new PsychUICheckBox(objX + 140, objY, 'V-Slice Sustains', 110, function()
+		sustainModeDropDown = new PsychUIDropDownMenu(objX + 140, objY, SUSTAIN_MODE_LABELS.copy(), function(id:Int, label:String)
 		{
-			PlayState.SONG.vsliceSustains = vsliceSustainsCheckBox.checked;
-		});
+			var mode:Int = SUSTAIN_MODE_LABELS.indexOf(label);
+			if (mode < 0) return;
+			PlayState.SONG.sustainMode = mode;
+			PlayState.SONG.vsliceSustains = (mode > 0);
+		}, 120);
 		
 		objY += 40;
 		noteTextureInputText = new PsychUIInputText(objX, objY, 120, '');
@@ -2717,15 +3102,17 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		tab_group.add(gameOverLoopInputText);
 		tab_group.add(gameOverRetryInputText);
 		tab_group.add(noRGBCheckBox);
-		tab_group.add(vsliceSustainsCheckBox);
 
 		tab_group.add(new FlxText(noteTextureInputText.x, noteTextureInputText.y - 15, 100, 'Note Texture:'));
 		tab_group.add(new FlxText(noteSplashesInputText.x, noteSplashesInputText.y - 15, 120, 'Note Splashes Texture:'));
 		tab_group.add(noteTextureInputText);
 		tab_group.add(noteSplashesInputText);
+		tab_group.add(sustainModeDropDown);
 
 		tab_group.add(gameOverCharDropDown); //lowest priority to display properly
 	}
+
+	static inline var EVENT_STACK_ROWS:Int = 4;
 
 	var eventDropDown:PsychUIDropDownMenu;
 	var value1InputText:PsychUIInputText;
@@ -2733,149 +3120,553 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	var selectedEventText:FlxText;
 	var eventDescriptionText:FlxText;
 
+	var eventStackButtons:Array<PsychUIButton> = [];
+	var eventStackUpBtn:PsychUIButton;
+	var eventStackDownBtn:PsychUIButton;
+	var eventStackScroll:Int = 0;
+	var copiedSubEvents:Array<Array<String>> = [];
+	var _updatingEventUI:Bool = false;
+	var _lastHighlightedEvent:EventMetaNote = null;
+
 	var eventsList:Array<Array<String>>;
 	var curEventSelected:Int = 0;
+
+	function cloneSubEvents(src:Array<Array<String>>):Array<Array<String>>
+	{
+		var out:Array<Array<String>> = [];
+		if(src == null) return out;
+		for (ev in src)
+		{
+			if(ev == null) continue;
+			out.push([
+				ev[0] != null ? Std.string(ev[0]) : '',
+				ev[1] != null ? Std.string(ev[1]) : '',
+				ev[2] != null ? Std.string(ev[2]) : ''
+			]);
+		}
+		return out;
+	}
+
+	function setEventSubEvents(ev:EventMetaNote, list:Array<Array<String>>):Void
+	{
+		ev.events = list;
+		ev.songData[1] = list;
+		ev.updateEventText();
+	}
+
+	function getSelectedEventNotes():Array<EventMetaNote>
+	{
+		var list:Array<EventMetaNote> = [];
+		for (n in selectedNotes)
+			if(n != null && n.isEvent)
+				list.push(cast (n, EventMetaNote));
+		return list;
+	}
+
+	function findEventAtTime(time:Float):EventMetaNote
+	{
+		var idx:Int = findEventIndex(time - 1.0);
+		while(idx < events.length)
+		{
+			var ev:EventMetaNote = events[idx++];
+			if(ev == null) continue;
+			if(ev.strumTime > time + 1.0) break;
+			if(Math.abs(ev.strumTime - time) < 1.0) return ev;
+		}
+		return null;
+	}
+
+	function recordEventEdit(items:Array<Dynamic>, ?removedEvents:Array<EventMetaNote> = null, ?coalesceKey:String = null):Void
+	{
+		if(items == null || items.length == 0) return;
+
+		if(coalesceKey != null && currentUndo == 0 && undoActions.length > 0)
+		{
+			var top:UndoStruct = undoActions[0];
+			if(top != null && top.action == EDIT_EVENT && top.data.coalesceKey == coalesceKey)
+			{
+				var topItems:Array<Dynamic> = top.data.items;
+				if(topItems != null && topItems.length == items.length)
+				{
+					var same:Bool = true;
+					for (i in 0...items.length)
+						if(topItems[i].event != items[i].event) { same = false; break; }
+					if(same)
+					{
+						for (i in 0...items.length)
+							topItems[i].newEvents = items[i].newEvents;
+						return;
+					}
+				}
+			}
+		}
+
+		addUndoAction(EDIT_EVENT, {
+			items: items,
+			removedEvents: removedEvents,
+			coalesceKey: coalesceKey
+		});
+	}
+
+	function formatSubEventRow(idx:Int, ev:Array<String>, isActive:Bool):String
+	{
+		var name:String = (ev[0] != null && ev[0].length > 0) ? ev[0] : '(Empty)';
+		var v1:String = (ev[1] != null) ? ev[1] : '';
+		var v2:String = (ev[2] != null) ? ev[2] : '';
+		var vals:String = '';
+		if(v1.length > 0 && v2.length > 0) vals = ' [$v1 | $v2]';
+		else if(v1.length > 0) vals = ' [$v1]';
+		else if(v2.length > 0) vals = ' [| $v2]';
+		var line:String = (isActive ? '> ' : '  ') + '${idx + 1}. $name$vals';
+		if(line.length > 38) line = line.substr(0, 35) + '...';
+		return line;
+	}
+
+	function refreshEventStackUI():Void
+	{
+		if(eventStackButtons.length == 0) return;
+
+		var singleEv:EventMetaNote = (selectedNotes.length == 1 && selectedNotes[0].isEvent) ? cast (selectedNotes[0], EventMetaNote) : null;
+		if(singleEv == null)
+		{
+			for (btn in eventStackButtons)
+				btn.visible = btn.active = false;
+			if(eventStackUpBtn != null) eventStackUpBtn.visible = eventStackUpBtn.active = false;
+			if(eventStackDownBtn != null) eventStackDownBtn.visible = eventStackDownBtn.active = false;
+			return;
+		}
+
+		var total:Int = singleEv.events.length;
+		if(curEventSelected < eventStackScroll)
+			eventStackScroll = curEventSelected;
+		else if(curEventSelected >= eventStackScroll + EVENT_STACK_ROWS)
+			eventStackScroll = curEventSelected - EVENT_STACK_ROWS + 1;
+
+		var maxScroll:Int = total > EVENT_STACK_ROWS ? (total - EVENT_STACK_ROWS) : 0;
+		eventStackScroll = Std.int(FlxMath.bound(eventStackScroll, 0, maxScroll));
+
+		for (i in 0...EVENT_STACK_ROWS)
+		{
+			var btn:PsychUIButton = eventStackButtons[i];
+			var idx:Int = eventStackScroll + i;
+			if(idx < total)
+			{
+				var active:Bool = (idx == curEventSelected);
+				btn.visible = btn.active = true;
+				btn.text.text = formatSubEventRow(idx, singleEv.events[idx], active);
+				btn.normalStyle.bgColor = active ? 0xFF2B6CB0 : 0xFF3A3A3A;
+				btn.normalStyle.textColor = active ? FlxColor.WHITE : 0xFFE2E2E2;
+			}
+			else
+				btn.visible = btn.active = false;
+		}
+
+		var needScroll:Bool = total > EVENT_STACK_ROWS;
+		eventStackUpBtn.visible = eventStackUpBtn.active = needScroll;
+		eventStackDownBtn.visible = eventStackDownBtn.active = needScroll;
+	}
+
+	function addSubEventToSelected():Void
+	{
+		if(selectedNotes.length == 1 && selectedNotes[0].isEvent)
+		{
+			var ev:EventMetaNote = cast (selectedNotes[0], EventMetaNote);
+			var before = cloneSubEvents(ev.events);
+			var evName:String = (eventsList != null && eventsList.length > 0) ? eventsList[Std.int(Math.max(eventDropDown.selectedIndex, 0))][0] : '';
+			ev.events.push([evName, '', '']);
+			setEventSubEvents(ev, ev.events);
+			curEventSelected = ev.events.length - 1;
+			recordEventEdit([{event: ev, oldEvents: before, newEvents: cloneSubEvents(ev.events)}]);
+			updateSelectedEventText();
+		}
+		else if(!lockedEvents)
+		{
+			var secStart:Float = cachedSectionTimes[curSec];
+			var step:Float = (cachedSectionCrochets[curSec] / 4) / (curQuant / 16);
+			var targetTime:Float = secStart + Math.round((Conductor.songPosition - secStart) / step) * step;
+			var evName:String = (eventsList != null && eventsList.length > 0) ? eventsList[Std.int(Math.max(eventDropDown.selectedIndex, 0))][0] : '';
+
+			var existing:EventMetaNote = findEventAtTime(targetTime);
+			if(existing != null)
+			{
+				var before = cloneSubEvents(existing.events);
+				existing.events.push([evName, value1InputText.text, value2InputText.text]);
+				setEventSubEvents(existing, existing.events);
+				recordEventEdit([{event: existing, oldEvents: before, newEvents: cloneSubEvents(existing.events)}]);
+				resetSelectedNotes();
+				selectedNotes.push(existing);
+				curEventSelected = existing.events.length - 1;
+				onSelectNote();
+			}
+			else
+			{
+				var created:EventMetaNote = createEvent([targetTime, [[evName, value1InputText.text, value2InputText.text]]]);
+				events.insert(findEventIndex(targetTime), created);
+				resetSelectedNotes();
+				selectedNotes.push(created);
+				curEventSelected = 0;
+				addUndoAction(ADD_NOTE, {events: [created]});
+				onSelectNote();
+				softReloadNotes();
+			}
+		}
+	}
+
+	function removeSelectedSubEvent():Void
+	{
+		if(selectedNotes.length != 1 || !selectedNotes[0].isEvent)
+		{
+			showOutput('Select a single event cell first!', true);
+			return;
+		}
+		var ev:EventMetaNote = cast (selectedNotes[0], EventMetaNote);
+		if(ev.events.length > 1)
+		{
+			var before = cloneSubEvents(ev.events);
+			ev.events.splice(curEventSelected, 1);
+			curEventSelected = Std.int(FlxMath.bound(curEventSelected, 0, ev.events.length - 1));
+			setEventSubEvents(ev, ev.events);
+			recordEventEdit([{event: ev, oldEvents: before, newEvents: cloneSubEvents(ev.events)}]);
+			updateSelectedEventText();
+		}
+		else
+		{
+			selectedNotes.remove(ev);
+			events.remove(ev);
+			curRenderedNotes.remove(ev, true);
+			addUndoAction(DELETE_NOTE, {events: [ev]});
+			onSelectNote();
+		}
+	}
+
+	function moveSelectedSubEvent(dir:Int):Void
+	{
+		if(selectedNotes.length != 1 || !selectedNotes[0].isEvent) return;
+		var ev:EventMetaNote = cast (selectedNotes[0], EventMetaNote);
+		if(ev.events.length < 2) return;
+
+		var target:Int = curEventSelected + dir;
+		if(target < 0 || target >= ev.events.length) return;
+
+		var before = cloneSubEvents(ev.events);
+		var tmp = ev.events[curEventSelected];
+		ev.events[curEventSelected] = ev.events[target];
+		ev.events[target] = tmp;
+		curEventSelected = target;
+		setEventSubEvents(ev, ev.events);
+		recordEventEdit([{event: ev, oldEvents: before, newEvents: cloneSubEvents(ev.events)}]);
+		updateSelectedEventText();
+	}
+
+	function duplicateSelectedSubEvent():Void
+	{
+		if(selectedNotes.length != 1 || !selectedNotes[0].isEvent)
+		{
+			showOutput('Select a single event cell first!', true);
+			return;
+		}
+		var ev:EventMetaNote = cast (selectedNotes[0], EventMetaNote);
+		if(ev.events.length < 1) return;
+
+		var before = cloneSubEvents(ev.events);
+		var src = ev.events[curEventSelected];
+		var copy:Array<String> = [
+			src[0] != null ? src[0] : '',
+			src[1] != null ? src[1] : '',
+			src[2] != null ? src[2] : ''
+		];
+		ev.events.insert(curEventSelected + 1, copy);
+		curEventSelected++;
+		setEventSubEvents(ev, ev.events);
+		recordEventEdit([{event: ev, oldEvents: before, newEvents: cloneSubEvents(ev.events)}]);
+		updateSelectedEventText();
+		showOutput('Duplicated sub-event #${curEventSelected + 1}');
+	}
+
+	function copySelectedSubEvent(all:Bool):Void
+	{
+		if(selectedNotes.length != 1 || !selectedNotes[0].isEvent)
+		{
+			showOutput('Select a single event cell to copy!', true);
+			return;
+		}
+		var ev:EventMetaNote = cast (selectedNotes[0], EventMetaNote);
+		if(ev.events.length < 1) return;
+
+		if(all)
+		{
+			copiedSubEvents = cloneSubEvents(ev.events);
+			showOutput('Copied stack (${copiedSubEvents.length} events)');
+		}
+		else
+		{
+			var src = ev.events[curEventSelected];
+			copiedSubEvents = [[
+				src[0] != null ? src[0] : '',
+				src[1] != null ? src[1] : '',
+				src[2] != null ? src[2] : ''
+			]];
+			showOutput('Copied event: ${copiedSubEvents[0][0]}');
+		}
+	}
+
+	function pasteSubEvents():Void
+	{
+		if(copiedSubEvents.length == 0)
+		{
+			showOutput('Copy an event first!', true);
+			return;
+		}
+		var selEvs = getSelectedEventNotes();
+		if(selEvs.length > 0)
+		{
+			var items:Array<Dynamic> = [];
+			for (ev in selEvs)
+			{
+				var before = cloneSubEvents(ev.events);
+				for (sub in copiedSubEvents)
+					ev.events.push(sub.copy());
+				setEventSubEvents(ev, ev.events);
+				items.push({event: ev, oldEvents: before, newEvents: cloneSubEvents(ev.events)});
+			}
+			recordEventEdit(items);
+			if(selEvs.length == 1)
+				curEventSelected = selEvs[0].events.length - 1;
+			updateSelectedEventText();
+			showOutput('Pasted ${copiedSubEvents.length} sub-event(s) to ${selEvs.length} cell(s)');
+		}
+		else if(!lockedEvents)
+		{
+			var secStart:Float = cachedSectionTimes[curSec];
+			var step:Float = (cachedSectionCrochets[curSec] / 4) / (curQuant / 16);
+			var targetTime:Float = secStart + Math.round((Conductor.songPosition - secStart) / step) * step;
+
+			var existing:EventMetaNote = findEventAtTime(targetTime);
+			if(existing != null)
+			{
+				var before = cloneSubEvents(existing.events);
+				for (sub in copiedSubEvents)
+					existing.events.push(sub.copy());
+				setEventSubEvents(existing, existing.events);
+				recordEventEdit([{event: existing, oldEvents: before, newEvents: cloneSubEvents(existing.events)}]);
+				resetSelectedNotes();
+				selectedNotes.push(existing);
+				curEventSelected = existing.events.length - 1;
+				if(!uiHidden) mainBox.selectedName = 'Events';
+				onSelectNote();
+				showOutput('Added ${copiedSubEvents.length} sub-event(s) to cell');
+			}
+			else
+			{
+				var created:EventMetaNote = createEvent([targetTime, cloneSubEvents(copiedSubEvents)]);
+				events.insert(findEventIndex(targetTime), created);
+				resetSelectedNotes();
+				selectedNotes.push(created);
+				curEventSelected = created.events.length - 1;
+				addUndoAction(ADD_NOTE, {events: [created]});
+				if(!uiHidden) mainBox.selectedName = 'Events';
+				onSelectNote();
+				softReloadNotes();
+				showOutput('Placed ${copiedSubEvents.length} event(s) at playhead');
+			}
+		}
+	}
+
+	function replaceSelectedSubEvent():Void
+	{
+		if(copiedSubEvents.length == 0)
+		{
+			showOutput('Copy an event first!', true);
+			return;
+		}
+		var selEvs = getSelectedEventNotes();
+		if(selEvs.length == 0)
+		{
+			showOutput('Select an event cell to replace!', true);
+			return;
+		}
+		var items:Array<Dynamic> = [];
+		for (ev in selEvs)
+		{
+			var before = cloneSubEvents(ev.events);
+			if(copiedSubEvents.length > 1)
+				ev.events = cloneSubEvents(copiedSubEvents);
+			else
+			{
+				var idx:Int = (selEvs.length == 1) ? Std.int(FlxMath.bound(curEventSelected, 0, ev.events.length - 1)) : (ev.events.length - 1);
+				ev.events[idx] = copiedSubEvents[0].copy();
+			}
+			setEventSubEvents(ev, ev.events);
+			items.push({event: ev, oldEvents: before, newEvents: cloneSubEvents(ev.events)});
+		}
+		recordEventEdit(items);
+		updateSelectedEventText();
+		showOutput('Replaced event in ${selEvs.length} cell(s)');
+	}
+
+	function mergeSelectedEvents():Void
+	{
+		var selEvs = getSelectedEventNotes();
+		if(selEvs.length == 1)
+		{
+			var t:Float = selEvs[0].strumTime;
+			for (ev in events)
+				if(ev != null && ev != selEvs[0] && Math.abs(ev.strumTime - t) < 1.0)
+					selEvs.push(ev);
+		}
+		if(selEvs.length < 2)
+		{
+			showOutput('Select 2+ event cells to merge!', true);
+			return;
+		}
+
+		selEvs.sort(PlayState.sortByTime);
+		var target:EventMetaNote = selEvs[0];
+		var before = cloneSubEvents(target.events);
+		var removed:Array<EventMetaNote> = [];
+
+		for (i in 1...selEvs.length)
+		{
+			var other:EventMetaNote = selEvs[i];
+			for (sub in cloneSubEvents(other.events))
+				target.events.push(sub);
+			events.remove(other);
+			selectedNotes.remove(other);
+			curRenderedNotes.remove(other, true);
+			removed.push(other);
+		}
+
+		setEventSubEvents(target, target.events);
+		recordEventEdit([{event: target, oldEvents: before, newEvents: cloneSubEvents(target.events)}], removed);
+		resetSelectedNotes();
+		selectedNotes.push(target);
+		curEventSelected = target.events.length - 1;
+		onSelectNote();
+		softReloadNotes();
+		showOutput('Merged ${removed.length + 1} cells (${target.events.length} events)');
+	}
+
 	function addEventsTab()
 	{
 		var tab_group = mainBox.getTab('Events').menu;
 		var objX = 10;
-		var objY = 25;
+		var objY = 18;
+
+		function changeEventsField(val:String, fieldIdx:Int, keyTag:String)
+		{
+			if(_updatingEventUI) return;
+			var selEvs = getSelectedEventNotes();
+			if(selEvs.length == 0) return;
+
+			var items:Array<Dynamic> = [];
+			for (ev in selEvs)
+			{
+				var before = cloneSubEvents(ev.events);
+				var idx:Int = (selEvs.length == 1) ? Std.int(FlxMath.bound(curEventSelected, 0, ev.events.length - 1)) : (ev.events.length - 1);
+				ev.events[idx][fieldIdx] = val;
+				setEventSubEvents(ev, ev.events);
+				items.push({event: ev, oldEvents: before, newEvents: cloneSubEvents(ev.events)});
+			}
+			recordEventEdit(items, null, keyTag + '_' + curEventSelected);
+			refreshEventStackUI();
+		}
 
 		eventDropDown = new PsychUIDropDownMenu(objX, objY, [], function(id:Int, character:String)
 		{
 			var eventSelected:Array<String> = eventsList[id];
+			if(eventSelected == null) return;
 			var eventName:String = eventSelected[0];
 			var description:String = eventSelected[1];
-			eventDescriptionText.text = description;
-			if(selectedNotes.length > 1)
-			{
-				for (note in selectedNotes)
-				{
-					if(note == null || !note.isEvent) continue;
+			eventDescriptionText.text = description != null ? description : '';
+			changeEventsField(eventName, 0, 'name');
+		}, 126);
 
-					var event:EventMetaNote = cast (note, EventMetaNote);
-					event.events[event.events.length - 1][0] = eventName;
-					event.updateEventText();
-				}
-			}
-			else if(selectedNotes.length == 1 && selectedNotes[0].isEvent)
-			{
-				var event:EventMetaNote = cast (selectedNotes[0], EventMetaNote);
-				event.events[Std.int(FlxMath.bound(curEventSelected, 0, event.events.length - 1))][0] = eventName;
-				event.updateEventText();
-			}
-		});
-
-		function genericEventButton(func:EventMetaNote->Void)
-		{
-			if(selectedNotes.length == 1)
-			{
-				if(selectedNotes[0].isEvent)
-				{
-					var event:EventMetaNote = cast (selectedNotes[0], EventMetaNote);
-					func(event);
-					updateSelectedEventText();
-				}
-				else showOutput('Note selected must be an Event!', true);
-			}
-			else showOutput('You must select a single event to press this button.', true);
-		}
-
-		var objX2 = 140;
-		var removeButton:PsychUIButton = new PsychUIButton(objX2, objY, '-', function()
-		{
-			genericEventButton(function(event:EventMetaNote)
-			{
-				if(event.events.length > 1)
-				{
-					var selectedEvent = event.events[curEventSelected];
-					if(selectedEvent != null)
-					{
-						event.events.remove(selectedEvent);
-						event.updateEventText();
-						curEventSelected--;
-					}
-					else showOutput('No event is selected when you deleted it?? Weird.', true);
-				}
-				else
-				{
-					selectedNotes.remove(event);
-					events.remove(event);
-					curRenderedNotes.remove(event, true);
-					addUndoAction(DELETE_NOTE, {events: [event]});
-				}
-			});
-		}, 20);
-		var addButton:PsychUIButton = new PsychUIButton(objX2 + 30, objY, '+', function()
-		{
-			genericEventButton(function(event:EventMetaNote)
-			{
-				event.events.push([eventsList[Std.int(Math.max(eventDropDown.selectedIndex, 0))][0], value1InputText.text, value2InputText.text]);
-				event.updateEventText();
-				curEventSelected++;
-			});
-		}, 20);
-		var leftButton:PsychUIButton = new PsychUIButton(objX2 + 80, objY, '<', function()
-		{
-			genericEventButton(function(event:EventMetaNote) curEventSelected = FlxMath.wrap(curEventSelected - 1, 0, event.events.length - 1));
-		}, 20);
-		var rightButton:PsychUIButton = new PsychUIButton(objX2 + 110, objY, '>', function()
-		{
-			genericEventButton(function(event:EventMetaNote) curEventSelected = FlxMath.wrap(curEventSelected + 1, 0, event.events.length - 1));
-		}, 20);
-		removeButton.normalStyle.bgColor = FlxColor.RED;
-		removeButton.normalStyle.textColor = FlxColor.WHITE;
+		var addButton:PsychUIButton = new PsychUIButton(162, objY, '+', addSubEventToSelected, 22);
 		addButton.normalStyle.bgColor = FlxColor.GREEN;
 		addButton.normalStyle.textColor = FlxColor.WHITE;
 
-		selectedEventText = new FlxText(150, objY + 30, 150, '');
-		selectedEventText.visible = false;
+		var removeButton:PsychUIButton = new PsychUIButton(187, objY, '-', removeSelectedSubEvent, 22);
+		removeButton.normalStyle.bgColor = FlxColor.RED;
+		removeButton.normalStyle.textColor = FlxColor.WHITE;
 
-		function changeEventsValue(str:String, n:Int)
+		var upButton:PsychUIButton = new PsychUIButton(212, objY, '^', function() moveSelectedSubEvent(-1), 20);
+		var downButton:PsychUIButton = new PsychUIButton(235, objY, 'v', function() moveSelectedSubEvent(1), 20);
+		var dupButton:PsychUIButton = new PsychUIButton(258, objY, 'Dup', duplicateSelectedSubEvent, 32);
+		var mergeButton:PsychUIButton = new PsychUIButton(293, objY, 'Mrg', mergeSelectedEvents, 28);
+
+		selectedEventText = new FlxText(objX, 46, 95, 'New Event');
+
+		var copySubBtn:PsychUIButton = new PsychUIButton(106, 43, 'Copy', function() copySelectedSubEvent(false), 44);
+		var copyAllBtn:PsychUIButton = new PsychUIButton(153, 43, 'CpAll', function() copySelectedSubEvent(true), 48);
+		var pasteSubBtn:PsychUIButton = new PsychUIButton(204, 43, 'Paste+', pasteSubEvents, 56);
+		var replaceSubBtn:PsychUIButton = new PsychUIButton(263, 43, 'Repl', replaceSelectedSubEvent, 58);
+
+		eventStackButtons = [];
+		for (i in 0...EVENT_STACK_ROWS)
 		{
-			if(selectedNotes.length > 1)
+			var slotIdx:Int = i;
+			var rowBtn:PsychUIButton = new PsychUIButton(objX, 68 + i * 19, '', function()
 			{
-				for (note in selectedNotes)
+				if(selectedNotes.length != 1 || !selectedNotes[0].isEvent) return;
+				var ev:EventMetaNote = cast (selectedNotes[0], EventMetaNote);
+				var targetIdx:Int = eventStackScroll + slotIdx;
+				if(targetIdx >= 0 && targetIdx < ev.events.length)
 				{
-					if(note == null || !note.isEvent) continue;
-
-					var event:EventMetaNote = cast (note, EventMetaNote);
-					event.events[event.events.length - 1][n] = str;
-					event.updateEventText();
+					curEventSelected = targetIdx;
+					updateSelectedEventText();
 				}
-			}
-			else if(selectedNotes.length == 1 && selectedNotes[0].isEvent)
-			{
-				var event:EventMetaNote = cast (selectedNotes[0], EventMetaNote);
-				event.events[Std.int(FlxMath.bound(curEventSelected, 0, event.events.length - 1))][n] = str;
-				event.updateEventText();
-			}
+			}, 292);
+			rowBtn.resize(292, 18);
+			rowBtn.text.alignment = LEFT;
+			rowBtn.visible = rowBtn.active = false;
+			eventStackButtons.push(rowBtn);
+			tab_group.add(rowBtn);
 		}
 
-		objY += 70;
-		value1InputText = new PsychUIInputText(objX, objY, 120, '', 8);
-		value1InputText.onChange = function(old:String, cur:String) changeEventsValue(cur, 1);
-		value2InputText = new PsychUIInputText(objX + 150, objY, 120, '', 8);
-		value2InputText.onChange = function(old:String, cur:String) changeEventsValue(cur, 2);
+		eventStackUpBtn = new PsychUIButton(304, 68, '^', function()
+		{
+			eventStackScroll = Std.int(Math.max(0, eventStackScroll - 1));
+			refreshEventStackUI();
+		}, 17);
+		eventStackUpBtn.resize(17, 36);
+		eventStackUpBtn.visible = eventStackUpBtn.active = false;
 
-		objY += 40;
-		eventDescriptionText = new FlxText(objX, objY, 280, defaultEvents[0][1]);
+		eventStackDownBtn = new PsychUIButton(304, 106, 'v', function()
+		{
+			eventStackScroll++;
+			refreshEventStackUI();
+		}, 17);
+		eventStackDownBtn.resize(17, 36);
+		eventStackDownBtn.visible = eventStackDownBtn.active = false;
 
-		tab_group.add(new FlxText(eventDropDown.x, eventDropDown.y - 15, 80, 'Event:'));
-		tab_group.add(new FlxText(value1InputText.x, value1InputText.y - 15, 80, 'Value 1:'));
-		tab_group.add(new FlxText(value2InputText.x, value2InputText.y - 15, 80, 'Value 2:'));
+		value1InputText = new PsychUIInputText(objX, 163, 150, '', 8);
+		value1InputText.onChange = function(old:String, cur:String) changeEventsField(cur, 1, 'v1');
+		value2InputText = new PsychUIInputText(170, 163, 150, '', 8);
+		value2InputText.onChange = function(old:String, cur:String) changeEventsField(cur, 2, 'v2');
 
-		tab_group.add(removeButton);
+		eventDescriptionText = new FlxText(objX, 188, 310, defaultEvents[0][1]);
+
+		tab_group.add(new FlxText(objX, 4, 80, 'Event:'));
+		tab_group.add(new FlxText(value1InputText.x, value1InputText.y - 14, 80, 'Value 1:'));
+		tab_group.add(new FlxText(value2InputText.x, value2InputText.y - 14, 80, 'Value 2:'));
+
 		tab_group.add(addButton);
-		tab_group.add(leftButton);
-		tab_group.add(rightButton);
+		tab_group.add(removeButton);
+		tab_group.add(upButton);
+		tab_group.add(downButton);
+		tab_group.add(dupButton);
+		tab_group.add(mergeButton);
 		tab_group.add(selectedEventText);
-
+		tab_group.add(copySubBtn);
+		tab_group.add(copyAllBtn);
+		tab_group.add(pasteSubBtn);
+		tab_group.add(replaceSubBtn);
+		tab_group.add(eventStackUpBtn);
+		tab_group.add(eventStackDownBtn);
 		tab_group.add(value1InputText);
 		tab_group.add(value2InputText);
 		tab_group.add(eventDescriptionText);
-		
-		tab_group.add(eventDropDown); //lowest priority to display properly
+		tab_group.add(eventDropDown);
 	}
 
 	var curLineSelected:Int = 0;
@@ -3230,7 +4021,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				{
 					for (note in selectedNotes)
 					{
-						if(note == null && !note.isEvent) continue;
+						if(note == null || note.isEvent) continue;
 						note.setSustainLength(note.sustainLength + (susLengthStepper.value - susLengthLastVal), Conductor.stepCrochet, curZoom);
 					}
 				}
@@ -3323,7 +4114,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			}
 
 			var nextSectionTime:Null<Float> = cachedSectionTimes[curSec - secOff + 1];
-			if(nextSectionTime == null) Math.POSITIVE_INFINITY;
+			if(nextSectionTime == null) nextSectionTime = Math.POSITIVE_INFINITY;
 
 			var notesCopyNum:Int = 0;
 			if(affectNotes.checked)
@@ -5286,7 +6077,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 								changedSelected = true;
 							}
 							notes.remove(n);
-							note.destroy();
+							n.destroy();
 						}
 					}
 					if(changedSelected) onSelectNote();
@@ -5311,13 +6102,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		
 		for (event in events)
 		{
-			var secNum:Int = 0;
-			for (time in cachedSectionTimes)
-			{
-				if(time > event.strumTime) break;
-				secNum++;
-			}
-			positionNoteYOnTime(event, secNum);
+			positionNoteYOnTime(event, findSectionAtTime(event.strumTime));
 		}
 		
 		var time:Float = FlxMath.remapToRange(gridLerp, 0, 1, cachedSectionTimes[curSec], cachedSectionTimes[curSec + 1]);
@@ -5413,7 +6198,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		ClientPrefs.toggleVolumeKeys(true);
 		super.closeSubState();
 		upperBox.isMinimized = true;
-		upperBox.visible = mainBox.visible = infoBox.visible = true;
+		upperBox.visible = mainBox.visible = infoBox.visible = !uiHidden;
 		upperBox.bg.visible = false;
 		updateAudioVolume();
 	}
@@ -5444,6 +6229,9 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 		MetaNote.noteTypeTexts = [];
 		fileDialog.destroy();
+		mainBoxPosition.put(); 
+		infoBoxPosition.put(); 
+		selectionStart.put();
 		super.destroy();
 	}
 
@@ -5542,7 +6330,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		if(currentUndo > 0) undoActions = undoActions.slice(currentUndo);
 		currentUndo = 0;
 		undoActions.insert(0, {action: action, data: data});
-		while(undoActions.length > 15)
+		while(undoActions.length > 50)
 		{
 			var lastAction:UndoStruct = undoActions.pop();
 			if(lastAction != null)
@@ -5555,6 +6343,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 					case MOVE_NOTE:
 						destroyFromArr(lastAction.data.originalNotes);
 						destroyFromArr(lastAction.data.originalEvents);
+					case EDIT_EVENT:
+						destroyFromArr(lastAction.data.removedEvents);
 					default:
 				}
 			}
@@ -5588,6 +6378,28 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				selectedNotes = action.data.old;
 				if(lockedEvents) selectedNotes = selectedNotes.filter((note:MetaNote) -> !note.isEvent);
 				onSelectNote();
+
+			case EDIT_EVENT:
+				var items:Array<Dynamic> = action.data.items;
+				if(items != null)
+				{
+					for (it in items)
+					{
+						var ev:EventMetaNote = it.event;
+						if(ev != null)
+							setEventSubEvents(ev, cloneSubEvents(it.oldEvents));
+					}
+				}
+				var rem:Array<EventMetaNote> = action.data.removedEvents;
+				if(rem != null && rem.length > 0)
+				{
+					for (ev in rem)
+						if(ev != null && !events.contains(ev))
+							events.push(ev);
+					events.sort(PlayState.sortByTime);
+					softReloadNotes();
+				}
+				updateSelectedEventText();
 		}
 		showOutput('Undo #${currentUndo+1}: ${action.action}');
 		FlxG.sound.play(Paths.sound('scrollMenu'), 0.4);
@@ -5621,6 +6433,29 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				selectedNotes = action.data.current;
 				if(lockedEvents) selectedNotes = selectedNotes.filter((note:MetaNote) -> !note.isEvent);
 				onSelectNote();
+				
+			case EDIT_EVENT:
+				var items:Array<Dynamic> = action.data.items;
+				if(items != null)
+				{
+					for (it in items)
+					{
+						var ev:EventMetaNote = it.event;
+						if(ev != null)
+							setEventSubEvents(ev, cloneSubEvents(it.newEvents));
+					}
+				}
+				var rem:Array<EventMetaNote> = action.data.removedEvents;
+				if(rem != null && rem.length > 0)
+				{
+					for (ev in rem)
+					{
+						events.remove(ev);
+						selectedNotes.remove(ev);
+					}
+					softReloadNotes();
+				}
+				updateSelectedEventText();
 		}
 		showOutput('Redo #${currentUndo+1}: ${action.action}');
 		FlxG.sound.play(Paths.sound('scrollMenu'), 0.4);
@@ -5703,9 +6538,12 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	{
 		for (act in undoActions)
 		{
+			if(act.action == EDIT_EVENT) continue;
 			for (field in Reflect.fields(act.data))
 			{
-				var fld:Array<MetaNote> = cast Reflect.field(act.data, field);
+				var raw:Dynamic = Reflect.field(act.data, field);
+				if(!Std.isOfType(raw, Array)) continue;
+				var fld:Array<MetaNote> = cast raw;
 				if(fld != null && fld.length > 0)
 					for (num => actNote in fld)
 						if(actNote == oldNote)
@@ -5843,7 +6681,6 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		if (steps == null) steps = 1280;
 
 		var samplesPerRow:Float = samples / steps;
-		var samplesPerRowI:Int = Std.int(samplesPerRow);
 		var gotIndex:Int = 0;
 
 		var lmin:Float = 0;
@@ -5851,7 +6688,6 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		var rmin:Float = 0;
 		var rmax:Float = 0;
 		var rows:Float = 0;
-		var v1:Bool = false;
 
 		if (array == null) array = [[[0], [0]], [[0], [0]]];
 
@@ -5890,10 +6726,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				}
 			}
 
-			v1 = samplesPerRowI > 0 ? (index % samplesPerRowI == 0) : false;
-			while (v1)
+			while (samplesPerRow > 0 && rows >= samplesPerRow)
 			{
-				v1 = false;
 				rows -= samplesPerRow;
 				gotIndex++;
 
@@ -5922,7 +6756,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 					else array[1][0][gotIndex - 1] += lRMin;
 
 					if (gotIndex > array[1][1].length) array[1][1].push(lRMax);
-					else array[1][1][gotIndex - 1] += rRMax;
+					else array[1][1][gotIndex - 1] += lRMax;
 				}
 
 				lmin = lmax = rmin = rmax = 0;

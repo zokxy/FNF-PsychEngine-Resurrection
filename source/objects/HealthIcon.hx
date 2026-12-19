@@ -23,42 +23,48 @@ class HealthIcon extends FlxSprite
 	}
 
 	private var iconOffsets:Array<Float> = [0, 0];
-	public function changeIcon(char:String, ?allowGPU:Bool = true) {
-		if(this.char != char) {
-			var name:String = 'icons/' + char;
-			if(!Paths.fileExists('images/' + name + '.png', IMAGE)) name = 'icons/icon-' + char; //Older versions of psych engine's support
-			if(!Paths.fileExists('images/' + name + '.png', IMAGE)) name = 'icons/icon-face'; //Prevents crash from missing icon
-			
-			var graphic = Paths.image(name, allowGPU);
-			var iSize:Float = Math.round(graphic.width / graphic.height);
-			loadGraphic(graphic, true, Math.floor(graphic.width / iSize), Math.floor(graphic.height));
-			iconOffsets[0] = (width - 150) / iSize;
-			iconOffsets[1] = (height - 150) / iSize;
-			updateHitbox();
+	public function changeIcon(char:String, ?allowGPU:Bool = true)
+	{
+		if (char == null || char.length == 0) char = 'face';
+		if (this.char == char) return;
 
-			animation.add(char, [for(i in 0...frames.frames.length) i], 0, false, isPlayer);
-			animation.play(char);
-			this.char = char;
+		var name:String = 'icons/' + char;
+		if (!Paths.fileExists('images/' + name + '.png', IMAGE)) name = 'icons/icon-' + char;
+		if (!Paths.fileExists('images/' + name + '.png', IMAGE)) name = 'icons/icon-face';
 
-			if(char.endsWith('-pixel'))
-				antialiasing = false;
-			else
-				antialiasing = ClientPrefs.data.antialiasing;
-		}
+		var graphic = Paths.image(name, allowGPU);
+		if (graphic == null || graphic.width <= 0 || graphic.height <= 0) return;
+
+		var iSize:Float = Math.max(1, Math.round(graphic.width / graphic.height));
+		var frameW:Int = Std.int(Math.max(1, Math.floor(graphic.width / iSize)));
+		var frameH:Int = Std.int(Math.max(1, Math.floor(graphic.height)));
+
+		if (this.char.length > 0 && animation.exists(this.char))
+			animation.remove(this.char);
+
+		loadGraphic(graphic, true, frameW, frameH);
+		iconOffsets[0] = (width - 150) / iSize;
+		iconOffsets[1] = (height - 150) / iSize;
+		updateHitbox();
+
+		animation.add(char, [for (i in 0...frames.frames.length) i], 0, false, isPlayer);
+		animation.play(char);
+		this.char = char;
+
+		antialiasing = char.endsWith('-pixel') ? false : ClientPrefs.data.antialiasing;
 	}
 
 	public var autoAdjustOffset:Bool = true;
 	override function updateHitbox()
 	{
 		super.updateHitbox();
-		if(autoAdjustOffset)
+		if (autoAdjustOffset)
 		{
 			offset.x = iconOffsets[0];
 			offset.y = iconOffsets[1];
 		}
 	}
 
-	public function getCharacter():String {
+	inline public function getCharacter():String
 		return char;
-	}
 }

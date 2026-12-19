@@ -1,19 +1,12 @@
 package states;
 
-import backend.WeekData;
 import backend.Mods;
 
-import flixel.FlxBasic;
 import flixel.graphics.FlxGraphic;
-import flash.geom.Rectangle;
-import haxe.Json;
-
 import flixel.util.FlxSpriteUtil;
-import objects.AttachedSprite;
 import options.ModSettingsSubState;
 
 import openfl.display.BitmapData;
-import lime.utils.Assets;
 
 class ModsMenuState extends MusicBeatState
 {
@@ -26,7 +19,6 @@ class ModsMenuState extends MusicBeatState
 
 	var bgList:FlxSprite;
 	var buttonReload:MenuButton;
-	//var buttonModFolder:MenuButton;
 	var buttonEnableAll:MenuButton;
 	var buttonDisableAll:MenuButton;
 	var buttons:Array<MenuButton> = [];
@@ -38,9 +30,9 @@ class ModsMenuState extends MusicBeatState
 
 	var modsGroup:FlxTypedGroup<ModItem>;
 	var curSelectedMod:Int = 0;
-	
+
 	var hoveringOnMods:Bool = true;
-	var curSelectedButton:Int = 0; ///-1 = Enable/Disable All, -2 = Reload
+	var curSelectedButton:Int = 0;
 	var modNameInitialY:Float = 0;
 
 	var noModsSine:Float = 0;
@@ -48,11 +40,13 @@ class ModsMenuState extends MusicBeatState
 
 	var _lastControllerMode:Bool = false;
 	var startMod:String = null;
+
 	public function new(startMod:String = null)
 	{
 		this.startMod = startMod;
 		super();
 	}
+
 	override function create()
 	{
 		Paths.clearStoredMemory();
@@ -63,27 +57,28 @@ class ModsMenuState extends MusicBeatState
 		Mods.loadTopMod();
 
 		#if DISCORD_ALLOWED
-		// Updating Discord Rich Presence
 		DiscordClient.changePresence("In the Menus", null);
 		#end
 
 		bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
 		bg.color = 0xFF665AFF;
 		bg.antialiasing = ClientPrefs.data.antialiasing;
+		bg.active = false;
 		add(bg);
 		bg.screenCenter();
 
 		bgList = FlxSpriteUtil.drawRoundRect(new FlxSprite(40, 40).makeGraphic(340, 440, FlxColor.TRANSPARENT), 0, 0, 340, 440, 15, 15, FlxColor.BLACK);
 		bgList.alpha = 0.6;
+		bgList.active = false;
 
 		modsGroup = new FlxTypedGroup<ModItem>();
 
 		for (i => mod in modsList.all)
 		{
-			if(startMod == mod) curSelectedMod = i;
+			if (startMod == mod) curSelectedMod = i;
 
 			var modItem:ModItem = new ModItem(mod);
-			if(modsList.disabled.contains(mod))
+			if (modsList.disabled.contains(mod))
 			{
 				modItem.icon.color = 0xFFFF6666;
 				modItem.text.color = FlxColor.GRAY;
@@ -92,38 +87,29 @@ class ModsMenuState extends MusicBeatState
 		}
 
 		var mod:ModItem = modsGroup.members[curSelectedMod];
-		if(mod != null) bg.color = mod.bgColor;
+		if (mod != null) bg.color = mod.bgColor;
 
-		//
 		var buttonX = bgList.x;
 		var buttonWidth = Std.int(bgList.width);
 		var buttonHeight = 80;
 
 		buttonReload = new MenuButton(buttonX, bgList.y + bgList.height + 20, buttonWidth, buttonHeight, Language.getPhrase('reload_button', 'RELOAD'), reload);
 		add(buttonReload);
-		
-		var myY = buttonReload.y + buttonReload.bg.height + 20;
-		/*buttonModFolder = new MenuButton(buttonX, myY, buttonWidth, buttonHeight, "MODS FOLDER", function() {
-			var modFolder = Paths.mods();
-			if(!FileSystem.exists(modFolder))
-			{
-				trace('created missing folder');
-				FileSystem.createDirectory(modFolder);
-			}
-			CoolUtil.openFolder(modFolder);
-		});
-		add(buttonModFolder);*/
 
-		buttonEnableAll = new MenuButton(buttonX, myY, buttonWidth, buttonHeight, Language.getPhrase('enable_all_button', 'ENABLE ALL'), function() {
+		var myY = buttonReload.y + buttonReload.bg.height + 20;
+
+		buttonEnableAll = new MenuButton(buttonX, myY, buttonWidth, buttonHeight, Language.getPhrase('enable_all_button', 'ENABLE ALL'), function()
+		{
 			buttonEnableAll.ignoreCheck = false;
 			for (mod in modsGroup.members)
 			{
-				if(modsList.disabled.contains(mod.folder))
+				if (modsList.disabled.contains(mod.folder))
 				{
 					modsList.disabled.remove(mod.folder);
 					modsList.enabled.push(mod.folder);
 					mod.icon.color = FlxColor.WHITE;
 					mod.text.color = FlxColor.WHITE;
+					if (mod.mustRestart) waitingToRestart = true;
 				}
 			}
 			updateModDisplayData();
@@ -131,19 +117,21 @@ class ModsMenuState extends MusicBeatState
 			FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
 		});
 		buttonEnableAll.bg.color = FlxColor.GREEN;
-		buttonEnableAll.focusChangeCallback = function(focus:Bool) if(!focus) buttonEnableAll.bg.color = FlxColor.GREEN;
+		buttonEnableAll.focusChangeCallback = function(focus:Bool) if (!focus) buttonEnableAll.bg.color = FlxColor.GREEN;
 		add(buttonEnableAll);
 
-		buttonDisableAll = new MenuButton(buttonX, myY, buttonWidth, buttonHeight, Language.getPhrase('disable_all_button', 'DISABLE ALL'), function() {
+		buttonDisableAll = new MenuButton(buttonX, myY, buttonWidth, buttonHeight, Language.getPhrase('disable_all_button', 'DISABLE ALL'), function()
+		{
 			buttonDisableAll.ignoreCheck = false;
 			for (mod in modsGroup.members)
 			{
-				if(modsList.enabled.contains(mod.folder))
+				if (modsList.enabled.contains(mod.folder))
 				{
 					modsList.enabled.remove(mod.folder);
 					modsList.disabled.push(mod.folder);
 					mod.icon.color = 0xFFFF6666;
 					mod.text.color = FlxColor.GRAY;
+					if (mod.mustRestart) waitingToRestart = true;
 				}
 			}
 			updateModDisplayData();
@@ -151,18 +139,18 @@ class ModsMenuState extends MusicBeatState
 			FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
 		});
 		buttonDisableAll.bg.color = 0xFFFF6666;
-		buttonDisableAll.focusChangeCallback = function(focus:Bool) if(!focus) buttonDisableAll.bg.color = 0xFFFF6666;
+		buttonDisableAll.focusChangeCallback = function(focus:Bool) if (!focus) buttonDisableAll.bg.color = 0xFFFF6666;
 		add(buttonDisableAll);
 		checkToggleButtons();
 
-		if(modsList.all.length < 1)
+		if (modsList.all.length < 1)
 		{
 			buttonDisableAll.visible = buttonDisableAll.enabled = false;
 			buttonEnableAll.visible = true;
 
 			var myX = bgList.x + bgList.width + 20;
 			noModsTxt = new FlxText(myX, 0, FlxG.width - myX - 20, Language.getPhrase('no_mods_installed', 'NO MODS INSTALLED\nPRESS BACK TO EXIT OR INSTALL A MOD'), 48);
-			if(FlxG.random.bool(0.1)) noModsTxt.text += '\nBITCH.'; //meanie
+			if (FlxG.random.bool(0.1)) noModsTxt.text += '\nBITCH.';
 			noModsTxt.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 			noModsTxt.borderSize = 2;
 			add(noModsTxt);
@@ -176,10 +164,10 @@ class ModsMenuState extends MusicBeatState
 			changeSelectedMod();
 			return super.create();
 		}
-		//
 
 		bgTitle = FlxSpriteUtil.drawRoundRectComplex(new FlxSprite(bgList.x + bgList.width + 20, 40).makeGraphic(840, 180, FlxColor.TRANSPARENT), 0, 0, 840, 180, 15, 15, 0, 0, FlxColor.BLACK);
 		bgTitle.alpha = 0.6;
+		bgTitle.active = false;
 		add(bgTitle);
 
 		icon = new FlxSprite(bgTitle.x + 15, bgTitle.y + 15);
@@ -192,133 +180,137 @@ class ModsMenuState extends MusicBeatState
 
 		bgDescription = FlxSpriteUtil.drawRoundRectComplex(new FlxSprite(bgTitle.x, bgTitle.y + 200).makeGraphic(840, 450, FlxColor.TRANSPARENT), 0, 0, 840, 450, 0, 0, 15, 15, FlxColor.BLACK);
 		bgDescription.alpha = 0.6;
+		bgDescription.active = false;
 		add(bgDescription);
-		
+
 		modDesc = new FlxText(bgDescription.x + 15, bgDescription.y + 15, bgDescription.width - 30, "", 24);
 		modDesc.setFormat(Paths.font("vcr.ttf"), 24, FlxColor.WHITE, LEFT);
+		modDesc.active = false;
 		add(modDesc);
 
 		var myHeight = 100;
 		modRestartText = new FlxText(bgDescription.x + 15, bgDescription.y + bgDescription.height - myHeight - 25, bgDescription.width - 30, Language.getPhrase('mod_restart', '* Moving or Toggling On/Off this Mod will restart the game.'), 16);
 		modRestartText.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, RIGHT);
+		modRestartText.active = false;
 		add(modRestartText);
 
 		bgButtons = FlxSpriteUtil.drawRoundRectComplex(new FlxSprite(bgDescription.x, bgDescription.y + bgDescription.height - myHeight).makeGraphic(840, myHeight, FlxColor.TRANSPARENT), 0, 0, 840, myHeight, 0, 0, 15, 15, FlxColor.WHITE);
 		bgButtons.color = FlxColor.BLACK;
 		bgButtons.alpha = 0.2;
+		bgButtons.active = false;
 		add(bgButtons);
 
 		var buttonsX = bgButtons.x + 320;
 		var buttonsY = bgButtons.y + 10;
 
-		var button = new MenuButton(buttonsX, buttonsY, 80, 80, Paths.image('modsMenuButtons'), function() moveModToPosition(0), 54, 54); //Move to the top
-		button.icon.animation.add('icon', [0]);
-		button.icon.animation.play('icon', true);
-		add(button);
-		buttons.push(button);
-		
-		var button = new MenuButton(buttonsX + 100, buttonsY, 80, 80, Paths.image('modsMenuButtons'), function() moveModToPosition(curSelectedMod - 1), 54, 54); //Move up
-		button.icon.animation.add('icon', [1]);
-		button.icon.animation.play('icon', true);
-		add(button);
-		buttons.push(button);
-		
-		var button = new MenuButton(buttonsX + 200, buttonsY, 80, 80, Paths.image('modsMenuButtons'), function() moveModToPosition(curSelectedMod + 1), 54, 54); //Move down
-		button.icon.animation.add('icon', [2]);
-		button.icon.animation.play('icon', true);
-		add(button);
-		buttons.push(button);
-		
-		if(modsList.all.length < 2)
+		var btnTop = new MenuButton(buttonsX, buttonsY, 80, 80, Paths.image('modsMenuButtons'), function() moveModToPosition(0), 54, 54);
+		btnTop.icon.animation.add('icon', [0]);
+		btnTop.icon.animation.play('icon', true);
+		add(btnTop);
+		buttons.push(btnTop);
+
+		var btnUp = new MenuButton(buttonsX + 100, buttonsY, 80, 80, Paths.image('modsMenuButtons'), function() moveModToPosition(curSelectedMod - 1), 54, 54);
+		btnUp.icon.animation.add('icon', [1]);
+		btnUp.icon.animation.play('icon', true);
+		add(btnUp);
+		buttons.push(btnUp);
+
+		var btnDown = new MenuButton(buttonsX + 200, buttonsY, 80, 80, Paths.image('modsMenuButtons'), function() moveModToPosition(curSelectedMod + 1), 54, 54);
+		btnDown.icon.animation.add('icon', [2]);
+		btnDown.icon.animation.play('icon', true);
+		add(btnDown);
+		buttons.push(btnDown);
+
+		if (modsList.all.length < 2)
 		{
-			for (button in buttons)
-				button.enabled = false;
+			for (btn in buttons)
+				btn.enabled = false;
 		}
 
-		settingsButton = new MenuButton(buttonsX + 300, buttonsY, 80, 80, Paths.image('modsMenuButtons'), function() //Settings
+		settingsButton = new MenuButton(buttonsX + 300, buttonsY, 80, 80, Paths.image('modsMenuButtons'), function()
 		{
 			var curMod:ModItem = modsGroup.members[curSelectedMod];
-			if(curMod != null && curMod.settings != null && curMod.settings.length > 0)
-			{
+			if (curMod != null && curMod.settings != null && curMod.settings.length > 0)
 				openSubState(new ModSettingsSubState(curMod.settings, curMod.folder, curMod.name));
-			}
 		}, 54, 54);
-
 		settingsButton.icon.animation.add('icon', [3]);
 		settingsButton.icon.animation.play('icon', true);
 		add(settingsButton);
 		buttons.push(settingsButton);
 
-		if(modsGroup.members[curSelectedMod].settings == null || modsGroup.members[curSelectedMod].settings.length < 1)
+		if (modsGroup.members[curSelectedMod].settings == null || modsGroup.members[curSelectedMod].settings.length < 1)
 			settingsButton.enabled = false;
 
-		var button = new MenuButton(buttonsX + 400, buttonsY, 80, 80, Paths.image('modsMenuButtons'), function() //On/Off
+		var toggleBtn = new MenuButton(buttonsX + 400, buttonsY, 80, 80, Paths.image('modsMenuButtons'), toggleCurrentMod, 54, 54);
+		toggleBtn.icon.animation.add('icon', [4]);
+		toggleBtn.icon.animation.play('icon', true);
+		add(toggleBtn);
+		buttons.push(toggleBtn);
+		toggleBtn.focusChangeCallback = function(focus:Bool)
 		{
-			var curMod:ModItem = modsGroup.members[curSelectedMod];
-			var mod:String = curMod.folder;
-			if(!modsList.disabled.contains(mod)) //Enable
-			{
-				modsList.enabled.remove(mod);
-				modsList.disabled.push(mod);
-			}
-			else //Disable
-			{
-				modsList.disabled.remove(mod);
-				modsList.enabled.push(mod);
-			}
-			curMod.icon.color = modsList.disabled.contains(mod) ? 0xFFFF6666 : FlxColor.WHITE;
-			curMod.text.color = modsList.disabled.contains(mod) ? FlxColor.GRAY : FlxColor.WHITE;
-
-			if(curMod.mustRestart) waitingToRestart = true;
-			updateModDisplayData();
-			checkToggleButtons();
-			FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
-		}, 54, 54);
-		button.icon.animation.add('icon', [4]);
-		button.icon.animation.play('icon', true);
-		add(button);
-		buttons.push(button);
-		button.focusChangeCallback = function(focus:Bool) {
-			if(!focus)
-				button.bg.color = modsList.enabled.contains(modsGroup.members[curSelectedMod].folder) ? FlxColor.GREEN : 0xFFFF6666;
+			if (!focus)
+				toggleBtn.bg.color = modsList.enabled.contains(modsGroup.members[curSelectedMod].folder) ? FlxColor.GREEN : 0xFFFF6666;
 		};
 
-		if(modsList.all.length < 1)
-		{
-			for (btn in buttons) btn.enabled = false;
-			button.focusChangeCallback = null;
-		}
-		
+		var hintTxt:FlxText = new FlxText(bgButtons.x + 15, bgButtons.y + 30, 295, 'Space: Toggle | Q/E: Move\nF: Open Mods Folder', 14);
+		hintTxt.setFormat(Paths.font("vcr.ttf"), 14, FlxColor.WHITE, LEFT, OUTLINE_FAST, FlxColor.BLACK);
+		hintTxt.alpha = 0.7;
+		hintTxt.active = false;
+		add(hintTxt);
+
 		add(bgList);
 		add(modsGroup);
 		_lastControllerMode = controls.controllerMode;
 
-		changeSelectedMod();
+		changeSelectedMod(0, false, false);
 		super.create();
 	}
-	
+
+	function toggleCurrentMod():Void
+	{
+		var curMod:ModItem = modsGroup.members[curSelectedMod];
+		if (curMod == null) return;
+		var mod:String = curMod.folder;
+		if (!modsList.disabled.contains(mod))
+		{
+			modsList.enabled.remove(mod);
+			modsList.disabled.push(mod);
+		}
+		else
+		{
+			modsList.disabled.remove(mod);
+			modsList.enabled.push(mod);
+		}
+		var disabled:Bool = modsList.disabled.contains(mod);
+		curMod.icon.color = disabled ? 0xFFFF6666 : FlxColor.WHITE;
+		curMod.text.color = disabled ? FlxColor.GRAY : FlxColor.WHITE;
+
+		if (curMod.mustRestart) waitingToRestart = true;
+		updateModDisplayData();
+		checkToggleButtons();
+		FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
+	}
+
 	var nextAttempt:Float = 1;
 	var holdingMod:Bool = false;
-	var mouseOffsets:FlxPoint = new FlxPoint();
+	var mouseOffsets:FlxPoint = FlxPoint.get();
 	var holdingElapsed:Float = 0;
 	var gottaClickAgain:Bool = false;
-
 	var holdTime:Float = 0;
 
 	override function update(elapsed:Float)
 	{
-		if(controls.BACK && hoveringOnMods)
+		if (controls.BACK && hoveringOnMods)
 		{
 			saveTxt();
 
 			FlxG.sound.play(Paths.sound('cancelMenu'));
-			if(waitingToRestart)
+			if (waitingToRestart)
 			{
-				//MusicBeatState.switchState(new TitleState());
 				TitleState.initialized = false;
 				TitleState.closedState = false;
-				FlxG.sound.music.fadeOut(0.3);
-				if(FreeplayState.vocals != null)
+				if (FlxG.sound.music != null) FlxG.sound.music.fadeOut(0.3);
+				if (FreeplayState.vocals != null)
 				{
 					FreeplayState.vocals.fadeOut(0.3);
 					FreeplayState.vocals = null;
@@ -333,44 +325,61 @@ class ModsMenuState extends MusicBeatState
 			return;
 		}
 
-		if(Math.abs(FlxG.mouse.deltaX) > 10 || Math.abs(FlxG.mouse.deltaY) > 10)
+		if (FlxG.keys.justPressed.F)
+		{
+			var modFolder:String = Paths.mods();
+			if (!FileSystem.exists(modFolder)) FileSystem.createDirectory(modFolder);
+			CoolUtil.openFolder(modFolder);
+		}
+
+		if (Math.abs(FlxG.mouse.deltaX) > 10 || Math.abs(FlxG.mouse.deltaY) > 10)
 		{
 			controls.controllerMode = false;
-			if(!FlxG.mouse.visible) FlxG.mouse.visible = true;
+			if (!FlxG.mouse.visible) FlxG.mouse.visible = true;
 		}
-		
-		if(controls.controllerMode != _lastControllerMode)
+
+		if (controls.controllerMode != _lastControllerMode)
 		{
-			if(controls.controllerMode) FlxG.mouse.visible = false;
+			if (controls.controllerMode) FlxG.mouse.visible = false;
 			_lastControllerMode = controls.controllerMode;
 		}
 
-		if(controls.UI_DOWN_R || controls.UI_UP_R) holdTime = 0;
+		if (controls.UI_DOWN_R || controls.UI_UP_R) holdTime = 0;
 
-		if(modsList.all.length > 0)
+		if (modsList.all.length > 0)
 		{
-			if(controls.controllerMode && holdingMod)
+			if (controls.controllerMode && holdingMod)
 			{
 				holdingMod = false;
 				holdingElapsed = 0;
 				updateItemPositions();
 			}
 
-			var lastMode = hoveringOnMods;
-			if(modsList.all.length > 1)
+			if (hoveringOnMods)
 			{
-				if(FlxG.mouse.justPressed)
+				if (FlxG.keys.justPressed.SPACE)
+					toggleCurrentMod();
+				else if (modsList.all.length > 1)
 				{
-					for (i in centerMod-2...centerMod+3)
+					if (FlxG.keys.justPressed.Q) moveModToPosition(curSelectedMod - 1);
+					else if (FlxG.keys.justPressed.E) moveModToPosition(curSelectedMod + 1);
+				}
+			}
+
+			var lastMode = hoveringOnMods;
+			if (modsList.all.length > 1)
+			{
+				if (FlxG.mouse.justPressed)
+				{
+					for (i in centerMod - 2...centerMod + 3)
 					{
 						var mod = modsGroup.members[i];
-						if(mod != null && mod.visible && FlxG.mouse.overlaps(mod))
+						if (mod != null && mod.visible && FlxG.mouse.overlaps(mod))
 						{
 							hoveringOnMods = true;
 							var button = getButton();
 							button.ignoreCheck = button.onFocus = false;
-							mouseOffsets.x = FlxG.mouse.x - mod.x;
-							mouseOffsets.y = FlxG.mouse.y - mod.y;
+							mouseOffsets.set(FlxG.mouse.x - mod.x, FlxG.mouse.y - mod.y);
 							curSelectedMod = i;
 							changeSelectedMod();
 							break;
@@ -382,67 +391,65 @@ class ModsMenuState extends MusicBeatState
 					gottaClickAgain = false;
 				}
 
-				if(hoveringOnMods)
+				if (hoveringOnMods)
 				{
 					var shiftMult:Int = (FlxG.keys.pressed.SHIFT || FlxG.gamepads.anyPressed(LEFT_SHOULDER) || FlxG.gamepads.anyPressed(RIGHT_SHOULDER)) ? 4 : 1;
-					if(controls.UI_DOWN_P)
+					if (controls.UI_DOWN_P)
 						changeSelectedMod(shiftMult);
-					else if(controls.UI_UP_P)
+					else if (controls.UI_UP_P)
 						changeSelectedMod(-shiftMult);
-					else if(FlxG.mouse.wheel != 0)
+					else if (FlxG.mouse.wheel != 0)
 						changeSelectedMod(-FlxG.mouse.wheel * shiftMult, true);
-					else if(FlxG.keys.justPressed.HOME || FlxG.keys.justPressed.END ||
+					else if (FlxG.keys.justPressed.HOME || FlxG.keys.justPressed.END ||
 						FlxG.gamepads.anyJustPressed(LEFT_TRIGGER) || FlxG.gamepads.anyJustPressed(RIGHT_TRIGGER))
 					{
-						if(FlxG.keys.justPressed.END || FlxG.gamepads.anyJustPressed(RIGHT_TRIGGER)) curSelectedMod = modsList.all.length-1;
-						else curSelectedMod = 0;
+						curSelectedMod = (FlxG.keys.justPressed.END || FlxG.gamepads.anyJustPressed(RIGHT_TRIGGER)) ? (modsList.all.length - 1) : 0;
 						changeSelectedMod();
 					}
-					else if(controls.UI_UP || controls.UI_DOWN)
+					else if (controls.UI_UP || controls.UI_DOWN)
 					{
 						var lastHoldTime:Float = holdTime;
 						holdTime += elapsed;
-						if(holdTime > 0.5 && Math.floor(lastHoldTime * 8) != Math.floor(holdTime * 8)) changeSelectedMod(shiftMult * (controls.UI_UP ? -1 : 1));
+						if (holdTime > 0.5 && Math.floor(lastHoldTime * 8) != Math.floor(holdTime * 8))
+							changeSelectedMod(shiftMult * (controls.UI_UP ? -1 : 1));
 					}
-					else if(FlxG.mouse.pressed && !gottaClickAgain)
+					else if (FlxG.mouse.pressed && !gottaClickAgain)
 					{
 						var curMod:ModItem = modsGroup.members[curSelectedMod];
-						if(curMod != null)
+						if (curMod != null)
 						{
-							if(!holdingMod && FlxG.mouse.justMoved && FlxG.mouse.overlaps(curMod)) holdingMod = true;
+							if (!holdingMod && FlxG.mouse.justMoved && FlxG.mouse.overlaps(curMod)) holdingMod = true;
 
-							if(holdingMod)
+							if (holdingMod)
 							{
 								var moved:Bool = false;
-								for (i in centerMod-2...centerMod+3)
+								for (i in centerMod - 2...centerMod + 3)
 								{
 									var mod = modsGroup.members[i];
-									if(mod != null && mod.visible && FlxG.mouse.overlaps(mod) && curSelectedMod != i)
+									if (mod != null && mod.visible && FlxG.mouse.overlaps(mod) && curSelectedMod != i)
 									{
 										moveModToPosition(i);
 										moved = true;
 										break;
 									}
 								}
-								
-								if(!moved)
+
+								if (!moved)
 								{
 									var factor:Float = -1;
-									if(FlxG.mouse.y < bgList.y)
+									if (FlxG.mouse.y < bgList.y)
 										factor = Math.abs(Math.max(0.2, Math.min(0.5, 0.5 - (bgList.y - FlxG.mouse.y) / 100)));
-									else if(FlxG.mouse.y > bgList.y + bgList.height)
+									else if (FlxG.mouse.y > bgList.y + bgList.height)
 										factor = Math.abs(Math.max(0.2, Math.min(0.5, 0.5 - (FlxG.mouse.y - bgList.y - bgList.height) / 100)));
-		
-									if(factor >= 0)
+
+									if (factor >= 0)
 									{
 										holdingElapsed += elapsed;
-										if(holdingElapsed >= factor)
+										if (holdingElapsed >= factor)
 										{
 											holdingElapsed = 0;
-											var newPos = curSelectedMod;
-											if(FlxG.mouse.y < bgList.y) newPos--;
-											else newPos++;
-											moveModToPosition(Std.int(Math.max(0, Math.min(modsGroup.length - 1, newPos))));
+											var newPos = curSelectedMod + (FlxG.mouse.y < bgList.y ? -1 : 1);
+											moveModToPosition(Std.int(FlxMath.bound(newPos, 0, modsGroup.length - 1)));
 										}
 									}
 								}
@@ -450,9 +457,8 @@ class ModsMenuState extends MusicBeatState
 								curMod.y = FlxG.mouse.y - mouseOffsets.y;
 							}
 						}
-						
 					}
-					else if(FlxG.mouse.justReleased && holdingMod)
+					else if (FlxG.mouse.justReleased && holdingMod)
 					{
 						holdingMod = false;
 						holdingElapsed = 0;
@@ -461,11 +467,11 @@ class ModsMenuState extends MusicBeatState
 				}
 			}
 
-			if(lastMode == hoveringOnMods)
+			if (lastMode == hoveringOnMods)
 			{
-				if(hoveringOnMods)
+				if (hoveringOnMods)
 				{
-					if(controls.UI_RIGHT_P)
+					if (controls.UI_RIGHT_P)
 					{
 						hoveringOnMods = false;
 						var button = getButton();
@@ -474,25 +480,25 @@ class ModsMenuState extends MusicBeatState
 						changeSelectedButton();
 					}
 				}
-				else 
+				else
 				{
-					if(controls.BACK)
+					if (controls.BACK)
 					{
 						hoveringOnMods = true;
 						var button = getButton();
 						button.ignoreCheck = button.onFocus = false;
 						changeSelectedMod();
 					}
-					else if(controls.ACCEPT)
+					else if (controls.ACCEPT)
 					{
 						var button = getButton();
-						if(button.onClick != null) button.onClick();
+						if (button.onClick != null) button.onClick();
 					}
-					else if(curSelectedButton < 0)
+					else if (curSelectedButton < 0)
 					{
-						if(controls.UI_UP_P)
+						if (controls.UI_UP_P)
 						{
-							switch(curSelectedButton)
+							switch (curSelectedButton)
 							{
 								case -2:
 									curSelectedMod = 0;
@@ -504,9 +510,9 @@ class ModsMenuState extends MusicBeatState
 									changeSelectedButton(-1);
 							}
 						}
-						else if(controls.UI_DOWN_P)
+						else if (controls.UI_DOWN_P)
 						{
-							switch(curSelectedButton)
+							switch (curSelectedButton)
 							{
 								case -2:
 									changeSelectedButton(1);
@@ -518,7 +524,7 @@ class ModsMenuState extends MusicBeatState
 									changeSelectedMod();
 							}
 						}
-						else if(controls.UI_RIGHT_P)
+						else if (controls.UI_RIGHT_P)
 						{
 							var button = getButton();
 							button.ignoreCheck = button.onFocus = false;
@@ -526,9 +532,9 @@ class ModsMenuState extends MusicBeatState
 							changeSelectedButton();
 						}
 					}
-					else if(controls.UI_LEFT_P)
+					else if (controls.UI_LEFT_P)
 						changeSelectedButton(-1);
-					else if(controls.UI_RIGHT_P)
+					else if (controls.UI_RIGHT_P)
 						changeSelectedButton(1);
 				}
 			}
@@ -537,20 +543,16 @@ class ModsMenuState extends MusicBeatState
 		{
 			noModsSine += 180 * elapsed;
 			noModsTxt.alpha = 1 - Math.sin((Math.PI * noModsSine) / 180);
-			
-			// Keep refreshing mods list every 2 seconds until you add a mod on the folder
+
 			nextAttempt -= elapsed;
-			if(nextAttempt < 0)
+			if (nextAttempt < 0)
 			{
 				nextAttempt = 1;
 				@:privateAccess
 				Mods.updateModList();
 				modsList = Mods.parseList();
-				if(modsList.all.length > 0)
-				{
-					trace('mod(s) found! reloading');
+				if (modsList.all.length > 0)
 					reload();
-				}
 			}
 		}
 		super.update(elapsed);
@@ -559,22 +561,18 @@ class ModsMenuState extends MusicBeatState
 	function changeSelectedButton(add:Int = 0)
 	{
 		var max = buttons.length - 1;
-		
+
 		var button = getButton();
 		button.ignoreCheck = button.onFocus = false;
 
-		curSelectedButton += add;
-		if(curSelectedButton < -2)
-			curSelectedButton = -2;
-		else if(curSelectedButton > max)
-			curSelectedButton = max;
+		curSelectedButton = Std.int(FlxMath.bound(curSelectedButton + add, -2, max));
 
-		var button = getButton();
-		button.ignoreCheck = button.onFocus = true;
+		var nextBtn = getButton();
+		nextBtn.ignoreCheck = nextBtn.onFocus = true;
 
 		var curMod:ModItem = modsGroup.members[curSelectedMod];
-		if(curMod != null) curMod.selectBg.visible = false;
-		if(curSelectedButton < 0)
+		if (curMod != null) curMod.selectBg.visible = false;
+		if (curSelectedButton < 0)
 		{
 			bgButtons.color = FlxColor.BLACK;
 			bgButtons.alpha = 0.2;
@@ -590,22 +588,22 @@ class ModsMenuState extends MusicBeatState
 
 	function getButton()
 	{
-		switch(curSelectedButton)
+		switch (curSelectedButton)
 		{
 			case -2: return buttonReload;
 			case -1: return buttonEnableAll.enabled ? buttonEnableAll : buttonDisableAll;
 		}
 
-		if(modsList.all.length < 1) return buttonReload; //prevent possible crash from my irresponsibility
-		return buttons[Std.int(Math.max(0, Math.min(buttons.length-1, curSelectedButton)))];
+		if (modsList.all.length < 1) return buttonReload;
+		return buttons[Std.int(FlxMath.bound(curSelectedButton, 0, buttons.length - 1))];
 	}
 
-	function changeSelectedMod(add:Int = 0, isMouseWheel:Bool = false)
+	function changeSelectedMod(add:Int = 0, isMouseWheel:Bool = false, playSound:Bool = true)
 	{
 		var max = modsList.all.length - 1;
-		if(max < 0) return;
+		if (max < 0) return;
 
-		if(hoveringOnMods)
+		if (hoveringOnMods)
 		{
 			var button = getButton();
 			button.ignoreCheck = button.onFocus = false;
@@ -615,47 +613,36 @@ class ModsMenuState extends MusicBeatState
 		curSelectedMod += add;
 
 		var limited:Bool = false;
-		if(curSelectedMod < 0)
+		if (curSelectedMod < 0)
 		{
 			curSelectedMod = 0;
 			limited = true;
 		}
-		else if(curSelectedMod > max)
+		else if (curSelectedMod > max)
 		{
 			curSelectedMod = max;
 			limited = true;
 		}
-		
-		if(!isMouseWheel && limited && Math.abs(add) == 1)
+
+		if (!isMouseWheel && limited && Math.abs(add) == 1)
 		{
-			if(add < 0) // pressed up on first mod
-			{
-				curSelectedMod = lastSelected;
-				hoveringOnMods = false;
-				curSelectedButton = -1;
-				changeSelectedButton();
-				return;
-			}
-			else // pressed down on last mod
-			{
-				curSelectedMod = lastSelected;
-				hoveringOnMods = false;
-				curSelectedButton = -2;
-				changeSelectedButton();
-				return;
-			}
+			curSelectedMod = lastSelected;
+			hoveringOnMods = false;
+			curSelectedButton = (add < 0) ? -1 : -2;
+			changeSelectedButton();
+			return;
 		}
-		
+
 		holdingMod = false;
 		holdingElapsed = 0;
 		gottaClickAgain = true;
 		updateModDisplayData();
-		FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
-		
-		if(hoveringOnMods)
+		if (playSound) FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
+
+		if (hoveringOnMods)
 		{
 			var curMod:ModItem = modsGroup.members[curSelectedMod];
-			if(curMod != null) curMod.selectBg.visible = true;
+			if (curMod != null) curMod.selectBg.visible = true;
 			bgButtons.color = FlxColor.BLACK;
 			bgButtons.alpha = 0.2;
 		}
@@ -664,30 +651,27 @@ class ModsMenuState extends MusicBeatState
 	function updateModDisplayData()
 	{
 		var curMod:ModItem = modsGroup.members[curSelectedMod];
-		if(curMod == null) return;
+		if (curMod == null) return;
 
 		FlxTween.cancelTweensOf(bg);
 		FlxTween.color(bg, 1, bg.color, curMod.bgColor);
 
-		if(Math.abs(centerMod - curSelectedMod) > 2)
-		{
-			if(centerMod < curSelectedMod)
-				centerMod = curSelectedMod - 2;
-			else centerMod = curSelectedMod + 2;
-		}
+		if (Math.abs(centerMod - curSelectedMod) > 2)
+			centerMod = (centerMod < curSelectedMod) ? (curSelectedMod - 2) : (curSelectedMod + 2);
 		updateItemPositions();
 
 		icon.loadGraphic(curMod.icon.graphic, true, 150, 150);
 		icon.antialiasing = curMod.icon.antialiasing;
 
-		if(curMod.totalFrames > 0)
+		if (curMod.totalFrames > 0)
 		{
 			icon.animation.add("icon", [for (i in 0...curMod.totalFrames) i], curMod.iconFps);
 			icon.animation.play("icon");
-			icon.animation.curAnim.curFrame = curMod.icon.animation.curAnim.curFrame;
+			if (curMod.icon.animation.curAnim != null)
+				icon.animation.curAnim.curFrame = curMod.icon.animation.curAnim.curFrame;
 		}
 
-		if(modName.scaleX != 0.8) modName.setScale(0.8);
+		if (modName.scaleX != 0.8) modName.setScale(0.8);
 		modName.text = curMod.name;
 		var newScale = Math.min(620 / (modName.width / 0.8), 0.8);
 		modName.setScale(newScale, Math.min(newScale * 1.35, 0.8));
@@ -695,7 +679,9 @@ class ModsMenuState extends MusicBeatState
 		modRestartText.visible = curMod.mustRestart;
 		modDesc.text = curMod.desc;
 
-		for (button in buttons) if(button.focusChangeCallback != null) button.focusChangeCallback(button.onFocus);
+		for (button in buttons)
+			if (button.focusChangeCallback != null)
+				button.focusChangeCallback(button.onFocus);
 		settingsButton.enabled = (curMod.settings != null && curMod.settings.length > 0);
 	}
 
@@ -706,18 +692,15 @@ class ModsMenuState extends MusicBeatState
 		var minVisible = Math.max(0, centerMod - 2);
 		for (i => mod in modsGroup.members)
 		{
-			if(mod == null)
-			{
-				trace('Mod #$i is null, maybe it was ' + modsList.all[i]);
-				continue;
-			}
+			if (mod == null) continue;
 
-			mod.visible = (i >= minVisible && i <= maxVisible);
+			var vis:Bool = (i >= minVisible && i <= maxVisible);
+			mod.visible = mod.active = vis;
+			if (!vis) continue;
+
 			mod.x = bgList.x + 5;
 			mod.y = bgList.y + (86 * (i - centerMod + 2)) + 5;
-			
-			mod.alpha = 0.6;
-			if(i == curSelectedMod) mod.alpha = 1;
+			mod.alpha = (i == curSelectedMod) ? 1 : 0.6;
 			mod.selectBg.visible = (i == curSelectedMod && hoveringOnMods);
 		}
 	}
@@ -725,33 +708,31 @@ class ModsMenuState extends MusicBeatState
 	var waitingToRestart:Bool = false;
 	function moveModToPosition(?mod:String = null, position:Int = 0)
 	{
-		if(mod == null) mod = modsList.all[curSelectedMod];
-		if(position >= modsList.all.length) position = 0;
-		else if(position < 0) position = modsList.all.length-1;
+		if (mod == null) mod = modsList.all[curSelectedMod];
+		if (position >= modsList.all.length) position = 0;
+		else if (position < 0) position = modsList.all.length - 1;
 
-		trace('Moved mod $mod to position $position');
 		var id:Int = modsList.all.indexOf(mod);
-		if(position == id) return;
+		if (position == id) return;
 
 		var curMod:ModItem = modsGroup.members[id];
-		if(curMod == null) return;
+		if (curMod == null) return;
 
-		if(curMod.mustRestart || modsGroup.members[position].mustRestart) waitingToRestart = true;
+		if (curMod.mustRestart || modsGroup.members[position].mustRestart) waitingToRestart = true;
 
 		modsGroup.remove(curMod, true);
 		modsList.all.remove(mod);
-		//if(position > id) position--;
 		modsGroup.insert(position, curMod);
 		modsList.all.insert(position, mod);
 
 		curSelectedMod = position;
 		updateModDisplayData();
 		updateItemPositions();
-		
-		if(!hoveringOnMods)
+
+		if (!hoveringOnMods)
 		{
-			var curMod:ModItem = modsGroup.members[curSelectedMod];
-			if(curMod != null) curMod.selectBg.visible = false;
+			var sel:ModItem = modsGroup.members[curSelectedMod];
+			if (sel != null) sel.selectBg.visible = false;
 		}
 		FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
 	}
@@ -771,25 +752,26 @@ class ModsMenuState extends MusicBeatState
 		var curMod:ModItem = modsGroup.members[curSelectedMod];
 		MusicBeatState.switchState(new ModsMenuState(curMod != null ? curMod.folder : null));
 	}
-	
+
 	function saveTxt()
 	{
-		var fileStr:String = '';
+		var lines:Array<String> = [];
 		for (mod in modsList.all)
 		{
-			if(mod.trim().length < 1) continue;
-
-			if(fileStr.length > 0) fileStr += '\n';
-
-			var on = '1';
-			if(modsList.disabled.contains(mod)) on = '0';
-			fileStr += '$mod|$on';
+			if (mod.trim().length < 1) continue;
+			lines.push(mod + '|' + (modsList.disabled.contains(mod) ? '0' : '1'));
 		}
 
-		var path:String = 'modsList.txt';
-		File.saveContent(path, fileStr);
+		File.saveContent('modsList.txt', lines.join('\n'));
 		Mods.parseList();
 		Mods.loadTopMod();
+	}
+
+	override function destroy()
+	{
+		FlxTween.cancelTweensOf(bg);
+		mouseOffsets.put();
+		super.destroy();
 	}
 }
 
@@ -800,7 +782,6 @@ class ModItem extends FlxSpriteGroup
 	public var text:FlxText;
 	public var totalFrames:Int = 0;
 
-	// options
 	public var name:String = 'Unknown Mod';
 	public var desc:String = 'No description provided.';
 	public var iconFps:Int = 10;
@@ -818,16 +799,15 @@ class ModItem extends FlxSpriteGroup
 		pack = Mods.getPack(folder);
 
 		var path:String = Paths.mods('$folder/data/settings.json');
-		if(FileSystem.exists(path))
+		if (FileSystem.exists(path))
 		{
 			try
 			{
-				//trace('trying to load settings: $folder');
 				settings = tjson.TJSON.parse(File.getContent(path));
 			}
-			catch(e:Dynamic)
+			catch (e:Dynamic)
 			{
-				var errorTitle = 'Mod name: ' + Mods.currentModDirectory;
+				var errorTitle = 'Mod name: ' + folder;
 				var errorMsg = 'An error occurred: $e';
 				#if windows
 				lime.app.Application.current.window.alert(errorMsg, errorTitle);
@@ -851,48 +831,52 @@ class ModItem extends FlxSpriteGroup
 		text.y -= Std.int(text.height / 2);
 		add(text);
 
-		var isPixel = false;
+		var isPixel:Bool = false;
 		var file:String = Paths.mods('$folder/pack.png');
-		if (!FileSystem.exists(file))
+		var exists:Bool = FileSystem.exists(file);
+		if (!exists)
 		{
 			file = Paths.mods('$folder/pack-pixel.png');
-			isPixel = true;
+			exists = FileSystem.exists(file);
+			isPixel = exists;
 		}
-		
-		var bmp:BitmapData = null;
-		if (FileSystem.exists(file)) bmp = BitmapData.fromFile(file);
-		else isPixel = false;
 
-		if(FileSystem.exists(file))
+		var bmp:BitmapData = exists ? BitmapData.fromFile(file) : null;
+		if (bmp != null)
 		{
 			icon.loadGraphic(Paths.cacheBitmap(file, bmp), true, 150, 150);
-			if(isPixel) icon.antialiasing = false;
+			if (isPixel) icon.antialiasing = false;
 		}
-		else icon.loadGraphic(Paths.image('unknownMod'), true, 150, 150);
+		else
+			icon.loadGraphic(Paths.image('unknownMod'), true, 150, 150);
+
 		icon.scale.set(0.5, 0.5);
 		icon.updateHitbox();
-		
+
 		this.name = folder;
-		if(pack != null)
+		if (pack != null)
 		{
-			if(pack.name != null) this.name = pack.name;
-			if(pack.description != null) this.desc = pack.description;
-			if(pack.iconFramerate != null) this.iconFps = pack.iconFramerate;
-			if(pack.color != null)
+			if (pack.name != null) this.name = pack.name;
+			if (pack.description != null) this.desc = pack.description;
+			if (pack.iconFramerate != null) this.iconFps = pack.iconFramerate;
+			if (pack.color != null)
 			{
 				this.bgColor = FlxColor.fromRGB(pack.color[0] != null ? pack.color[0] : 170,
-											  pack.color[1] != null ? pack.color[1] : 0,
-											  pack.color[2] != null ? pack.color[2] : 255);
+					pack.color[1] != null ? pack.color[1] : 0,
+					pack.color[2] != null ? pack.color[2] : 255);
 			}
 			this.mustRestart = (pack.restart == true);
 		}
 		text.text = this.name;
 
-		if(bmp != null)
+		if (bmp != null)
 		{
 			totalFrames = Math.floor(bmp.width / 150) * Math.floor(bmp.height / 150);
-			icon.animation.add("icon", [for (i in 0...totalFrames) i], iconFps);
-			icon.animation.play("icon");
+			if (totalFrames > 0)
+			{
+				icon.animation.add("icon", [for (i in 0...totalFrames) i], iconFps);
+				icon.animation.play("icon");
+			}
 		}
 		selectBg.scale.set(width + 5, height + 5);
 		selectBg.updateHitbox();
@@ -907,15 +891,16 @@ class MenuButton extends FlxSpriteGroup
 	public var icon:FlxSprite;
 	public var onClick:Void->Void = null;
 	public var enabled(default, set):Bool = true;
+
 	public function new(x:Float, y:Float, width:Int, height:Int, ?text:String = null, ?img:FlxGraphic = null, onClick:Void->Void = null, animWidth:Int = 0, animHeight:Int = 0)
 	{
 		super(x, y);
-		
+
 		bg = FlxSpriteUtil.drawRoundRect(new FlxSprite().makeGraphic(width, height, FlxColor.TRANSPARENT), 0, 0, width, height, 15, 15, FlxColor.WHITE);
 		bg.color = FlxColor.BLACK;
 		add(bg);
 
-		if(text != null)
+		if (text != null)
 		{
 			textOn = new Alphabet(0, 0, "", false);
 			textOn.setScale(0.6);
@@ -925,7 +910,7 @@ class MenuButton extends FlxSpriteGroup
 			centerOnBg(textOn);
 			textOn.y -= 30;
 			add(textOn);
-			
+
 			textOff = new Alphabet(0, 0, "", true);
 			textOff.setScale(0.52);
 			textOff.text = text;
@@ -933,10 +918,10 @@ class MenuButton extends FlxSpriteGroup
 			centerOnBg(textOff);
 			add(textOff);
 		}
-		else if(img != null)
+		else if (img != null)
 		{
 			icon = new FlxSprite();
-			if(animWidth > 0 || animHeight > 0) icon.loadGraphic(img, true, animWidth, animHeight);
+			if (animWidth > 0 || animHeight > 0) icon.loadGraphic(img, true, animWidth, animHeight);
 			else icon.loadGraphic(img);
 			centerOnBg(icon);
 			add(icon);
@@ -950,26 +935,27 @@ class MenuButton extends FlxSpriteGroup
 	public var onFocus(default, set):Bool = false;
 	public var ignoreCheck:Bool = false;
 	private var _needACheck:Bool = false;
+
 	override function update(elapsed:Float)
 	{
 		super.update(elapsed);
 
-		if(!enabled)
+		if (!enabled)
 		{
 			onFocus = false;
 			return;
 		}
 
-		if(!ignoreCheck && !Controls.instance.controllerMode && (FlxG.mouse.justPressed || FlxG.mouse.justMoved) && FlxG.mouse.visible)
+		if (!ignoreCheck && !Controls.instance.controllerMode && (FlxG.mouse.justPressed || FlxG.mouse.justMoved) && FlxG.mouse.visible)
 			onFocus = FlxG.mouse.overlaps(this);
-		
-		if(onFocus && onClick != null && FlxG.mouse.justPressed)
+
+		if (onFocus && onClick != null && FlxG.mouse.justPressed)
 			onClick();
 
-		if(_needACheck)
+		if (_needACheck)
 		{
 			_needACheck = false;
-			if(!Controls.instance.controllerMode)
+			if (!Controls.instance.controllerMode)
 				setButtonVisibility(FlxG.mouse.overlaps(this));
 		}
 	}
@@ -978,7 +964,7 @@ class MenuButton extends FlxSpriteGroup
 	{
 		var lastFocus:Bool = onFocus;
 		onFocus = newValue;
-		if(onFocus != lastFocus && enabled) setButtonVisibility(onFocus);
+		if (onFocus != lastFocus && enabled) setButtonVisibility(onFocus);
 		return newValue;
 	}
 
@@ -999,25 +985,25 @@ class MenuButton extends FlxSpriteGroup
 		bg.alpha = focusVal ? 0.8 : 0.6;
 
 		var focusAlpha = focusVal ? 1 : 0.6;
-		if(textOn != null && textOff != null)
+		if (textOn != null && textOff != null)
 		{
 			textOn.alpha = textOff.alpha = focusAlpha;
 			textOn.visible = focusVal;
 			textOff.visible = !focusVal;
 		}
-		else if(icon != null)
+		else if (icon != null)
 		{
 			icon.alpha = focusAlpha;
 			icon.color = focusVal ? FlxColor.BLACK : FlxColor.WHITE;
 		}
 
-		if(!enabled) alpha = 0.4;
-		if(focusChangeCallback != null) focusChangeCallback(focusVal);
+		if (!enabled) alpha = 0.4;
+		if (focusChangeCallback != null) focusChangeCallback(focusVal);
 	}
 
 	public function centerOnBg(spr:FlxSprite)
 	{
-		spr.x = bg.width/2 - spr.width/2;
-		spr.y = bg.height/2 - spr.height/2;
+		spr.x = bg.width / 2 - spr.width / 2;
+		spr.y = bg.height / 2 - spr.height / 2;
 	}
 }

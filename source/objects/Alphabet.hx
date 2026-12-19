@@ -2,6 +2,7 @@ package objects;
 
 import haxe.Json;
 import openfl.utils.Assets;
+import flixel.util.FlxDestroyUtil;
 
 enum Alignment
 {
@@ -16,6 +17,7 @@ class Alphabet extends FlxSpriteGroup
 
 	public var bold:Bool = false;
 	public var letters:Array<AlphaCharacter> = [];
+	var _letterPool:Array<AlphaCharacter> = [];
 
 	public var isMenuItem:Bool = false;
 	public var targetY:Int = 0;
@@ -27,22 +29,21 @@ class Alphabet extends FlxSpriteGroup
 	public var scaleY(default, set):Float = 1;
 	public var rows:Int = 0;
 
-	public var distancePerItem:FlxPoint = new FlxPoint(20, 120);
-	public var startPosition:FlxPoint = new FlxPoint(0, 0); //for the calculations
+	public var distancePerItem:FlxPoint = FlxPoint.get(20, 120);
+	public var startPosition:FlxPoint = FlxPoint.get(0, 0);
 
 	public function new(x:Float, y:Float, text:String = "", ?bold:Bool = true)
 	{
 		super(x, y);
 
-		this.startPosition.x = x;
-		this.startPosition.y = y;
+		this.startPosition.set(x, y);
 		this.bold = bold;
 		this.text = text;
 	}
 
 	public function setAlignmentFromString(align:String)
 	{
-		switch(align.toLowerCase().trim())
+		switch (align.toLowerCase().trim())
 		{
 			case 'right':
 				alignment = RIGHT;
@@ -64,17 +65,13 @@ class Alphabet extends FlxSpriteGroup
 	{
 		for (letter in letters)
 		{
-			var newOffset:Float = 0;
-			switch(alignment)
+			var newOffset:Float = switch (alignment)
 			{
-				case CENTERED:
-					newOffset = letter.rowWidth / 2;
-				case RIGHT:
-					newOffset = letter.rowWidth;
-				default:
-					newOffset = 0;
-			}
-	
+				case CENTERED: letter.rowWidth * 0.5;
+				case RIGHT: letter.rowWidth;
+				default: 0;
+			};
+
 			letter.offset.x -= letter.alignOffset;
 			letter.alignOffset = newOffset * scale.x;
 			letter.offset.x += letter.alignOffset;
@@ -83,6 +80,7 @@ class Alphabet extends FlxSpriteGroup
 
 	private function set_text(newText:String)
 	{
+		if (newText == null) newText = '';
 		newText = newText.replace('\\n', '\n');
 		clearLetters();
 		createLetters(newText);
@@ -93,19 +91,19 @@ class Alphabet extends FlxSpriteGroup
 
 	public function clearLetters()
 	{
-		var i:Int = letters.length;
-		while (i > 0)
+		var i:Int = letters.length - 1;
+		while (i >= 0)
 		{
-			--i;
 			var letter:AlphaCharacter = letters[i];
-			if(letter != null)
+			if (letter != null)
 			{
 				letter.kill();
-				letters.remove(letter);
-				remove(letter);
+				remove(letter, true);
+				_letterPool.push(letter);
 			}
+			i--;
 		}
-		letters = [];
+		letters.resize(0);
 		rows = 0;
 	}
 
@@ -113,22 +111,20 @@ class Alphabet extends FlxSpriteGroup
 	{
 		var lastX:Float = scale.x;
 		var lastY:Float = scale.y;
-		if(newY == null) newY = newX;
-		@:bypassAccessor
-			scaleX = newX;
-		@:bypassAccessor
-			scaleY = newY;
+		if (newY == null) newY = newX;
+		@:bypassAccessor scaleX = newX;
+		@:bypassAccessor scaleY = newY;
 
 		scale.x = newX;
 		scale.y = newY;
-		softReloadLetters(newX / lastX, newY / lastY);
+		softReloadLetters(lastX != 0 ? newX / lastX : 1, lastY != 0 ? newY / lastY : 1);
 	}
 
 	private function set_scaleX(value:Float)
 	{
 		if (value == scaleX) return value;
 
-		var ratio:Float = value / scale.x;
+		var ratio:Float = scale.x != 0 ? value / scale.x : 1;
 		scale.x = value;
 		scaleX = value;
 		softReloadLetters(ratio, 1);
@@ -139,7 +135,7 @@ class Alphabet extends FlxSpriteGroup
 	{
 		if (value == scaleY) return value;
 
-		var ratio:Float = value / scale.y;
+		var ratio:Float = scale.y != 0 ? value / scale.y : 1;
 		scale.y = value;
 		scaleY = value;
 		softReloadLetters(1, ratio);
@@ -148,18 +144,20 @@ class Alphabet extends FlxSpriteGroup
 
 	public function softReloadLetters(ratioX:Float = 1, ratioY:Null<Float> = null)
 	{
-		if(ratioY == null) ratioY = ratioX;
+		if (ratioY == null) ratioY = ratioX;
 
 		for (letter in letters)
 		{
-			if(letter != null)
+			if (letter != null)
 			{
+				letter.alignOffset = 0;
 				letter.setupAlphaCharacter(
 					(letter.x - x) * ratioX + x,
 					(letter.y - y) * ratioY + y
 				);
 			}
 		}
+		if (alignment != LEFT) updateAlignment();
 	}
 
 	override function update(elapsed:Float)
@@ -167,10 +165,22 @@ class Alphabet extends FlxSpriteGroup
 		if (isMenuItem)
 		{
 			var lerpVal:Float = Math.exp(-elapsed * 9.6);
-			if(changeX)
-				x = FlxMath.lerp((targetY * distancePerItem.x) + startPosition.x, x, lerpVal);
-			if(changeY)
-				y = FlxMath.lerp((targetY * 1.3 * distancePerItem.y) + startPosition.y, y, lerpVal);
+			if (changeX)
+			{
+				var destX:Float = (targetY * distancePerItem.x) + startPosition.x;
+				if (Math.abs(destX - x) > 0.1)
+					x = FlxMath.lerp(destX, x, lerpVal);
+				else if (x != destX)
+					x = destX;
+			}
+			if (changeY)
+			{
+				var destY:Float = (targetY * 1.3 * distancePerItem.y) + startPosition.y;
+				if (Math.abs(destY - y) > 0.1)
+					y = FlxMath.lerp(destY, y, lerpVal);
+				else if (y != destY)
+					y = destY;
+			}
 		}
 		super.update(elapsed);
 	}
@@ -179,9 +189,9 @@ class Alphabet extends FlxSpriteGroup
 	{
 		if (isMenuItem)
 		{
-			if(changeX)
+			if (changeX)
 				x = (targetY * distancePerItem.x) + startPosition.x;
-			if(changeY)
+			if (changeY)
 				y = (targetY * 1.3 * distancePerItem.y) + startPosition.y;
 		}
 	}
@@ -191,26 +201,26 @@ class Alphabet extends FlxSpriteGroup
 	private function createLetters(newText:String)
 	{
 		var consecutiveSpaces:Int = 0;
-
 		var xPos:Float = 0;
 		var rowData:Array<Float> = [];
 		rows = 0;
+
 		for (i in 0...newText.length)
 		{
 			var character:String = newText.charAt(i);
-			if(character != '\n')
+			if (character != '\n')
 			{
 				var spaceChar:Bool = (character == " " || (bold && character == "_"));
 				if (spaceChar) consecutiveSpaces++;
 
-				var isAlphabet:Bool = AlphaCharacter.isTypeAlphabet(character.toLowerCase());
-				if (AlphaCharacter.allLetters.exists(character.toLowerCase()) && (!bold || !spaceChar))
+				var lower:String = character.toLowerCase();
+				if (AlphaCharacter.allLetters.exists(lower) && (!bold || !spaceChar))
 				{
 					if (consecutiveSpaces > 0)
 					{
 						xPos += 28 * consecutiveSpaces * scaleX;
 						rowData[rows] = xPos;
-						if(!bold && xPos >= FlxG.width * 0.65)
+						if (!bold && xPos >= FlxG.width * 0.65)
 						{
 							xPos = 0;
 							rows++;
@@ -218,17 +228,22 @@ class Alphabet extends FlxSpriteGroup
 					}
 					consecutiveSpaces = 0;
 
-					var letter:AlphaCharacter = cast recycle(AlphaCharacter, true);
-					letter.scale.x = scaleX;
-					letter.scale.y = scaleY;
+					var letter:AlphaCharacter = (_letterPool.length > 0) ? _letterPool.pop() : new AlphaCharacter();
+					letter.revive();
+					letter.visible = true;
+					letter.alpha = 1;
+					letter.color = FlxColor.WHITE;
+					letter.alignOffset = 0;
+					letter.letterOffset[0] = 0;
+					letter.letterOffset[1] = 0;
+					letter.scale.set(scaleX, scaleY);
 					letter.rowWidth = 0;
-
-					letter.setupAlphaCharacter(xPos, rows * Y_PER_ROW * scale.y, character, bold);
 					@:privateAccess letter.parent = this;
 
+					letter.setupAlphaCharacter(xPos, rows * Y_PER_ROW * scale.y, character, bold);
+
 					letter.row = rows;
-					var off:Float = 0;
-					if(!bold) off = 2;
+					var off:Float = bold ? 0 : 2;
 					xPos += letter.width + (letter.letterOffset[0] + off) * scale.x;
 					rowData[rows] = xPos;
 
@@ -243,25 +258,24 @@ class Alphabet extends FlxSpriteGroup
 			}
 		}
 
+		var invScaleX:Float = scale.x != 0 ? (1.0 / scale.x) : 1.0;
 		for (letter in letters)
-		{
-			letter.rowWidth = rowData[letter.row] / scale.x;
-		}
+			letter.rowWidth = rowData[letter.row] * invScaleX;
 
-		if(letters.length > 0) rows++;
+		if (letters.length > 0) rows++;
+	}
+
+	override function destroy()
+	{
+		for (letter in _letterPool)
+			FlxDestroyUtil.destroy(letter);
+		_letterPool = [];
+		letters = [];
+		distancePerItem = FlxDestroyUtil.put(distancePerItem);
+		startPosition = FlxDestroyUtil.put(startPosition);
+		super.destroy();
 	}
 }
-
-
-///////////////////////////////////////////
-// ALPHABET LETTERS, SYMBOLS AND NUMBERS //
-///////////////////////////////////////////
-
-/*enum LetterType
-{
-	ALPHABET;
-	NUMBER_OR_SYMBOL;
-}*/
 
 typedef Letter = {
 	?anim:Null<String>,
@@ -271,10 +285,6 @@ typedef Letter = {
 
 class AlphaCharacter extends FlxSprite
 {
-	//public static var alphabet:String = "abcdefghijklmnopqrstuvwxyz";
-	//public static var numbers:String = "1234567890";
-	//public static var symbols:String = "|~#$%()*+-:;<=>@[]^_.,'!?";
-
 	public var image(default, set):String;
 
 	public static var allLetters:Map<String, Null<Letter>>;
@@ -283,9 +293,9 @@ class AlphaCharacter extends FlxSprite
 	{
 		var path:String = Paths.getPath('images/$request.json');
 		#if MODS_ALLOWED
-		if(!FileSystem.exists(path))
+		if (!FileSystem.exists(path))
 		#else
-		if(!Assets.exists(path, TEXT))
+		if (!Assets.exists(path, TEXT))
 		#end
 			path = Paths.getPath('images/alphabet.json');
 
@@ -298,107 +308,98 @@ class AlphaCharacter extends FlxSprite
 			var data:Dynamic = Json.parse(Assets.getText(path));
 			#end
 
-			if(data.allowed != null && data.allowed.length > 0)
+			if (data.allowed != null && data.allowed.length > 0)
 			{
 				for (i in 0...data.allowed.length)
 				{
 					var char:String = data.allowed.charAt(i);
-					if(char == ' ') continue;
-					
-					allLetters.set(char.toLowerCase(), null); //Allows character to be used in Alphabet
+					if (char == ' ') continue;
+					allLetters.set(char.toLowerCase(), null);
 				}
 			}
 
-			if(data.characters != null)
+			if (data.characters != null)
 			{
 				for (char in Reflect.fields(data.characters))
 				{
 					var letterData = Reflect.field(data.characters, char);
 					var character:String = char.toLowerCase().substr(0, 1);
-					if((letterData.animation != null || letterData.normal != null || letterData.bold != null) && allLetters.exists(character))
+					if ((letterData.animation != null || letterData.normal != null || letterData.bold != null) && allLetters.exists(character))
 						allLetters.set(character, {anim: letterData.animation, offsets: letterData.normal, offsetsBold: letterData.bold});
 				}
 			}
-			trace('Reloaded letters successfully ($path)!');
 		}
-		catch(e:Dynamic)
+		catch (e:Dynamic)
 		{
 			FlxG.log.error('Error on loading alphabet data: $e');
-			trace('Error on loading alphabet data: $e');
 		}
 
-		if(!allLetters.exists('?'))
+		if (!allLetters.exists('?'))
 			allLetters.set('?', {anim: 'question'});
 	}
 
 	var parent:Alphabet;
-	public var alignOffset:Float = 0; //Don't change this
+	public var alignOffset:Float = 0;
 	public var letterOffset:Array<Float> = [0, 0];
 
 	public var row:Int = 0;
 	public var rowWidth:Float = 0;
 	public var character:String = '?';
+
 	public function new()
 	{
-		super(x, y);
+		super(0, 0);
 		image = 'alphabet';
 		antialiasing = ClientPrefs.data.antialiasing;
 	}
-	
+
 	public var curLetter:Letter = null;
 	public function setupAlphaCharacter(x:Float, y:Float, ?character:String = null, ?bold:Null<Bool> = null)
 	{
 		this.x = x;
 		this.y = y;
 
-		if(parent != null)
+		if (parent != null)
 		{
-			if(bold == null)
-				bold = parent.bold;
-			this.scale.x = parent.scaleX;
-			this.scale.y = parent.scaleY;
+			if (bold == null) bold = parent.bold;
+			this.scale.set(parent.scaleX, parent.scaleY);
 		}
-		
-		if(character != null)
+
+		if (character != null)
 		{
 			this.character = character;
-			curLetter = null;
 			var lowercase:String = this.character.toLowerCase();
-			if(allLetters.exists(lowercase)) curLetter = allLetters.get(lowercase);
-			else curLetter = allLetters.get('?');
+			curLetter = allLetters.exists(lowercase) ? allLetters.get(lowercase) : allLetters.get('?');
 
 			var postfix:String = '';
-			if(!bold)
+			if (!bold)
 			{
-				if(isTypeAlphabet(lowercase))
-				{
-					if(lowercase != this.character)
-						postfix = ' uppercase';
-					else
-						postfix = ' lowercase';
-				}
-				else postfix = ' normal';
+				if (isTypeAlphabet(lowercase))
+					postfix = (lowercase != this.character) ? ' uppercase' : ' lowercase';
+				else
+					postfix = ' normal';
 			}
 			else postfix = ' bold';
 
-			var alphaAnim:String = lowercase;
-			if(curLetter != null && curLetter.anim != null) alphaAnim = curLetter.anim;
-
+			var alphaAnim:String = (curLetter != null && curLetter.anim != null) ? curLetter.anim : lowercase;
 			var anim:String = alphaAnim + postfix;
-			animation.addByPrefix(anim, anim, 24);
-			animation.play(anim, true);
-			if(animation.curAnim == null)
-			{
-				if(postfix != ' bold') postfix = ' normal';
-				anim = 'question' + postfix;
+			if (!animation.exists(anim))
 				animation.addByPrefix(anim, anim, 24);
+			animation.play(anim, true);
+
+			if (animation.curAnim == null)
+			{
+				if (postfix != ' bold') postfix = ' normal';
+				anim = 'question' + postfix;
+				if (!animation.exists(anim))
+					animation.addByPrefix(anim, anim, 24);
 				animation.play(anim, true);
 			}
 		}
 		updateHitbox();
 	}
 
-	public static function isTypeAlphabet(c:String) // thanks kade
+	public static function isTypeAlphabet(c:String)
 	{
 		var ascii = StringTools.fastCodeAt(c, 0);
 		return (ascii >= 65 && ascii <= 90)
@@ -410,29 +411,24 @@ class AlphaCharacter extends FlxSprite
 
 	private function set_image(name:String)
 	{
-		if(frames == null) //first setup
+		if (frames == null)
 		{
 			image = name;
 			frames = Paths.getSparrowAtlas(name);
 			return name;
 		}
 
-		var lastAnim:String = null;
-		if (animation != null)
-		{
-			lastAnim = animation.name;
-		}
+		var lastAnim:String = (animation != null) ? animation.name : null;
 		image = name;
 		frames = Paths.getSparrowAtlas(name);
-		this.scale.x = parent.scaleX;
-		this.scale.y = parent.scaleY;
+		if (parent != null)
+			this.scale.set(parent.scaleX, parent.scaleY);
 		alignOffset = 0;
-		
+
 		if (lastAnim != null)
 		{
 			animation.addByPrefix(lastAnim, lastAnim, 24);
 			animation.play(lastAnim, true);
-			
 			updateHitbox();
 		}
 		return name;
@@ -440,30 +436,27 @@ class AlphaCharacter extends FlxSprite
 
 	public function updateLetterOffset()
 	{
-		if (animation.curAnim == null)
-		{
-			trace(character);
-			return;
-		}
+		if (animation.curAnim == null) return;
+
+		letterOffset[0] = 0;
+		letterOffset[1] = 0;
 
 		var add:Float = 110;
-		if(animation.curAnim.name.endsWith('bold'))
+		if (animation.curAnim.name.endsWith('bold'))
 		{
-			if(curLetter != null && curLetter.offsetsBold != null)
+			if (curLetter != null && curLetter.offsetsBold != null)
 			{
 				letterOffset[0] = curLetter.offsetsBold[0];
 				letterOffset[1] = curLetter.offsetsBold[1];
 			}
 			add = 70;
 		}
-		else
+		else if (curLetter != null && curLetter.offsets != null)
 		{
-			if(curLetter != null && curLetter.offsets != null)
-			{
-				letterOffset[0] = curLetter.offsets[0];
-				letterOffset[1] = curLetter.offsets[1];
-			}
+			letterOffset[0] = curLetter.offsets[0];
+			letterOffset[1] = curLetter.offsets[1];
 		}
+
 		add *= scale.y;
 		offset.x += letterOffset[0] * scale.x;
 		offset.y += letterOffset[1] * scale.y - (add - height);

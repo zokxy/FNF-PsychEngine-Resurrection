@@ -2,7 +2,6 @@ package states.editors.content;
 
 import flixel.util.FlxDestroyUtil;
 
-// Exit confirmation prompt used on all editors, for convenience
 class ExitConfirmationPrompt extends Prompt
 {
 	public function new(?finishCallback:Void->Void)
@@ -12,34 +11,39 @@ class ExitConfirmationPrompt extends Prompt
 			FlxG.mouse.visible = false;
 			MusicBeatState.switchState(new states.editors.MasterEditorMenu());
 			FlxG.sound.playMusic(Paths.music('freakyMenu'));
-			if(finishCallback != null) finishCallback();
+			if (finishCallback != null) finishCallback();
 		}, 'Exit');
 	}
 }
 
-// A Simple Prompt with "OK" and "Cancel" that covers most case usages
 class Prompt extends BasePrompt
 {
 	var yesFunction:Void->Void;
 	var noFunction:Void->Void;
 	var _yesTxt:String = 'OK';
 	var _noTxt:String = 'Cancel';
+	var _accepted:Bool = false;
+
 	public function new(title:String, yesFunction:Void->Void, ?noFunction:Void->Void, ?_yesTxt:String, ?_noTxt:String)
 	{
-		if(_yesTxt != null) this._yesTxt = _yesTxt;
-		if(_noTxt != null) this._noTxt = _noTxt;
+		if (_yesTxt != null) this._yesTxt = _yesTxt;
+		if (_noTxt != null) this._noTxt = _noTxt;
 		this.yesFunction = yesFunction;
 		this.noFunction = noFunction;
 		super(title, promptCreate);
 	}
 
+	function confirm():Void
+	{
+		_accepted = true;
+		if (yesFunction != null) yesFunction();
+		close();
+	}
+
 	function promptCreate(_)
 	{
 		var btnY = 390;
-		var btn:PsychUIButton = new PsychUIButton(0, btnY, _yesTxt, function() {
-			yesFunction();
-			close();
-		});
+		var btn:PsychUIButton = new PsychUIButton(0, btnY, _yesTxt, confirm);
 		btn.normalStyle.bgColor = FlxColor.RED;
 		btn.normalStyle.textColor = FlxColor.WHITE;
 		btn.screenCenter(X);
@@ -54,9 +58,16 @@ class Prompt extends BasePrompt
 		add(btn);
 	}
 
+	override function update(elapsed:Float)
+	{
+		super.update(elapsed);
+		if (_blockInput <= 0 && PsychUIInputText.focusOn == null && FlxG.keys.justPressed.ENTER)
+			confirm();
+	}
+
 	override function close()
 	{
-		if(noFunction != null) noFunction();
+		if (!_accepted && noFunction != null) noFunction();
 		super.close();
 	}
 }
@@ -91,14 +102,14 @@ class BasePrompt extends MusicBeatSubstate
 		bg.screenCenter();
 		bg.cameras = cameras;
 		add(bg);
-		
+
 		titleText = new FlxText(0, bg.y + 30, 400, _title, 16);
 		titleText.screenCenter(X);
 		titleText.alignment = CENTER;
 		titleText.cameras = cameras;
 		add(titleText);
-		
-		if(onCreate != null)
+
+		if (onCreate != null)
 			onCreate(this);
 		super.create();
 	}
@@ -109,13 +120,16 @@ class BasePrompt extends MusicBeatSubstate
 		super.update(elapsed);
 
 		_blockInput = Math.max(0, _blockInput - elapsed);
-		if(_blockInput <= 0 && FlxG.keys.justPressed.ESCAPE)
+		if (_blockInput <= 0 && FlxG.keys.justPressed.ESCAPE)
 		{
-			close();
+			if (PsychUIInputText.focusOn != null)
+				PsychUIInputText.focusOn = null;
+			else
+				close();
 			return;
 		}
 
-		if(onUpdate != null)
+		if (onUpdate != null)
 			onUpdate(this, elapsed);
 	}
 

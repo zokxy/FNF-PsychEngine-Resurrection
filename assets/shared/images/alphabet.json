@@ -28,6 +28,7 @@
 			"bold": [0, -2]
 		},
 		">": {
+			"animation": "greater",
 			"bold": [0, -2]
 		},
 		"'": {

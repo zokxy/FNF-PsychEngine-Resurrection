@@ -1,6 +1,7 @@
 package objects;
 
 import flixel.math.FlxRect;
+import flixel.util.FlxDestroyUtil;
 
 class Bar extends FlxSpriteGroup
 {
@@ -13,30 +14,35 @@ class Bar extends FlxSpriteGroup
 	public var leftToRight(default, set):Bool = true;
 	public var barCenter(default, null):Float = 0;
 
-	// you might need to change this if you want to use a custom bar
 	public var barWidth(default, set):Int = 1;
 	public var barHeight(default, set):Int = 1;
-	public var barOffset:FlxPoint = new FlxPoint(3, 3);
+	public var barOffset:FlxPoint = FlxPoint.get(3, 3);
 
 	public function new(x:Float, y:Float, image:String = 'healthBar', valueFunction:Void->Float = null, boundX:Float = 0, boundY:Float = 1)
 	{
 		super(x, y);
-		
+
 		this.valueFunction = valueFunction;
 		setBounds(boundX, boundY);
-		
+
+		var aa:Bool = ClientPrefs.data.antialiasing;
 		bg = new FlxSprite().loadGraphic(Paths.image(image));
-		bg.antialiasing = ClientPrefs.data.antialiasing;
-		barWidth = Std.int(bg.width - 6);
-		barHeight = Std.int(bg.height - 6);
+		bg.antialiasing = aa;
+		bg.active = false;
 
-		leftBar = new FlxSprite().makeGraphic(Std.int(bg.width), Std.int(bg.height), FlxColor.WHITE);
-		//leftBar.color = FlxColor.WHITE;
-		leftBar.antialiasing = antialiasing = ClientPrefs.data.antialiasing;
+		var w:Int = Std.int(bg.width);
+		var h:Int = Std.int(bg.height);
+		@:bypassAccessor barWidth = Std.int(Math.max(1, w - 6));
+		@:bypassAccessor barHeight = Std.int(Math.max(1, h - 6));
 
-		rightBar = new FlxSprite().makeGraphic(Std.int(bg.width), Std.int(bg.height), FlxColor.WHITE);
+		leftBar = new FlxSprite().makeGraphic(w, h, FlxColor.WHITE);
+		leftBar.antialiasing = antialiasing = aa;
+		leftBar.active = false;
+
+		rightBar = new FlxSprite().makeGraphic(w, h, FlxColor.WHITE);
 		rightBar.color = FlxColor.BLACK;
-		rightBar.antialiasing = ClientPrefs.data.antialiasing;
+		rightBar.antialiasing = aa;
+		rightBar.active = false;
 
 		add(leftBar);
 		add(rightBar);
@@ -45,22 +51,28 @@ class Bar extends FlxSpriteGroup
 	}
 
 	public var enabled:Bool = true;
-	override function update(elapsed:Float) {
-		if(!enabled)
+	override function update(elapsed:Float)
+	{
+		if (!enabled)
 		{
 			super.update(elapsed);
 			return;
 		}
 
-		if(valueFunction != null)
+		if (valueFunction != null)
 		{
-			var value:Null<Float> = FlxMath.remapToRange(FlxMath.bound(valueFunction(), bounds.min, bounds.max), bounds.min, bounds.max, 0, 100);
-			percent = (value != null ? value : 0);
+			var bMin:Float = bounds.min;
+			var bMax:Float = bounds.max;
+			var span:Float = bMax - bMin;
+			var v:Float = FlxMath.bound(valueFunction(), bMin, bMax);
+			var pct:Float = (span != 0) ? ((v - bMin) / span) * 100 : 0;
+			percent = Math.isNaN(pct) ? 0 : pct;
 		}
 		else percent = 0;
+
 		super.update(elapsed);
 	}
-	
+
 	public function setBounds(min:Float, max:Float)
 	{
 		bounds.min = min;
@@ -69,69 +81,61 @@ class Bar extends FlxSpriteGroup
 
 	public function setColors(left:FlxColor = null, right:FlxColor = null)
 	{
-		if (left != null)
-			leftBar.color = left;
-		if (right != null)
-			rightBar.color = right;
+		if (left != null) leftBar.color = left;
+		if (right != null) rightBar.color = right;
 	}
 
 	public function updateBar()
 	{
-		if(leftBar == null || rightBar == null) return;
+		if (leftBar == null || rightBar == null) return;
 
 		leftBar.setPosition(bg.x, bg.y);
 		rightBar.setPosition(bg.x, bg.y);
 
-		var leftSize:Float = 0;
-		if(leftToRight) leftSize = FlxMath.lerp(0, barWidth, percent / 100);
-		else leftSize = FlxMath.lerp(0, barWidth, 1 - percent / 100);
+		var ratio:Float = leftToRight ? (percent * 0.01) : (1.0 - percent * 0.01);
+		var leftSize:Float = barWidth * ratio;
 
-		leftBar.clipRect.width = leftSize;
-		leftBar.clipRect.height = barHeight;
-		leftBar.clipRect.x = barOffset.x;
-		leftBar.clipRect.y = barOffset.y;
-
-		rightBar.clipRect.width = barWidth - leftSize;
-		rightBar.clipRect.height = barHeight;
-		rightBar.clipRect.x = barOffset.x + leftSize;
-		rightBar.clipRect.y = barOffset.y;
+		leftBar.clipRect.set(barOffset.x, barOffset.y, leftSize, barHeight);
+		rightBar.clipRect.set(barOffset.x + leftSize, barOffset.y, barWidth - leftSize, barHeight);
 
 		barCenter = leftBar.x + leftSize + barOffset.x;
 
-		// flixel is retarded
 		leftBar.clipRect = leftBar.clipRect;
 		rightBar.clipRect = rightBar.clipRect;
 	}
 
 	public function regenerateClips()
 	{
-		if(leftBar != null)
+		var w:Int = Std.int(bg.width);
+		var h:Int = Std.int(bg.height);
+		if (leftBar != null)
 		{
-			leftBar.setGraphicSize(Std.int(bg.width), Std.int(bg.height));
+			leftBar.setGraphicSize(w, h);
 			leftBar.updateHitbox();
-			leftBar.clipRect = new FlxRect(0, 0, Std.int(bg.width), Std.int(bg.height));
+			if (leftBar.clipRect == null) leftBar.clipRect = new FlxRect(0, 0, w, h);
+			else leftBar.clipRect.set(0, 0, w, h);
 		}
-		if(rightBar != null)
+		if (rightBar != null)
 		{
-			rightBar.setGraphicSize(Std.int(bg.width), Std.int(bg.height));
+			rightBar.setGraphicSize(w, h);
 			rightBar.updateHitbox();
-			rightBar.clipRect = new FlxRect(0, 0, Std.int(bg.width), Std.int(bg.height));
+			if (rightBar.clipRect == null) rightBar.clipRect = new FlxRect(0, 0, w, h);
+			else rightBar.clipRect.set(0, 0, w, h);
 		}
 		updateBar();
 	}
 
 	private function set_percent(value:Float)
 	{
-		var doUpdate:Bool = false;
-		if(value != percent) doUpdate = true;
+		if (value == percent) return value;
 		percent = value;
-
-		if(doUpdate) updateBar();
+		updateBar();
 		return value;
 	}
 
 	private function set_leftToRight(value:Bool)
 	{
+		if (value == leftToRight) return value;
 		leftToRight = value;
 		updateBar();
 		return value;
@@ -139,6 +143,7 @@ class Bar extends FlxSpriteGroup
 
 	private function set_barWidth(value:Int)
 	{
+		if (value == barWidth) return value;
 		barWidth = value;
 		regenerateClips();
 		return value;
@@ -146,8 +151,15 @@ class Bar extends FlxSpriteGroup
 
 	private function set_barHeight(value:Int)
 	{
+		if (value == barHeight) return value;
 		barHeight = value;
 		regenerateClips();
 		return value;
+	}
+
+	override function destroy()
+	{
+		barOffset = FlxDestroyUtil.put(barOffset);
+		super.destroy();
 	}
 }

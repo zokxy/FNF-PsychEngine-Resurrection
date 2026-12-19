@@ -5,7 +5,6 @@ import backend.animation.PsychAnimationController;
 import flixel.util.FlxSort;
 import flixel.util.FlxDestroyUtil;
 
-import openfl.utils.AssetType;
 import openfl.utils.Assets;
 import haxe.Json;
 
@@ -41,9 +40,6 @@ typedef AnimArray = {
 
 class Character extends FlxSprite
 {
-	/**
-	 * In case a character is missing, it will use this on its place
-	**/
 	public static final DEFAULT_CHARACTER:String = 'bf';
 
 	public var animOffsets:Map<String, Array<Dynamic>>;
@@ -58,9 +54,9 @@ class Character extends FlxSprite
 	public var specialAnim:Bool = false;
 	public var animationNotes:Array<Dynamic> = [];
 	public var stunned:Bool = false;
-	public var singDuration:Float = 4; //Multiplier of how long a character holds the sing pose
+	public var singDuration:Float = 4;
 	public var idleSuffix:String = '';
-	public var danceIdle:Bool = false; //Character use "danceLeft" and "danceRight" instead of "idle"
+	public var danceIdle:Bool = false;
 	public var skipDance:Bool = false;
 
 	public var healthIcon:String = 'face';
@@ -75,26 +71,30 @@ class Character extends FlxSprite
 	public var hasMissAnimations:Bool = false;
 	public var vocalsFile:String = '';
 
-	//Used on Character Editor
 	public var imageFile:String = '';
 	public var jsonScale:Float = 1;
 	public var noAntialiasing:Bool = false;
 	public var originalFlipX:Bool = false;
 	public var editorIsPlayer:Null<Bool> = null;
-
 	public var stableFlip:Bool = false;
+
+	var _lastPlayedAnimation:String = '';
+	var _curLoopAnim:String = '';
+	var _curIsSing:Bool = false;
+	var _curIsMiss:Bool = false;
+	var _curIsHey:Bool = false;
+	var _isGf:Bool = false;
 
 	public function new(x:Float, y:Float, ?character:String = 'bf', ?isPlayer:Bool = false)
 	{
 		super(x, y);
 
 		animation = new PsychAnimationController(this);
-
 		animOffsets = new Map<String, Array<Dynamic>>();
 		this.isPlayer = isPlayer;
 		changeCharacter(character);
-		
-		switch(curCharacter)
+
+		switch (curCharacter)
 		{
 			case 'pico-speaker':
 				skipDance = true;
@@ -108,8 +108,12 @@ class Character extends FlxSprite
 	public function changeCharacter(character:String)
 	{
 		animationsArray = [];
-		animOffsets = [];
+		animOffsets.clear();
+		missingCharacter = false;
+		missingText = FlxDestroyUtil.destroy(missingText);
+
 		curCharacter = character;
+		_isGf = (curCharacter == 'gf' || curCharacter.startsWith('gf-'));
 		var characterPath:String = 'characters/$character.json';
 
 		var path:String = Paths.getPath(characterPath, TEXT);
@@ -119,10 +123,11 @@ class Character extends FlxSprite
 		if (!Assets.exists(path))
 		#end
 		{
-			path = Paths.getSharedPath('characters/' + DEFAULT_CHARACTER + '.json'); //If a character couldn't be found, change him to BF just to prevent a crash
+			path = Paths.getSharedPath('characters/' + DEFAULT_CHARACTER + '.json');
 			missingCharacter = true;
 			missingText = new FlxText(0, 0, 300, 'ERROR:\n$character.json', 16);
 			missingText.alignment = CENTER;
+			missingText.active = false;
 		}
 
 		try
@@ -133,7 +138,7 @@ class Character extends FlxSprite
 			loadCharacterFile(Json.parse(Assets.getText(path)));
 			#end
 		}
-		catch(e:Dynamic)
+		catch (e:Dynamic)
 		{
 			trace('Error loading character file of "$character": $e');
 		}
@@ -149,6 +154,7 @@ class Character extends FlxSprite
 		isAnimateAtlas = false;
 
 		#if flxanimate
+		atlas = FlxDestroyUtil.destroy(atlas);
 		var animToFind:String = Paths.getPath('images/' + json.image + '/Animation.json', TEXT);
 		if (#if MODS_ALLOWED FileSystem.exists(animToFind) || #end Assets.exists(animToFind))
 			isAnimateAtlas = true;
@@ -157,9 +163,10 @@ class Character extends FlxSprite
 		scale.set(1, 1);
 		updateHitbox();
 
-		if(!isAnimateAtlas)
+		if (!isAnimateAtlas)
 		{
-			frames = Paths.getMultiAtlas(json.image.split(','));
+			var splitImages:Array<String> = [for (part in (cast json.image : String).split(',')) part.trim()];
+			frames = Paths.getMultiAtlas(splitImages);
 		}
 		#if flxanimate
 		else
@@ -172,51 +179,49 @@ class Character extends FlxSprite
 			{
 				Paths.loadAnimateAtlas(atlas, json.image);
 			}
-			catch(e:haxe.Exception)
+			catch (e:haxe.Exception)
 			{
 				FlxG.log.warn('Could not load atlas ${json.image}: $e');
-				trace(e.stack);
 			}
 		}
 		#end
 
 		imageFile = json.image;
-		jsonScale = json.scale;
-		if(json.scale != 1) {
+		jsonScale = (json.scale != null && json.scale > 0) ? json.scale : 1;
+		if (jsonScale != 1)
+		{
 			scale.set(jsonScale, jsonScale);
 			updateHitbox();
 		}
 
-		// positioning
-		positionArray = json.position;
-		cameraPosition = json.camera_position;
+		positionArray = (json.position != null && json.position.length >= 2) ? json.position : [0, 0];
+		cameraPosition = (json.camera_position != null && json.camera_position.length >= 2) ? json.camera_position : [0, 0];
 
-		// data
-		healthIcon = json.healthicon;
-		singDuration = json.sing_duration;
+		healthIcon = json.healthicon != null ? json.healthicon : 'face';
+		singDuration = json.sing_duration != null ? json.sing_duration : 4;
 		flipX = (json.flip_x != isPlayer);
 		healthColorArray = (json.healthbar_colors != null && json.healthbar_colors.length > 2) ? json.healthbar_colors : [161, 161, 161];
 		vocalsFile = json.vocals_file != null ? json.vocals_file : '';
 		originalFlipX = (json.flip_x == true);
 		editorIsPlayer = json._editor_isPlayer;
 
-		// antialiasing
 		noAntialiasing = (json.no_antialiasing == true);
 		antialiasing = ClientPrefs.data.antialiasing ? !noAntialiasing : false;
 
-		// animations
 		animationsArray = json.animations;
-		if(animationsArray != null && animationsArray.length > 0) {
-			for (anim in animationsArray) {
+		if (animationsArray != null && animationsArray.length > 0)
+		{
+			for (anim in animationsArray)
+			{
 				var animAnim:String = '' + anim.anim;
 				var animName:String = '' + anim.name;
 				var animFps:Int = anim.fps;
-				var animLoop:Bool = !!anim.loop; //Bruh
+				var animLoop:Bool = !!anim.loop;
 				var animIndices:Array<Int> = anim.indices;
 
-				if(!isAnimateAtlas)
+				if (!isAnimateAtlas)
 				{
-					if(animIndices != null && animIndices.length > 0)
+					if (animIndices != null && animIndices.length > 0)
 						animation.addByIndices(animAnim, animName, animIndices, "", animFps, animLoop);
 					else
 						animation.addByPrefix(animAnim, animName, animFps, animLoop);
@@ -224,41 +229,43 @@ class Character extends FlxSprite
 				#if flxanimate
 				else
 				{
-					if(animIndices != null && animIndices.length > 0)
+					if (animIndices != null && animIndices.length > 0)
 						atlas.anim.addBySymbolIndices(animAnim, animName, animIndices, animFps, animLoop);
 					else
 						atlas.anim.addBySymbol(animAnim, animName, animFps, animLoop);
 				}
 				#end
 
-				if(anim.offsets != null && anim.offsets.length > 1) addOffset(anim.anim, anim.offsets[0], anim.offsets[1]);
+				if (anim.offsets != null && anim.offsets.length > 1) addOffset(anim.anim, anim.offsets[0], anim.offsets[1]);
 				else addOffset(anim.anim, 0, 0);
 			}
 		}
 		#if flxanimate
-		if(isAnimateAtlas) copyAtlasValues();
+		if (isAnimateAtlas) copyAtlasValues();
 		#end
-		//trace('Loaded file to character ' + curCharacter);
 	}
 
 	override function update(elapsed:Float)
 	{
-		if(isAnimateAtlas) atlas.update(elapsed);
+		#if flxanimate
+		if (isAnimateAtlas && atlas != null) atlas.update(elapsed);
+		#end
 
-		if(debugMode || (!isAnimateAtlas && animation.curAnim == null) || (isAnimateAtlas && (atlas.anim.curInstance == null || atlas.anim.curSymbol == null)))
+		if (debugMode || isAnimationNull())
 		{
 			super.update(elapsed);
 			return;
 		}
 
-		if(heyTimer > 0)
+		var finished:Bool = isAnimationFinished();
+
+		if (heyTimer > 0)
 		{
 			var rate:Float = (PlayState.instance != null ? PlayState.instance.playbackRate : 1.0);
 			heyTimer -= elapsed * rate;
-			if(heyTimer <= 0)
+			if (heyTimer <= 0)
 			{
-				var anim:String = getAnimationName();
-				if(specialAnim && (anim == 'hey' || anim == 'cheer'))
+				if (specialAnim && _curIsHey)
 				{
 					specialAnim = false;
 					dance();
@@ -266,54 +273,53 @@ class Character extends FlxSprite
 				heyTimer = 0;
 			}
 		}
-		else if(specialAnim && isAnimationFinished())
+		else if (specialAnim && finished)
 		{
 			specialAnim = false;
 			dance();
 		}
-		else if (getAnimationName().endsWith('miss') && isAnimationFinished())
+		else if (_curIsMiss && finished)
 		{
 			dance();
 			finishAnimation();
 		}
 
-		switch(curCharacter)
+		if (curCharacter == 'pico-speaker')
 		{
-			case 'pico-speaker':
-				if(animationNotes.length > 0 && Conductor.songPosition > animationNotes[0][0])
-				{
-					var noteData:Int = 1;
-					if(animationNotes[0][1] > 2) noteData = 3;
-
-					noteData += FlxG.random.int(0, 1);
-					playAnim('shoot' + noteData, true);
-					animationNotes.shift();
-				}
-				if(isAnimationFinished()) playAnim(getAnimationName(), false, false, animation.curAnim.frames.length - 3);
+			if (animationNotes.length > 0 && Conductor.songPosition > animationNotes[0][0])
+			{
+				var noteData:Int = (animationNotes[0][1] > 2 ? 3 : 1) + FlxG.random.int(0, 1);
+				playAnim('shoot' + noteData, true);
+				animationNotes.shift();
+			}
+			if (finished && !isAnimateAtlas && animation.curAnim != null)
+				playAnim(_lastPlayedAnimation, false, false, animation.curAnim.frames.length - 3);
 		}
 
-		if (getAnimationName().startsWith('sing')) holdTimer += elapsed;
-		else if(isPlayer) holdTimer = 0;
+		if (_curIsSing) holdTimer += elapsed;
+		else if (isPlayer) holdTimer = 0;
 
-		if (!isPlayer && holdTimer >= Conductor.stepCrochet * (0.0011 #if FLX_PITCH / (FlxG.sound.music != null ? FlxG.sound.music.pitch : 1) #end) * singDuration)
+		if (!isPlayer && holdTimer >= Conductor.stepCrochet * (0.0011 #if FLX_PITCH / (FlxG.sound.music != null && FlxG.sound.music.pitch != 0 ? FlxG.sound.music.pitch : 1) #end) * singDuration)
 		{
 			dance();
 			holdTimer = 0;
 		}
 
-		var name:String = getAnimationName();
-		if(isAnimationFinished() && hasAnimation('$name-loop'))
-			playAnim('$name-loop');
+		if (finished && _curLoopAnim.length > 0 && hasAnimation(_curLoopAnim))
+			playAnim(_curLoopAnim);
 
 		super.update(elapsed);
 	}
 
 	inline public function isAnimationNull():Bool
 	{
-		return !isAnimateAtlas ? (animation.curAnim == null) : (atlas.anim.curInstance == null || atlas.anim.curSymbol == null);
+		#if flxanimate
+		return !isAnimateAtlas ? (animation.curAnim == null) : (atlas == null || atlas.anim.curInstance == null || atlas.anim.curSymbol == null);
+		#else
+		return animation.curAnim == null;
+		#end
 	}
 
-	var _lastPlayedAnimation:String;
 	inline public function getAnimationName():String
 	{
 		return _lastPlayedAnimation;
@@ -321,19 +327,26 @@ class Character extends FlxSprite
 
 	public function isAnimationFinished():Bool
 	{
-		if(isAnimationNull()) return false;
+		if (isAnimationNull()) return false;
+		#if flxanimate
 		return !isAnimateAtlas ? animation.curAnim.finished : atlas.anim.finished;
+		#else
+		return animation.curAnim.finished;
+		#end
 	}
 
 	public function finishAnimation():Void
 	{
-		if(isAnimationNull()) return;
-
-		if(!isAnimateAtlas) animation.curAnim.finish();
+		if (isAnimationNull()) return;
+		#if flxanimate
+		if (!isAnimateAtlas) animation.curAnim.finish();
 		else atlas.anim.curFrame = atlas.anim.length - 1;
+		#else
+		animation.curAnim.finish();
+		#end
 	}
 
-	public function hasAnimation(anim:String):Bool
+	inline public function hasAnimation(anim:String):Bool
 	{
 		return animOffsets.exists(anim);
 	}
@@ -341,41 +354,41 @@ class Character extends FlxSprite
 	public var animPaused(get, set):Bool;
 	private function get_animPaused():Bool
 	{
-		if(isAnimationNull()) return false;
-		return !isAnimateAtlas ? animation.curAnim.paused : atlas.anim.isPlaying;
+		if (isAnimationNull()) return false;
+		#if flxanimate
+		return !isAnimateAtlas ? animation.curAnim.paused : !atlas.anim.isPlaying;
+		#else
+		return animation.curAnim.paused;
+		#end
 	}
 	private function set_animPaused(value:Bool):Bool
 	{
-		if(isAnimationNull()) return value;
-		if(!isAnimateAtlas) animation.curAnim.paused = value;
+		if (isAnimationNull()) return value;
+		#if flxanimate
+		if (!isAnimateAtlas) animation.curAnim.paused = value;
 		else
 		{
-			if(value) atlas.pauseAnimation();
+			if (value) atlas.pauseAnimation();
 			else atlas.resumeAnimation();
 		}
-
+		#else
+		animation.curAnim.paused = value;
+		#end
 		return value;
 	}
 
 	public var danced:Bool = false;
 
-	/**
-	 * FOR GF DANCING SHIT
-	 */
 	public function dance()
 	{
 		if (!debugMode && !skipDance && !specialAnim)
 		{
-			if(danceIdle)
+			if (danceIdle)
 			{
 				danced = !danced;
-
-				if (danced)
-					playAnim('danceRight' + idleSuffix);
-				else
-					playAnim('danceLeft' + idleSuffix);
+				playAnim((danced ? 'danceRight' : 'danceLeft') + idleSuffix);
 			}
-			else if(hasAnimation('idle' + idleSuffix))
+			else if (hasAnimation('idle' + idleSuffix))
 				playAnim('idle' + idleSuffix);
 		}
 	}
@@ -383,34 +396,33 @@ class Character extends FlxSprite
 	public function playAnim(AnimName:String, Force:Bool = false, Reversed:Bool = false, Frame:Int = 0):Void
 	{
 		specialAnim = false;
-		if(!isAnimateAtlas)
-		{
+		#if flxanimate
+		if (!isAnimateAtlas)
 			animation.play(AnimName, Force, Reversed, Frame);
-		}
-		else
+		else if (atlas != null)
 		{
 			atlas.anim.play(AnimName, Force, Reversed, Frame);
 			atlas.update(0);
 		}
-		_lastPlayedAnimation = AnimName;
+		#else
+		animation.play(AnimName, Force, Reversed, Frame);
+		#end
 
-		if (hasAnimation(AnimName))
-		{
-			var daOffset = animOffsets.get(AnimName);
+		_lastPlayedAnimation = AnimName != null ? AnimName : '';
+		_curIsSing = _lastPlayedAnimation.startsWith('sing');
+		_curIsMiss = _lastPlayedAnimation.endsWith('miss');
+		_curIsHey = (_lastPlayedAnimation == 'hey' || _lastPlayedAnimation == 'cheer');
+		_curLoopAnim = _lastPlayedAnimation.length > 0 ? (_lastPlayedAnimation + '-loop') : '';
+
+		var daOffset = animOffsets.get(_lastPlayedAnimation);
+		if (daOffset != null)
 			offset.set(daOffset[0], daOffset[1]);
-		}
-		//else offset.set(0, 0);
 
-		if (curCharacter.startsWith('gf-') || curCharacter == 'gf')
+		if (_isGf)
 		{
-			if (AnimName == 'singLEFT')
-				danced = true;
-
-			else if (AnimName == 'singRIGHT')
-				danced = false;
-
-			if (AnimName == 'singUP' || AnimName == 'singDOWN')
-				danced = !danced;
+			if (AnimName == 'singLEFT') danced = true;
+			else if (AnimName == 'singRIGHT') danced = false;
+			else if (AnimName == 'singUP' || AnimName == 'singDOWN') danced = !danced;
 		}
 	}
 
@@ -419,7 +431,7 @@ class Character extends FlxSprite
 		try
 		{
 			var songData:SwagSong = Song.getChart('picospeaker', Paths.formatToSongPath(Song.loadedSongName));
-			if(songData != null)
+			if (songData != null)
 				for (section in songData.notes)
 					for (songNotes in section.sectionNotes)
 						animationNotes.push(songNotes);
@@ -427,34 +439,24 @@ class Character extends FlxSprite
 			TankmenBG.animationNotes = animationNotes;
 			animationNotes.sort(sortAnims);
 		}
-		catch(e:Dynamic) {}
+		catch (e:Dynamic) {}
 	}
 
 	function sortAnims(Obj1:Array<Dynamic>, Obj2:Array<Dynamic>):Int
-	{
 		return FlxSort.byValues(FlxSort.ASCENDING, Obj1[0], Obj2[0]);
-	}
 
 	public var danceEveryNumBeats:Int = 2;
 	private var settingCharacterUp:Bool = true;
-	public function recalculateDanceIdle() {
+	public function recalculateDanceIdle()
+	{
 		var lastDanceIdle:Bool = danceIdle;
 		danceIdle = (hasAnimation('danceLeft' + idleSuffix) && hasAnimation('danceRight' + idleSuffix));
 
-		if(settingCharacterUp)
-		{
-			danceEveryNumBeats = (danceIdle ? 1 : 2);
-		}
-		else if(lastDanceIdle != danceIdle)
-		{
-			var calc:Float = danceEveryNumBeats;
-			if(danceIdle)
-				calc /= 2;
-			else
-				calc *= 2;
+		if (settingCharacterUp)
+			danceEveryNumBeats = danceIdle ? 1 : 2;
+		else if (lastDanceIdle != danceIdle)
+			danceEveryNumBeats = Math.round(Math.max(danceIdle ? danceEveryNumBeats / 2 : danceEveryNumBeats * 2, 1));
 
-			danceEveryNumBeats = Math.round(Math.max(calc, 1));
-		}
 		settingCharacterUp = false;
 	}
 
@@ -468,50 +470,62 @@ class Character extends FlxSprite
 		animation.addByPrefix(name, anim, 24, false);
 	}
 
-	// Atlas support
-	// special thanks ne_eo for the references, you're the goat!!
 	@:allow(states.editors.CharacterEditorState)
 	public var isAnimateAtlas(default, null):Bool = false;
 	#if flxanimate
 	public var atlas:FlxAnimate;
+	#end
+
+	inline function drawMissingOverlay():Void
+	{
+		if (missingCharacter && visible && missingText != null)
+		{
+			missingText.x = x + width * 0.5 - 150;
+			missingText.y = y + height * 0.5 - 10;
+			missingText.draw();
+		}
+	}
+
 	public override function draw()
 	{
 		var lastAlpha:Float = alpha;
 		var lastColor:FlxColor = color;
-		if(missingCharacter)
+		if (missingCharacter)
 		{
 			alpha *= 0.6;
 			color = FlxColor.BLACK;
 		}
 
-		if(isAnimateAtlas)
+		#if flxanimate
+		if (isAnimateAtlas)
 		{
-			if(atlas.anim.curInstance != null)
+			if (atlas != null && atlas.anim.curInstance != null)
 			{
 				copyAtlasValues();
 				atlas.draw();
 				alpha = lastAlpha;
 				color = lastColor;
-				if(missingCharacter && visible)
-				{
-					missingText.x = getMidpoint().x - 150;
-					missingText.y = getMidpoint().y - 10;
-					missingText.draw();
-				}
+				drawMissingOverlay();
+			}
+			else if (missingCharacter)
+			{
+				alpha = lastAlpha;
+				color = lastColor;
 			}
 			return;
 		}
+		#end
+
 		super.draw();
-		if(missingCharacter && visible)
+		if (missingCharacter)
 		{
 			alpha = lastAlpha;
 			color = lastColor;
-			missingText.x = getMidpoint().x - 150;
-			missingText.y = getMidpoint().y - 10;
-			missingText.draw();
+			drawMissingOverlay();
 		}
 	}
 
+	#if flxanimate
 	public function copyAtlasValues()
 	{
 		@:privateAccess
@@ -534,11 +548,16 @@ class Character extends FlxSprite
 			atlas.color = color;
 		}
 	}
+	#end
 
 	public override function destroy()
 	{
+		#if flxanimate
 		atlas = FlxDestroyUtil.destroy(atlas);
+		#end
+		missingText = FlxDestroyUtil.destroy(missingText);
+		extraData.clear();
+		animOffsets.clear();
 		super.destroy();
 	}
-	#end
 }

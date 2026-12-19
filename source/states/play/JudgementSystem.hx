@@ -287,14 +287,24 @@ class JudgementSystem extends FlxSpriteGroup
 	{
 		if (notes.length <= 0) return;
 		var members = notes.members;
+		var songPos = Conductor.songPosition;
+		var safeZone = Conductor.safeZoneOffset;
+
 		for (i in 0...members.length)
 		{
 			var n = members[i];
-			if (n == null || !n.isSustainNote || !n.canBeHit || !n.mustPress || n.tooLate || n.wasGoodHit || n.blockHit)
+			if (n == null || !n.isSustainNote || !n.mustPress || n.tooLate || n.wasGoodHit || n.blockHit || n.ignoreNote)
 				continue;
-			if (!holdArray[n.noteData] || strumsBlocked[n.noteData] == true)
+
+			var col = n.noteData;
+			if (col < 0 || col >= holdArray.length || !holdArray[col] || strumsBlocked[col] == true)
 				continue;
-			if (guitarHeroSustains && (n.parent == null || !n.parent.wasGoodHit))
+
+			var inWindow = n.canBeHit || (n.strumTime <= songPos && n.strumTime > songPos - safeZone * n.lateHitMult);
+			if (!inWindow)
+				continue;
+
+			if (guitarHeroSustains && (n.parent == null || !n.parent.wasGoodHit || n.parent.missed))
 				continue;
 			if (canHitNote != null && !canHitNote(n))
 				continue;

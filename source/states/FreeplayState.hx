@@ -14,14 +14,12 @@ import flixel.math.FlxMath;
 import flixel.util.FlxDestroyUtil;
 
 import openfl.utils.Assets;
-
 import haxe.Json;
 
 class FreeplayState extends MusicBeatState
 {
 	var songs:Array<SongMetadata> = [];
 
-	var selector:FlxText;
 	private static var curSelected:Int = 0;
 	var lerpSelected:Float = 0;
 	var curDifficulty:Int = -1;
@@ -37,10 +35,11 @@ class FreeplayState extends MusicBeatState
 	var _lastLerpScore:Int = -1;
 	var _lastLerpRating:Float = -1;
 	var _textsSettled:Bool = false;
+	var _lastSelected:Int = -1;
+	var _vocalFileCache:Map<String, String> = new Map();
+	var _mouseHideTimer:Float = 0;
 
 	private var grpSongs:FlxTypedGroup<Alphabet>;
-	private var curPlaying:Bool = false;
-
 	private var iconArray:Array<HealthIcon> = [];
 
 	var bg:FlxSprite;
@@ -59,17 +58,16 @@ class FreeplayState extends MusicBeatState
 	{
 		Paths.clearStoredMemory();
 		Paths.clearUnusedMemory();
-		
+
 		persistentUpdate = true;
 		PlayState.isStoryMode = false;
 		WeekData.reloadWeekFiles(false);
 
 		#if DISCORD_ALLOWED
-		// Updating Discord Rich Presence
 		DiscordClient.changePresence("In the Menus", null);
 		#end
 
-		if(WeekData.weeksList.length < 1)
+		if (WeekData.weeksList.length < 1)
 		{
 			FlxTransitionableState.skipNextTransIn = true;
 			persistentUpdate = false;
@@ -81,7 +79,7 @@ class FreeplayState extends MusicBeatState
 
 		for (i in 0...WeekData.weeksList.length)
 		{
-			if(weekIsLocked(WeekData.weeksList[i])) continue;
+			if (weekIsLocked(WeekData.weeksList[i])) continue;
 
 			var leWeek:WeekData = WeekData.weeksLoaded.get(WeekData.weeksList[i]);
 
@@ -89,10 +87,8 @@ class FreeplayState extends MusicBeatState
 			for (song in leWeek.songs)
 			{
 				var colors:Array<Int> = song[2];
-				if(colors == null || colors.length < 3)
-				{
+				if (colors == null || colors.length < 3)
 					colors = [146, 113, 253];
-				}
 				addSong(song[0], i, song[1], FlxColor.fromRGB(colors[0], colors[1], colors[2]));
 			}
 		}
@@ -100,6 +96,7 @@ class FreeplayState extends MusicBeatState
 
 		bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
 		bg.antialiasing = ClientPrefs.data.antialiasing;
+		bg.active = false;
 		add(bg);
 		bg.screenCenter();
 
@@ -110,6 +107,7 @@ class FreeplayState extends MusicBeatState
 		{
 			var songText:Alphabet = new Alphabet(90, 320, songs[i].songName, true);
 			songText.targetY = i;
+			songText.alpha = 0.6;
 			grpSongs.add(songText);
 
 			songText.scaleX = Math.min(1, 980 / songText.width);
@@ -118,50 +116,48 @@ class FreeplayState extends MusicBeatState
 			Mods.currentModDirectory = songs[i].folder;
 			var icon:HealthIcon = new HealthIcon(songs[i].songCharacter);
 			icon.sprTracker = songText;
+			icon.alpha = 0.6;
 
-			
-			// too laggy with a lot of songs, so i had to recode the logic for it
 			songText.visible = songText.active = songText.isMenuItem = false;
 			icon.visible = icon.active = false;
 
-			// using a FlxGroup is too much fuss!
 			iconArray.push(icon);
 			add(icon);
-
-			// songText.x += 40;
-			// DONT PUT X IN THE FIRST PARAMETER OF new ALPHABET() !!
-			// songText.screenCenter(X);
 		}
 		WeekData.setDirectoryFromWeek();
 
 		scoreText = new FlxText(FlxG.width * 0.7, 5, 0, "", 32);
 		scoreText.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, RIGHT);
+		scoreText.active = false;
 
 		scoreBG = new FlxSprite(scoreText.x - 6, 0).makeGraphic(1, 66, 0xFF000000);
 		scoreBG.alpha = 0.6;
+		scoreBG.active = false;
 		add(scoreBG);
 
 		diffText = new FlxText(scoreText.x, scoreText.y + 36, 0, "", 24);
 		diffText.font = scoreText.font;
+		diffText.active = false;
 		add(diffText);
 
 		add(scoreText);
-
 
 		missingTextBG = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
 		missingTextBG.scale.set(FlxG.width, FlxG.height);
 		missingTextBG.updateHitbox();
 		missingTextBG.alpha = 0.6;
 		missingTextBG.visible = false;
+		missingTextBG.active = false;
 		add(missingTextBG);
-		
+
 		missingText = new FlxText(50, 0, FlxG.width - 100, '', 24);
 		missingText.setFormat(Paths.font("vcr.ttf"), 24, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		missingText.scrollFactor.set();
 		missingText.visible = false;
+		missingText.active = false;
 		add(missingText);
 
-		if(curSelected >= songs.length) curSelected = 0;
+		if (curSelected >= songs.length) curSelected = 0;
 		bg.color = songs[curSelected].color;
 		intendedColor = bg.color;
 		lerpSelected = curSelected;
@@ -170,20 +166,21 @@ class FreeplayState extends MusicBeatState
 
 		bottomBG = new FlxSprite(0, FlxG.height - 26).makeGraphic(FlxG.width, 26, 0xFF000000);
 		bottomBG.alpha = 0.6;
+		bottomBG.active = false;
 		add(bottomBG);
 
-		var leText:String = Language.getPhrase("freeplay_tip", "Press SPACE to listen to the Song / Press CTRL to open the Gameplay Changers Menu / Press RESET to Reset your Score and Accuracy.");
+		var leText:String = Language.getPhrase("freeplay_tip", "SPACE: Listen | CTRL: Gameplay Changers | TAB: Random | RESET: Reset Score");
 		bottomString = leText;
-		var size:Int = 16;
-		bottomText = new FlxText(bottomBG.x, bottomBG.y + 4, FlxG.width, leText, size);
-		bottomText.setFormat(Paths.font("vcr.ttf"), size, FlxColor.WHITE, CENTER);
+		bottomText = new FlxText(bottomBG.x, bottomBG.y + 4, FlxG.width, leText, 16);
+		bottomText.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, CENTER);
 		bottomText.scrollFactor.set();
+		bottomText.active = false;
 		add(bottomText);
-		
+
 		player = new MusicPlayer(this);
 		add(player);
-		
-		changeSelection();
+
+		changeSelection(0, false);
 		updateTexts();
 		super.create();
 	}
@@ -210,15 +207,65 @@ class FreeplayState extends MusicBeatState
 	public static var vocals:FlxSound = null;
 	public static var opponentVocals:FlxSound = null;
 	var holdTime:Float = 0;
-
 	var stopMusicPlay:Bool = false;
+
+	function enterSelectedSong(elapsed:Float):Bool
+	{
+		persistentUpdate = false;
+		FlxG.mouse.visible = false;
+		var songLowercase:String = Paths.formatToSongPath(songs[curSelected].songName);
+		var poop:String = Highscore.formatSong(songLowercase, curDifficulty);
+
+		try
+		{
+			Song.loadFromJson(poop, songLowercase);
+			PlayState.isStoryMode = false;
+			PlayState.storyDifficulty = curDifficulty;
+		}
+		catch (e:haxe.Exception)
+		{
+			persistentUpdate = true;
+			var errorStr:String = e.message;
+			if (errorStr.contains('There is no TEXT asset with an ID of'))
+				errorStr = 'Missing file: ' + errorStr.substring(errorStr.indexOf(songLowercase), errorStr.length - 1);
+			else
+				errorStr += '\n\n' + e.stack;
+
+			missingText.text = 'ERROR WHILE LOADING CHART:\n$errorStr';
+			missingText.screenCenter(Y);
+			missingText.visible = true;
+			missingTextBG.visible = true;
+			FlxG.sound.play(Paths.sound('cancelMenu'));
+
+			updateTexts(elapsed);
+			return false;
+		}
+
+		@:privateAccess
+		if (PlayState._lastLoadedModDirectory != Mods.currentModDirectory)
+			Paths.freeGraphicsFromMemory();
+
+		LoadingState.prepareToSong();
+		LoadingState.loadAndSwitchState(new PlayState());
+		#if !SHOW_LOADING_SCREEN
+		if (FlxG.sound.music != null) FlxG.sound.music.stop();
+		#end
+		stopMusicPlay = true;
+
+		destroyFreeplayVocals();
+		#if (MODS_ALLOWED && DISCORD_ALLOWED)
+		DiscordClient.loadModRPC();
+		#end
+		return true;
+	}
+
 	override function update(elapsed:Float)
 	{
-		if(WeekData.weeksList.length < 1)
+		if (WeekData.weeksList.length < 1)
 			return;
 
-		if (FlxG.sound.music.volume < 0.7)
-			FlxG.sound.music.volume += 0.5 * elapsed;
+		if (FlxG.sound.music != null && FlxG.sound.music.volume < 0.7)
+			FlxG.sound.music.volume = Math.min(0.7, FlxG.sound.music.volume + 0.5 * elapsed);
 
 		lerpScore = Math.floor(FlxMath.lerp(intendedScore, lerpScore, Math.exp(-elapsed * 24)));
 		lerpRating = FlxMath.lerp(intendedRating, lerpRating, Math.exp(-elapsed * 12));
@@ -228,8 +275,7 @@ class FreeplayState extends MusicBeatState
 		if (Math.abs(lerpRating - intendedRating) <= 0.01)
 			lerpRating = intendedRating;
 
-		var shiftMult:Int = 1;
-		if(FlxG.keys.pressed.SHIFT) shiftMult = 3;
+		var shiftMult:Int = FlxG.keys.pressed.SHIFT ? 3 : 1;
 
 		if (!player.playingMusic)
 		{
@@ -239,29 +285,45 @@ class FreeplayState extends MusicBeatState
 				_lastLerpRating = lerpRating;
 
 				var ratingSplit:Array<String> = Std.string(CoolUtil.floorDecimal(lerpRating * 100, 2)).split('.');
-				if(ratingSplit.length < 2)
+				if (ratingSplit.length < 2)
 					ratingSplit.push('');
-				while(ratingSplit[1].length < 2)
+				while (ratingSplit[1].length < 2)
 					ratingSplit[1] += '0';
 
 				scoreText.text = Language.getPhrase('personal_best', 'PERSONAL BEST: {1} ({2}%)', [lerpScore, ratingSplit.join('.')]);
 				positionHighscore();
 			}
 
-			if(songs.length > 1)
+			if (FlxG.mouse.deltaScreenX != 0 || FlxG.mouse.deltaScreenY != 0)
 			{
-				if(FlxG.keys.justPressed.HOME)
+				FlxG.mouse.visible = true;
+				_mouseHideTimer = 0;
+			}
+			else if (FlxG.mouse.visible)
+			{
+				_mouseHideTimer += elapsed;
+				if (_mouseHideTimer > 2) FlxG.mouse.visible = false;
+			}
+
+			if (songs.length > 1)
+			{
+				if (FlxG.keys.justPressed.HOME)
 				{
-					curSelected = 0;
-					changeSelection();
+					changeSelection(-curSelected);
 					holdTime = 0;
 				}
-				else if(FlxG.keys.justPressed.END)
+				else if (FlxG.keys.justPressed.END)
 				{
-					curSelected = songs.length - 1;
-					changeSelection();
+					changeSelection((songs.length - 1) - curSelected);
 					holdTime = 0;
 				}
+				else if (FlxG.keys.justPressed.TAB)
+				{
+					var next:Int = FlxG.random.int(0, songs.length - 1, [curSelected]);
+					changeSelection(next - curSelected);
+					holdTime = 0;
+				}
+
 				if (controls.UI_UP_P)
 				{
 					changeSelection(-shiftMult);
@@ -273,17 +335,17 @@ class FreeplayState extends MusicBeatState
 					holdTime = 0;
 				}
 
-				if(controls.UI_DOWN || controls.UI_UP)
+				if (controls.UI_DOWN || controls.UI_UP)
 				{
 					var checkLastHold:Int = Math.floor((holdTime - 0.5) * 10);
 					holdTime += elapsed;
 					var checkNewHold:Int = Math.floor((holdTime - 0.5) * 10);
 
-					if(holdTime > 0.5 && checkNewHold - checkLastHold > 0)
+					if (holdTime > 0.5 && checkNewHold - checkLastHold > 0)
 						changeSelection((checkNewHold - checkLastHold) * (controls.UI_UP ? -shiftMult : shiftMult));
 				}
 
-				if(FlxG.mouse.wheel != 0)
+				if (FlxG.mouse.wheel != 0)
 				{
 					FlxG.sound.play(Paths.sound('scrollMenu'), 0.2);
 					changeSelection(-shiftMult * FlxG.mouse.wheel, false);
@@ -300,15 +362,47 @@ class FreeplayState extends MusicBeatState
 				changeDiff(1);
 				_updateSongLastDifficulty();
 			}
+
+			if (FlxG.mouse.justPressed || FlxG.mouse.justPressedRight)
+			{
+				var mx:Float = FlxG.mouse.screenX;
+				var my:Float = FlxG.mouse.screenY;
+				if (mx >= scoreText.x - 6 && my <= 66)
+				{
+					changeDiff(FlxG.mouse.justPressedRight ? -1 : 1);
+					_updateSongLastDifficulty();
+				}
+				else if (FlxG.mouse.justPressed && my < FlxG.height - 26)
+				{
+					for (i in _lastVisibles)
+					{
+						var item:Alphabet = grpSongs.members[i];
+						if (item != null && mx >= item.x && mx <= item.x + item.width + 150 && my >= item.y && my <= item.y + Math.max(item.height, 70))
+						{
+							if (i == curSelected)
+							{
+								enterSelectedSong(elapsed);
+								super.update(elapsed);
+								return;
+							}
+							else
+							{
+								changeSelection(i - curSelected);
+							}
+							break;
+						}
+					}
+				}
+			}
 		}
 
 		if (controls.BACK)
 		{
 			if (player.playingMusic)
 			{
-				FlxG.sound.music.stop();
+				if (FlxG.sound.music != null) FlxG.sound.music.stop();
 				destroyFreeplayVocals();
-				FlxG.sound.music.volume = 0;
+				if (FlxG.sound.music != null) FlxG.sound.music.volume = 0;
 				instPlaying = -1;
 				_lastLerpScore = -1;
 
@@ -321,22 +415,23 @@ class FreeplayState extends MusicBeatState
 			else
 			{
 				persistentUpdate = false;
+				FlxG.mouse.visible = false;
 				FlxG.sound.play(Paths.sound('cancelMenu'));
 				MusicBeatState.switchState(new MainMenuState());
 			}
 		}
 
-		if(FlxG.keys.justPressed.CONTROL && !player.playingMusic)
+		if (FlxG.keys.justPressed.CONTROL && !player.playingMusic)
 		{
 			persistentUpdate = false;
 			openSubState(new GameplayChangersSubstate());
 		}
-		else if(FlxG.keys.justPressed.SPACE)
+		else if (FlxG.keys.justPressed.SPACE)
 		{
-			if(instPlaying != curSelected && !player.playingMusic)
+			if (instPlaying != curSelected && !player.playingMusic)
 			{
 				destroyFreeplayVocals();
-				FlxG.sound.music.volume = 0;
+				if (FlxG.sound.music != null) FlxG.sound.music.volume = 0;
 
 				Mods.currentModDirectory = songs[curSelected].folder;
 				var songLowercase:String = Paths.formatToSongPath(songs[curSelected].songName);
@@ -347,7 +442,7 @@ class FreeplayState extends MusicBeatState
 				}
 				catch (e:haxe.Exception)
 				{
-					FlxG.sound.music.volume = 0.7;
+					if (FlxG.sound.music != null) FlxG.sound.music.volume = 0.7;
 					missingText.text = 'ERROR WHILE LOADING CHART:\n${e.message}';
 					missingText.screenCenter(Y);
 					missingText.visible = true;
@@ -365,9 +460,9 @@ class FreeplayState extends MusicBeatState
 					{
 						var playerVocals:String = getVocalFromCharacter(PlayState.SONG.player1);
 						var loadedVocals = Paths.voices(PlayState.SONG.song, (playerVocals != null && playerVocals.length > 0) ? playerVocals : 'Player');
-						if(loadedVocals == null) loadedVocals = Paths.voices(PlayState.SONG.song);
+						if (loadedVocals == null) loadedVocals = Paths.voices(PlayState.SONG.song);
 
-						if(loadedVocals != null && loadedVocals.length > 0)
+						if (loadedVocals != null && loadedVocals.length > 0)
 						{
 							vocals.loadEmbedded(loadedVocals);
 							FlxG.sound.list.add(vocals);
@@ -378,7 +473,7 @@ class FreeplayState extends MusicBeatState
 						}
 						else vocals = FlxDestroyUtil.destroy(vocals);
 					}
-					catch(e:Dynamic)
+					catch (e:Dynamic)
 					{
 						vocals = FlxDestroyUtil.destroy(vocals);
 					}
@@ -389,7 +484,7 @@ class FreeplayState extends MusicBeatState
 						var oppVocals:String = getVocalFromCharacter(PlayState.SONG.player2);
 						var loadedVocals = Paths.voices(PlayState.SONG.song, (oppVocals != null && oppVocals.length > 0) ? oppVocals : 'Opponent');
 
-						if(loadedVocals != null && loadedVocals.length > 0)
+						if (loadedVocals != null && loadedVocals.length > 0)
 						{
 							opponentVocals.loadEmbedded(loadedVocals);
 							FlxG.sound.list.add(opponentVocals);
@@ -400,7 +495,7 @@ class FreeplayState extends MusicBeatState
 						}
 						else opponentVocals = FlxDestroyUtil.destroy(opponentVocals);
 					}
-					catch(e:Dynamic)
+					catch (e:Dynamic)
 					{
 						opponentVocals = FlxDestroyUtil.destroy(opponentVocals);
 					}
@@ -422,54 +517,11 @@ class FreeplayState extends MusicBeatState
 		}
 		else if (controls.ACCEPT && !player.playingMusic)
 		{
-			persistentUpdate = false;
-			var songLowercase:String = Paths.formatToSongPath(songs[curSelected].songName);
-			var poop:String = Highscore.formatSong(songLowercase, curDifficulty);
-
-			try
-			{
-				Song.loadFromJson(poop, songLowercase);
-				PlayState.isStoryMode = false;
-				PlayState.storyDifficulty = curDifficulty;
-
-				trace('CURRENT WEEK: ' + WeekData.getWeekFileName());
-			}
-			catch(e:haxe.Exception)
-			{
-				trace('ERROR! ${e.message}');
-
-				var errorStr:String = e.message;
-				if(errorStr.contains('There is no TEXT asset with an ID of')) errorStr = 'Missing file: ' + errorStr.substring(errorStr.indexOf(songLowercase), errorStr.length-1);
-				else errorStr += '\n\n' + e.stack;
-
-				missingText.text = 'ERROR WHILE LOADING CHART:\n$errorStr';
-				missingText.screenCenter(Y);
-				missingText.visible = true;
-				missingTextBG.visible = true;
-				FlxG.sound.play(Paths.sound('cancelMenu'));
-
-				updateTexts(elapsed);
-				super.update(elapsed);
-				return;
-			}
-
-			@:privateAccess
-			if(PlayState._lastLoadedModDirectory != Mods.currentModDirectory)
-			{
-				trace('CHANGED MOD DIRECTORY, RELOADING STUFF');
-				Paths.freeGraphicsFromMemory();
-			}
-			LoadingState.prepareToSong();
-			LoadingState.loadAndSwitchState(new PlayState());
-			#if !SHOW_LOADING_SCREEN FlxG.sound.music.stop(); #end
-			stopMusicPlay = true;
-
-			destroyFreeplayVocals();
-			#if (MODS_ALLOWED && DISCORD_ALLOWED)
-			DiscordClient.loadModRPC();
-			#end
+			enterSelectedSong(elapsed);
+			super.update(elapsed);
+			return;
 		}
-		else if(controls.RESET && !player.playingMusic)
+		else if (controls.RESET && !player.playingMusic)
 		{
 			persistentUpdate = false;
 			openSubState(new ResetScoreSubState(songs[curSelected].songName, curDifficulty, songs[curSelected].songCharacter));
@@ -479,9 +531,15 @@ class FreeplayState extends MusicBeatState
 		updateTexts(elapsed);
 		super.update(elapsed);
 	}
-	
-	function getVocalFromCharacter(char:String)
+
+	function getVocalFromCharacter(char:String):String
 	{
+		if (char == null || char.length == 0) return null;
+		var key:String = '${Mods.currentModDirectory}:$char';
+		if (_vocalFileCache.exists(key))
+			return _vocalFileCache.get(key);
+
+		var result:String = null;
 		try
 		{
 			var path:String = Paths.getPath('characters/$char.json', TEXT);
@@ -490,17 +548,19 @@ class FreeplayState extends MusicBeatState
 			#else
 			var character:Dynamic = Json.parse(Assets.getText(path));
 			#end
-			return character.vocals_file;
+			result = character.vocals_file;
 		}
 		catch (e:Dynamic) {}
-		return null;
+		_vocalFileCache.set(key, result);
+		return result;
 	}
 
-	public static function destroyFreeplayVocals() {
-		if(vocals != null) vocals.stop();
+	public static function destroyFreeplayVocals()
+	{
+		if (vocals != null) vocals.stop();
 		vocals = FlxDestroyUtil.destroy(vocals);
 
-		if(opponentVocals != null) opponentVocals.stop();
+		if (opponentVocals != null) opponentVocals.stop();
 		opponentVocals = FlxDestroyUtil.destroy(opponentVocals);
 	}
 
@@ -509,7 +569,7 @@ class FreeplayState extends MusicBeatState
 		if (player.playingMusic)
 			return;
 
-		curDifficulty = FlxMath.wrap(curDifficulty + change, 0, Difficulty.list.length-1);
+		curDifficulty = FlxMath.wrap(curDifficulty + change, 0, Difficulty.list.length - 1);
 		#if !switch
 		intendedScore = Highscore.getScore(songs[curSelected].songName, curDifficulty);
 		intendedRating = Highscore.getRating(songs[curSelected].songName, curDifficulty);
@@ -517,10 +577,7 @@ class FreeplayState extends MusicBeatState
 
 		lastDifficultyName = Difficulty.getString(curDifficulty, false);
 		var displayDiff:String = Difficulty.getString(curDifficulty);
-		if (Difficulty.list.length > 1)
-			diffText.text = '< ' + displayDiff.toUpperCase() + ' >';
-		else
-			diffText.text = displayDiff.toUpperCase();
+		diffText.text = (Difficulty.list.length > 1) ? ('< ' + displayDiff.toUpperCase() + ' >') : displayDiff.toUpperCase();
 
 		positionHighscore();
 		missingText.visible = false;
@@ -532,30 +589,26 @@ class FreeplayState extends MusicBeatState
 		if (player.playingMusic)
 			return;
 
-		curSelected = FlxMath.wrap(curSelected + change, 0, songs.length-1);
+		curSelected = FlxMath.wrap(curSelected + change, 0, songs.length - 1);
 		_textsSettled = false;
-		_updateSongLastDifficulty();
-		if(playSound) FlxG.sound.play(Paths.sound('scrollMenu'), 0.4);
+		if (playSound) FlxG.sound.play(Paths.sound('scrollMenu'), 0.4);
 
 		var newColor:Int = songs[curSelected].color;
-		if(newColor != intendedColor)
+		if (newColor != intendedColor)
 		{
 			intendedColor = newColor;
 			FlxTween.cancelTweensOf(bg);
 			FlxTween.color(bg, 1, bg.color, intendedColor);
 		}
 
-		for (num => item in grpSongs.members)
+		if (_lastSelected >= 0 && _lastSelected < grpSongs.members.length)
 		{
-			var icon:HealthIcon = iconArray[num];
-			item.alpha = 0.6;
-			icon.alpha = 0.6;
-			if (item.targetY == curSelected)
-			{
-				item.alpha = 1;
-				icon.alpha = 1;
-			}
+			grpSongs.members[_lastSelected].alpha = 0.6;
+			iconArray[_lastSelected].alpha = 0.6;
 		}
+		grpSongs.members[curSelected].alpha = 1;
+		iconArray[curSelected].alpha = 1;
+		_lastSelected = curSelected;
 
 		Mods.currentModDirectory = songs[curSelected].folder;
 		PlayState.storyWeek = songs[curSelected].week;
@@ -563,11 +616,11 @@ class FreeplayState extends MusicBeatState
 
 		var savedDiff:String = songs[curSelected].lastDifficulty;
 		var lastDiff:Int = Difficulty.list.indexOf(lastDifficultyName);
-		if(savedDiff != null && Difficulty.list.contains(savedDiff))
+		if (savedDiff != null && Difficulty.list.contains(savedDiff))
 			curDifficulty = Math.round(Math.max(0, Difficulty.list.indexOf(savedDiff)));
-		else if(lastDiff > -1)
+		else if (lastDiff > -1)
 			curDifficulty = lastDiff;
-		else if(Difficulty.list.contains(Difficulty.getDefault()))
+		else if (Difficulty.list.contains(Difficulty.getDefault()))
 			curDifficulty = Math.round(Math.max(0, Difficulty.defaultList.indexOf(Difficulty.getDefault())));
 		else
 			curDifficulty = 0;
@@ -609,8 +662,8 @@ class FreeplayState extends MusicBeatState
 		}
 		_lastVisibles.resize(0);
 
-		var min:Int = Math.round(Math.max(0, Math.min(songs.length, lerpSelected - _drawDistance)));
-		var max:Int = Math.round(Math.max(0, Math.min(songs.length, lerpSelected + _drawDistance)));
+		var min:Int = Std.int(Math.max(0, Math.floor(lerpSelected - _drawDistance)));
+		var max:Int = Std.int(Math.min(songs.length, Math.ceil(lerpSelected + _drawDistance)));
 		for (i in min...max)
 		{
 			var item:Alphabet = grpSongs.members[i];
@@ -626,6 +679,7 @@ class FreeplayState extends MusicBeatState
 
 	override function destroy():Void
 	{
+		FlxTween.cancelTweensOf(bg);
 		destroyFreeplayVocals();
 		super.destroy();
 
@@ -651,6 +705,6 @@ class SongMetadata
 		this.songCharacter = songCharacter;
 		this.color = color;
 		this.folder = Mods.currentModDirectory;
-		if(this.folder == null) this.folder = '';
+		if (this.folder == null) this.folder = '';
 	}
 }
