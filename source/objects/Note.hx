@@ -8,6 +8,7 @@ import shaders.RGBPalette.RGBShaderReference;
 
 import objects.StrumNote;
 
+import flixel.animation.FlxAnimation;
 import flixel.math.FlxRect;
 import flixel.graphics.frames.FlxFrame;
 import flixel.graphics.FlxGraphic;
@@ -46,7 +47,21 @@ class Note extends FlxSprite
 		'No Animation'
 	];
 
-	public var extraData:Map<String, Dynamic> = new Map<String, Dynamic>();
+	static final _emptyTail:Array<Note> = [];
+
+	public var extraData(get, set):Map<String, Dynamic>;
+	var _extraData:Map<String, Dynamic> = null;
+	function get_extraData():Map<String, Dynamic>
+	{
+		if (_extraData == null) _extraData = new Map<String, Dynamic>();
+		return _extraData;
+	}
+	function set_extraData(v:Map<String, Dynamic>):Map<String, Dynamic>
+		return _extraData = v;
+
+	@:allow(states.play.NoteManager)
+	@:allow(states.PlayState)
+	public var _activeIndex:Int = -1;
 
 	public var strumTime:Float = 0;
 	public var noteData:Int = 0;
@@ -68,7 +83,7 @@ class Note extends FlxSprite
 
 	public var spawned:Bool = false;
 
-	public var tail:Array<Note> = [];
+	public var tail:Array<Note> = _emptyTail;
 	public var parent:Note;
 
 	public var blockHit:Bool = false;
@@ -97,17 +112,31 @@ class Note extends FlxSprite
 	public static var colArray:Array<String> = ['purple', 'blue', 'green', 'red'];
 	public static var defaultNoteSkin(default, never):String = 'noteSkins/NOTE_assets';
 
-	public var noteSplashData:NoteSplashData = {
-		disabled: false,
-		texture: null,
-		antialiasing: !PlayState.isPixelStage,
-		useGlobalShader: false,
-		useRGBShader: (PlayState.SONG != null) ? !(PlayState.SONG.disableNoteRGB == true) : true,
-		r: -1,
-		g: -1,
-		b: -1,
-		a: ClientPrefs.data.splashAlpha
-	};
+	public var noteSplashData(get, set):NoteSplashData;
+	var _noteSplashData:NoteSplashData = null;
+	function get_noteSplashData():NoteSplashData
+	{
+		if (_noteSplashData == null)
+		{
+			_noteSplashData = {
+				disabled: false,
+				texture: PlayState.SONG != null ? PlayState.SONG.splashSkin : 'noteSplashes/noteSplashes',
+				antialiasing: !PlayState.isPixelStage,
+				useGlobalShader: false,
+				useRGBShader: (PlayState.SONG != null) ? !(PlayState.SONG.disableNoteRGB == true) : true,
+				r: -1,
+				g: -1,
+				b: -1,
+				a: ClientPrefs.data.splashAlpha
+			};
+		}
+		return _noteSplashData;
+	}
+	function set_noteSplashData(v:NoteSplashData):NoteSplashData
+		return _noteSplashData = v;
+
+	public inline function hasCustomSplashData():Bool
+		return _noteSplashData != null;
 
 	public var offsetX:Float = 0;
 	public var offsetY:Float = 0;
@@ -137,8 +166,9 @@ class Note extends FlxSprite
 	public var hitsoundChartEditor:Bool = true;
 	public var hitsoundForce:Bool = false;
 	public var hitsoundVolume(get, default):Float = 1.0;
-	function get_hitsoundVolume():Float {
-		if(ClientPrefs.data.hitsoundVolume > 0)
+	function get_hitsoundVolume():Float
+	{
+		if (ClientPrefs.data.hitsoundVolume > 0)
 			return ClientPrefs.data.hitsoundVolume;
 		return hitsoundForce ? hitsoundVolume : 0.0;
 	}
@@ -156,6 +186,8 @@ class Note extends FlxSprite
 	var _clipRect:FlxRect = null;
 	var _prevWidth:Float = 0;
 	var _hasBaseWidth:Bool = false;
+	var _cachedHoldAnim:FlxAnimation = null;
+	var _cachedEndAnim:FlxAnimation = null;
 
 	inline function getSustainMode():Int
 	{
@@ -166,14 +198,13 @@ class Note extends FlxSprite
 	}
 
 	inline function useVSliceSustain():Bool
-	{
 		return getSustainMode() > 0;
-	}
+
+	public inline function isVSliceSustainActive():Bool
+		return useVSliceSustain() && isSustainNote && !inEditor && parent != null && parent.tail != null && parent.tail.length > 0;
 
 	inline function getStrumHalfSize():Float
-	{
 		return (PlayState.isPixelStage ? (17 * PlayState.daPixelZoom) : Note.swagWidth) * lineScale * 0.5;
-	}
 
 	private function set_multSpeed(value:Float):Float
 	{
@@ -212,9 +243,9 @@ class Note extends FlxSprite
 		}
 	}
 
-	private function set_texture(value:String):String {
-		if(texture != value) reloadNote(value);
-
+	private function set_texture(value:String):String
+	{
+		if (texture != value) reloadNote(value);
 		texture = value;
 		return value;
 	}
@@ -238,12 +269,22 @@ class Note extends FlxSprite
 		}
 	}
 
-	private function set_noteType(value:String):String {
-		noteSplashData.texture = PlayState.SONG != null ? PlayState.SONG.splashSkin : 'noteSplashes/noteSplashes';
+	private function set_noteType(value:String):String
+	{
+		if (noteType == null && (value == null || value.length == 0))
+		{
+			noteType = value;
+			return value;
+		}
+
+		if (_noteSplashData != null)
+			_noteSplashData.texture = PlayState.SONG != null ? PlayState.SONG.splashSkin : 'noteSplashes/noteSplashes';
 		defaultRGB();
 
-		if(noteData > -1 && noteType != value) {
-			switch(value) {
+		if (noteData > -1 && noteType != value)
+		{
+			switch (value)
+			{
 				case 'Hurt Note':
 					ignoreNote = mustPress;
 
@@ -282,37 +323,39 @@ class Note extends FlxSprite
 		animation = new PsychAnimationController(this);
 
 		antialiasing = ClientPrefs.data.antialiasing;
-		if(createdFrom == null) createdFrom = PlayState.instance;
+		if (createdFrom == null) createdFrom = PlayState.instance;
 
 		if (prevNote == null)
 			prevNote = this;
 
 		this.prevNote = prevNote;
 		isSustainNote = sustainNote;
+		if (!isSustainNote) tail = [];
 		this.inEditor = inEditor;
 		this.moves = false;
 
 		x += (ClientPrefs.data.middleScroll ? PlayState.STRUM_X_MIDDLESCROLL : PlayState.STRUM_X) + 50;
 		y -= 2000;
 		this.strumTime = strumTime;
-		if(!inEditor) this.strumTime += ClientPrefs.data.noteOffset;
+		if (!inEditor) this.strumTime += ClientPrefs.data.noteOffset;
 
 		this.noteData = noteData;
 
-		if(noteData > -1)
+		if (noteData > -1)
 		{
 			rgbShader = new RGBShaderReference(this, initializeGlobalRGBShader(noteData));
-			if(PlayState.SONG != null && PlayState.SONG.disableNoteRGB) rgbShader.enabled = false;
+			if (PlayState.SONG != null && PlayState.SONG.disableNoteRGB) rgbShader.enabled = false;
 			texture = '';
 
-			x += swagWidth * (noteData);
-			if(!isSustainNote && noteData < colArray.length) {
+			x += swagWidth * noteData;
+			if (!isSustainNote && noteData < colArray.length)
+			{
 				var animToPlay:String = colArray[noteData % colArray.length];
 				animation.play(animToPlay + 'Scroll');
 			}
 		}
 
-		if(prevNote != null)
+		if (prevNote != null)
 			prevNote.nextNote = this;
 
 		if (isSustainNote && prevNote != null)
@@ -362,7 +405,7 @@ class Note extends FlxSprite
 			}
 			earlyHitMult = 0;
 		}
-		else if(!isSustainNote)
+		else if (!isSustainNote)
 		{
 			centerOffsets();
 			centerOrigin();
@@ -396,9 +439,14 @@ class Note extends FlxSprite
 		return globalRgbShaders[noteData];
 	}
 
-	static var _lastValidChecked:String;
+	static var _skinExistsCache:Map<String, Bool> = new Map<String, Bool>();
+	static var _skinExistsMod:String = null;
+	static var _cachedNoteSkinPref:String = null;
+	static var _cachedNoteSkinPostfix:String = '';
+
 	public var originalHeight:Float = 6;
 	public var correctionOffset:Float = 0;
+
 	public function reloadNote(texture:String = '', postfix:String = '')
 	{
 		if (texture == null) texture = '';
@@ -418,14 +466,30 @@ class Note extends FlxSprite
 		var skinPixel:String = skin;
 		var lastScaleY:Float = scale.y;
 		var skinPostfix:String = getNoteSkinPostfix();
-		var customSkin:String = skin + skinPostfix;
-		var path:String = PlayState.isPixelStage ? 'pixelUI/' : '';
-		if (customSkin == _lastValidChecked || Paths.fileExists('images/' + path + customSkin + '.png', IMAGE))
+		if (skinPostfix.length > 0)
 		{
-			skin = customSkin;
-			_lastValidChecked = customSkin;
+			#if MODS_ALLOWED
+			if (_skinExistsMod != Mods.currentModDirectory)
+			{
+				_skinExistsMod = Mods.currentModDirectory;
+				_skinExistsCache.clear();
+			}
+			#end
+			var customSkin:String = skin + skinPostfix;
+			var path:String = PlayState.isPixelStage ? 'pixelUI/' : '';
+			var checkPath:String = 'images/' + path + customSkin + '.png';
+			var exists:Null<Bool> = _skinExistsCache.get(checkPath);
+			if (exists == null)
+			{
+				exists = Paths.fileExists(checkPath, IMAGE);
+				_skinExistsCache.set(checkPath, exists);
+			}
+			if (exists) skin = customSkin;
+			else skinPostfix = '';
 		}
-		else skinPostfix = '';
+
+		_cachedHoldAnim = null;
+		_cachedEndAnim = null;
 
 		if (PlayState.isPixelStage)
 		{
@@ -486,39 +550,52 @@ class Note extends FlxSprite
 		}
 	}
 
-	public static function getNoteSkinPostfix()
+	public static function getNoteSkinPostfix():String
 	{
-		var skin:String = '';
-		if(ClientPrefs.data.noteSkin != ClientPrefs.defaultData.noteSkin)
-			skin = '-' + ClientPrefs.data.noteSkin.trim().toLowerCase().replace(' ', '_');
-		return skin;
+		var pref:String = ClientPrefs.data.noteSkin;
+		if (pref == _cachedNoteSkinPref) return _cachedNoteSkinPostfix;
+		_cachedNoteSkinPref = pref;
+		if (pref != null && pref != ClientPrefs.defaultData.noteSkin)
+			_cachedNoteSkinPostfix = '-' + pref.trim().toLowerCase().replace(' ', '_');
+		else
+			_cachedNoteSkinPostfix = '';
+		return _cachedNoteSkinPostfix;
 	}
 
-	function loadNoteAnims() {
+	function loadNoteAnims()
+	{
 		if (colArray[noteData] == null)
 			return;
 
+		var col:String = colArray[noteData];
 		if (isSustainNote)
 		{
 			if (noteData == 0) attemptToAddAnimationByPrefix('purpleholdend', 'pruple end hold', 24, true);
-			addByPrefixCached(colArray[noteData] + 'holdend', colArray[noteData] + ' hold end', 24, true);
-			addByPrefixCached(colArray[noteData] + 'hold', colArray[noteData] + ' hold piece', 24, true);
+			addByPrefixCached(col + 'holdend', col + ' hold end', 24, true);
+			addByPrefixCached(col + 'hold', col + ' hold piece', 24, true);
+			_cachedHoldAnim = animation.getByName(col + 'hold');
+			_cachedEndAnim = animation.getByName(col + 'holdend');
 		}
-		else addByPrefixCached(colArray[noteData] + 'Scroll', colArray[noteData] + '0', 30, true);
+		else addByPrefixCached(col + 'Scroll', col + '0', 30, true);
 
 		setGraphicSize(Std.int(width * 0.7));
 		updateHitbox();
 	}
 
-	function loadPixelNoteAnims() {
+	function loadPixelNoteAnims()
+	{
 		if (colArray[noteData] == null)
 			return;
 
-		if(isSustainNote)
+		var col:String = colArray[noteData];
+		if (isSustainNote)
 		{
-			animation.add(colArray[noteData] + 'holdend', [noteData + 4], 24, true);
-			animation.add(colArray[noteData] + 'hold', [noteData], 24, true);
-		} else animation.add(colArray[noteData] + 'Scroll', [noteData + 4], 24, true);
+			animation.add(col + 'holdend', [noteData + 4], 24, true);
+			animation.add(col + 'hold', [noteData], 24, true);
+			_cachedHoldAnim = animation.getByName(col + 'hold');
+			_cachedEndAnim = animation.getByName(col + 'holdend');
+		}
+		else animation.add(col + 'Scroll', [noteData + 4], 24, true);
 	}
 
 	function attemptToAddAnimationByPrefix(name:String, prefix:String, framerate:Float = 24, doLoop:Bool = true)
@@ -540,7 +617,7 @@ class Note extends FlxSprite
 		if (indices != null)
 		{
 			if (indices.length > 0)
-				animation.add(name, indices.copy(), frameRate, looped);
+				animation.add(name, indices, frameRate, looped);
 			return;
 		}
 
@@ -584,11 +661,8 @@ class Note extends FlxSprite
 			}
 		}
 
-		if (tooLate && !inEditor)
-		{
-			if (alpha > 0.3)
-				alpha = 0.3;
-		}
+		if (tooLate && !inEditor && alpha > 0.3)
+			alpha = 0.3;
 	}
 
 	override public function destroy()
@@ -601,6 +675,14 @@ class Note extends FlxSprite
 		nextNote = null;
 		parent = null;
 		if (isSustainNote) tail = null;
+		if (_extraData != null)
+		{
+			_extraData.clear();
+			_extraData = null;
+		}
+		_noteSplashData = null;
+		_cachedHoldAnim = null;
+		_cachedEndAnim = null;
 		_clipRect = null;
 		_meshLeader = null;
 		rgbShader = null;
@@ -614,45 +696,42 @@ class Note extends FlxSprite
 		lastSongSpeed = songSpeed;
 
 		var effectiveSpeed:Float = songSpeed * multSpeed;
-		if (isSustainNote && !isSustainEnd)
-			updateSustainScale(effectiveSpeed);
-
-		var strumX:Float = myStrum.x;
-		var strumY:Float = myStrum.y;
-		var strumAngle:Float = myStrum.angle;
-		var strumAlpha:Float = myStrum.alpha;
-		var strumDirection:Float = myStrum.direction;
-
 		distance = 0.45 * (Conductor.songPosition - strumTime) * effectiveSpeed;
 		if (!myStrum.downScroll) distance *= -1;
 
-		if (copyAngle)
-			angle = strumDirection - 90 + strumAngle + offsetAngle;
-
 		if (copyAlpha)
-			alpha = strumAlpha * multAlpha;
+			alpha = myStrum.alpha * multAlpha;
+
+		if (isVSliceSustainActive() && !isSustainMeshLeader())
+			return;
+
+		if (isSustainNote && !isSustainEnd)
+			updateSustainScale(effectiveSpeed);
+
+		if (copyAngle)
+			angle = myStrum.direction - 90 + myStrum.angle + offsetAngle;
 
 		if (copyX)
-			x = strumX + offsetX + myStrum.directionCos * distance;
+			x = myStrum.x + offsetX + myStrum.directionCos * distance;
 
 		if (copyY)
 		{
 			if (isSustainNote)
 			{
 				flipY = myStrum.downScroll;
-				var baseY:Float = strumY + offsetY + correctionOffset + getStrumHalfSize() + myStrum.directionSin * distance;
+				var baseY:Float = myStrum.y + offsetY + correctionOffset + getStrumHalfSize() + myStrum.directionSin * distance;
 				y = myStrum.downScroll ? (baseY - height) : baseY;
 			}
 			else
 			{
-				y = strumY + offsetY + correctionOffset + myStrum.directionSin * distance;
+				y = myStrum.y + offsetY + correctionOffset + myStrum.directionSin * distance;
 			}
 		}
 	}
 
 	public function clipToStrumNote(myStrum:StrumNote)
 	{
-		if (useVSliceSustain() && isSustainNote && !inEditor && parent != null && parent.tail != null && parent.tail.length > 0)
+		if (isVSliceSustainActive())
 			return;
 		if (!isSustainNote || myStrum == null || !myStrum.sustainReduce)
 		{
@@ -766,7 +845,7 @@ class Note extends FlxSprite
 	{
 		var p:Note = parent;
 		var tick:Int = FlxG.game.ticks;
-		if (p._meshLeaderTick != tick)
+		if (p._meshLeaderTick != tick || p._meshLeader == null || !p._meshLeader.exists || !p._meshLeader.alive)
 		{
 			p._meshLeaderTick = tick;
 			p._meshLeader = findSustainMeshLeader(p.tail);
@@ -817,7 +896,7 @@ class Note extends FlxSprite
 
 	static function loadTiledGraphicByKey(key:String):FlxGraphic
 	{
-		var gfx:FlxGraphic = Paths.image(key);
+		var gfx:FlxGraphic = Paths.image(key, null, false);
 		return (gfx != null && !gfx.isDestroyed && gfx.bitmap != null && gfx.width > 0 && gfx.height > 0) ? gfx : null;
 	}
 
@@ -1061,6 +1140,8 @@ class Note extends FlxSprite
 		_tiledHoldGraphic = gfx;
 		_tiledHoldMissing = false;
 		detectTiledHoldLayout(gfx, usedKey);
+		if (gfx.bitmap != null)
+			MemoryManager.tryPushToGPU(gfx.key, gfx.bitmap);
 		return gfx;
 	}
 
@@ -1074,11 +1155,15 @@ class Note extends FlxSprite
 		_tiledColW = null;
 		_tiledColCapV1 = null;
 		_tiledColCapH = null;
+		_skinExistsCache.clear();
+		_skinExistsMod = null;
+		_prefixFrames = null;
+		_prefixIndices.clear();
 	}
 
 	override public function draw():Void
 	{
-		if (!useVSliceSustain() || !isSustainNote || inEditor || parent == null || parent.tail == null || parent.tail.length == 0)
+		if (!isVSliceSustainActive())
 		{
 			super.draw();
 			return;
@@ -1166,13 +1251,18 @@ class Note extends FlxSprite
 		}
 		else
 		{
-			var col:String = colArray[noteData % colArray.length];
-			var holdAnim = animation.getByName(col + 'hold');
-			var endAnim = animation.getByName(col + 'holdend');
+			var holdAnim = _cachedHoldAnim;
+			var endAnim = _cachedEndAnim;
 			if (holdAnim == null || endAnim == null)
 			{
-				super.draw();
-				return;
+				var col:String = colArray[noteData % colArray.length];
+				holdAnim = _cachedHoldAnim = animation.getByName(col + 'hold');
+				endAnim = _cachedEndAnim = animation.getByName(col + 'holdend');
+				if (holdAnim == null || endAnim == null)
+				{
+					super.draw();
+					return;
+				}
 			}
 
 			@:privateAccess var holdFrames:Array<Int> = holdAnim.frames;
@@ -1183,11 +1273,12 @@ class Note extends FlxSprite
 				return;
 			}
 
+			var songSec:Float = Conductor.songPosition > 0 ? Conductor.songPosition * 0.001 : 0.0;
 			var holdIdx:Int = (holdFrames.length > 1)
-				? holdFrames[Std.int(Math.max(0, Conductor.songPosition) * 0.001 * holdAnim.frameRate) % holdFrames.length]
+				? holdFrames[Std.int(songSec * holdAnim.frameRate) % holdFrames.length]
 				: holdFrames[0];
 			var endIdx:Int = (endFrames.length > 1)
-				? endFrames[Std.int(Math.max(0, Conductor.songPosition) * 0.001 * endAnim.frameRate) % endFrames.length]
+				? endFrames[Std.int(songSec * endAnim.frameRate) % endFrames.length]
 				: endFrames[0];
 
 			var holdFrame:FlxFrame = frames.frames[holdIdx];

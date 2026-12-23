@@ -17,6 +17,7 @@ class MemoryManager
 	public static var gcPausedInGameplay:Bool = false;
 
 	static var _gameplayBaselineBytes:Float = 0;
+	static var _inGameplaySession:Bool = false;
 	static var _cpuProtectedPrefixes:Array<String> = ['icons/', 'fonts/', 'editors/'];
 	static var _cpuProtectedKeys:Map<String, Bool> = new Map();
 
@@ -180,11 +181,22 @@ class MemoryManager
 	public static function enterGameplay():Void
 	{
 		#if cpp
-		if (gcPausedInGameplay) return;
-		Gc.run(true);
-		_gameplayBaselineBytes = Gc.memInfo64(Gc.MEM_INFO_USAGE);
-		Gc.enable(false);
-		gcPausedInGameplay = true;
+		if (!_inGameplaySession)
+		{
+			_inGameplaySession = true;
+			Gc.run(true);
+			_gameplayBaselineBytes = Gc.memInfo64(Gc.MEM_INFO_USAGE);
+		}
+		#if !HXCPP_GC_GENERATIONAL
+		if (!gcPausedInGameplay)
+		{
+			Gc.enable(false);
+			gcPausedInGameplay = true;
+		}
+		#else
+		Gc.enable(true);
+		gcPausedInGameplay = false;
+		#end
 		#end
 	}
 
@@ -196,13 +208,28 @@ class MemoryManager
 			Gc.enable(true);
 			gcPausedInGameplay = false;
 		}
+		if (compact)
+		{
+			_inGameplaySession = false;
+			collect(true);
+		}
+		#else
+		if (compact) collect(true);
 		#end
-		collect(compact);
 	}
 
 	public static function checkGameplayBudget():Void
 	{
 		#if cpp
+		#if HXCPP_GC_GENERATIONAL
+		var cap:Float = gameplayMemoryCapMB * 1048576.0;
+		var usage:Float = Gc.memInfo64(Gc.MEM_INFO_USAGE);
+		if (usage - _gameplayBaselineBytes > cap)
+		{
+			Gc.run(false);
+			_gameplayBaselineBytes = Gc.memInfo64(Gc.MEM_INFO_USAGE);
+		}
+		#else
 		if (!gcPausedInGameplay) return;
 		var cap:Float = gameplayMemoryCapMB * 1048576.0;
 		var usage:Float = Gc.memInfo64(Gc.MEM_INFO_USAGE);
@@ -219,6 +246,7 @@ class MemoryManager
 			Gc.enable(false);
 			_gameplayBaselineBytes = usage;
 		}
+		#end
 		#end
 	}
 

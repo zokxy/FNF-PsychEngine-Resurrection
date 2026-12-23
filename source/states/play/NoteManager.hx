@@ -14,6 +14,8 @@ import states.PlayState;
 
 class NoteManager extends FlxTypedGroup<FlxBasic>
 {
+	static inline var UNSPAWN_FLUSH_THRESHOLD:Int = 256;
+
 	public var strumLines:Array<StrumLine> = [];
 	public var opponentLine:StrumLine;
 	public var playerLine:StrumLine;
@@ -27,7 +29,16 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 	public var skipArrowStartTween:Bool = false;
 	public var totalColumns:Int = 4;
 
+	public var unspawnIndex(get, never):Int;
 	var _unspawnIndex:Int = 0;
+	inline function get_unspawnIndex():Int return _unspawnIndex;
+
+	var _susNoShader:Array<Note> = [];
+	var _susBuckets:Array<Array<Note>> = [[], [], [], []];
+	var _susOther:Array<Note> = [];
+	var _headNoShader:Array<Note> = [];
+	var _headBuckets:Array<Array<Note>> = [[], [], [], []];
+	var _headOther:Array<Note> = [];
 
 	public function new()
 	{
@@ -41,11 +52,14 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 		add(grpNoteSplashes);
 	}
 
-	inline function flushUnspawned():Void
+	public function flushUnspawned():Void
 	{
 		if (_unspawnIndex > 0)
 		{
-			unspawnNotes.splice(0, _unspawnIndex);
+			if (_unspawnIndex >= unspawnNotes.length)
+				unspawnNotes.resize(0);
+			else
+				unspawnNotes.splice(0, _unspawnIndex);
 			_unspawnIndex = 0;
 		}
 	}
@@ -162,6 +176,14 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 		}
 	}
 
+	inline function drawNoteList(list:Array<Note>):Void
+	{
+		var len:Int = list.length;
+		for (i in 0...len)
+			list[i].draw();
+		if (len > 0) list.resize(0);
+	}
+
 	override public function draw():Void
 	{
 		@:privateAccess
@@ -170,34 +192,67 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 		if (_cameras != null)
 			FlxCamera._defaultCameras = _cameras;
 
-		if (notes.visible && notes.exists)
+		var drawNotes:Bool = (notes.visible && notes.exists && notes.members.length > 0);
+		if (drawNotes)
 		{
-			@:privateAccess var prevNotesCams = FlxCamera._defaultCameras;
-			@:privateAccess if (notes._cameras != null) FlxCamera._defaultCameras = notes._cameras;
+			var rgbShaders = Note.globalRgbShaders;
+			var s0 = (rgbShaders.length > 0 && rgbShaders[0] != null) ? rgbShaders[0].shader : null;
+			var s1 = (rgbShaders.length > 1 && rgbShaders[1] != null) ? rgbShaders[1].shader : null;
+			var s2 = (rgbShaders.length > 2 && rgbShaders[2] != null) ? rgbShaders[2].shader : null;
+			var s3 = (rgbShaders.length > 3 && rgbShaders[3] != null) ? rgbShaders[3].shader : null;
+
 			var mems = notes.members;
-			for (i in 0...mems.length)
+			var mLen:Int = mems.length;
+			for (i in 0...mLen)
 			{
 				var n = mems[i];
-				if (n != null && n.exists && n.visible && n.isSustainNote)
-					n.draw();
+				if (n == null || !n.exists || !n.visible) continue;
+
+				var sh = n.shader;
+				if (n.isSustainNote)
+				{
+					if (sh == null) _susNoShader.push(n);
+					else if (sh == s0) _susBuckets[0].push(n);
+					else if (sh == s1) _susBuckets[1].push(n);
+					else if (sh == s2) _susBuckets[2].push(n);
+					else if (sh == s3) _susBuckets[3].push(n);
+					else _susOther.push(n);
+				}
+				else
+				{
+					if (sh == null) _headNoShader.push(n);
+					else if (sh == s0) _headBuckets[0].push(n);
+					else if (sh == s1) _headBuckets[1].push(n);
+					else if (sh == s2) _headBuckets[2].push(n);
+					else if (sh == s3) _headBuckets[3].push(n);
+					else _headOther.push(n);
+				}
 			}
+
+			@:privateAccess var prevNotesCams = FlxCamera._defaultCameras;
+			@:privateAccess if (notes._cameras != null) FlxCamera._defaultCameras = notes._cameras;
+			drawNoteList(_susNoShader);
+			drawNoteList(_susBuckets[0]);
+			drawNoteList(_susBuckets[1]);
+			drawNoteList(_susBuckets[2]);
+			drawNoteList(_susBuckets[3]);
+			drawNoteList(_susOther);
 			@:privateAccess FlxCamera._defaultCameras = prevNotesCams;
 		}
 
 		if (strumLineNotes.visible && strumLineNotes.exists)
 			strumLineNotes.draw();
 
-		if (notes.visible && notes.exists)
+		if (drawNotes)
 		{
 			@:privateAccess var prevNotesCams = FlxCamera._defaultCameras;
 			@:privateAccess if (notes._cameras != null) FlxCamera._defaultCameras = notes._cameras;
-			var mems = notes.members;
-			for (i in 0...mems.length)
-			{
-				var n = mems[i];
-				if (n != null && n.exists && n.visible && !n.isSustainNote)
-					n.draw();
-			}
+			drawNoteList(_headNoShader);
+			drawNoteList(_headBuckets[0]);
+			drawNoteList(_headBuckets[1]);
+			drawNoteList(_headBuckets[2]);
+			drawNoteList(_headBuckets[3]);
+			drawNoteList(_headOther);
 			@:privateAccess FlxCamera._defaultCameras = prevNotesCams;
 		}
 
@@ -213,6 +268,28 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 		@:privateAccess FlxCamera._defaultCameras = oldDefaultCameras;
 	}
 
+	static inline function getStepCrochetAt(bpmMap:Array<backend.Conductor.BPMChangeEvent>, len:Int, time:Float, fallback:Float):Float
+	{
+		if (len <= 0) return fallback;
+		var lo:Int = 0;
+		var hi:Int = len - 1;
+		var found:Int = -1;
+		while (lo <= hi)
+		{
+			var mid:Int = (lo + hi) >> 1;
+			if (bpmMap[mid].songTime <= time)
+			{
+				found = mid;
+				lo = mid + 1;
+			}
+			else
+				hi = mid - 1;
+		}
+		if (found >= 0 && bpmMap[found].stepCrochet > 0)
+			return bpmMap[found].stepCrochet;
+		return fallback;
+	}
+
 	public function loadChart(songData:SwagSong, playbackRate:Float):Array<String>
 	{
 		_unspawnIndex = 0;
@@ -220,6 +297,8 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 		var oldNote:Note = null;
 		var ghostNotesCaught = 0;
 		var daBpm = Conductor.bpm;
+		var bpmMap = Conductor.bpmChangeMap;
+		var bpmMapLen:Int = (bpmMap != null) ? bpmMap.length : 0;
 
 		var ghostLookup = new Map<String, Array<Note>>();
 		var removedNotes = new Map<Note, Bool>();
@@ -229,9 +308,13 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 			if (section.changeBPM == true && section.bpm != null && daBpm != section.bpm)
 				daBpm = section.bpm;
 
-			for (i in 0...section.sectionNotes.length)
+			var curStepCrochet:Float = (60.0 / daBpm) * 1000.0 / 4.0;
+			var secNotes = section.sectionNotes;
+			var secLen:Int = secNotes.length;
+
+			for (i in 0...secLen)
 			{
-				final songNotes:Array<Dynamic> = section.sectionNotes[i];
+				final songNotes:Array<Dynamic> = secNotes[i];
 				var noteTime:Float = songNotes[0];
 				var rawData = Std.int(songNotes[1]);
 				if (rawData < 0) continue;
@@ -268,10 +351,13 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 						var evilNote = bucket[bi];
 						if (evilNote.noteType == noteType && Math.abs(noteTime - evilNote.strumTime) < FlxMath.EPSILON)
 						{
-							for (tail in evilNote.tail)
+							if (evilNote.tail != null)
 							{
-								removedNotes.set(tail, true);
-								tail.destroy();
+								for (tail in evilNote.tail)
+								{
+									removedNotes.set(tail, true);
+									tail.destroy();
+								}
 							}
 							if (oldNote == evilNote) oldNote = null;
 							removedNotes.set(evilNote, true);
@@ -300,7 +386,6 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 				}
 				bucket.push(swagNote);
 
-				var curStepCrochet:Float = (60.0 / daBpm) * 1000.0 / 4.0;
 				if (swagNote.sustainLength >= curStepCrochet * 0.5)
 				{
 					var endTime:Float = noteTime + swagNote.sustainLength;
@@ -309,8 +394,7 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 
 					while (curTime < endTime)
 					{
-						var bpmStep:Float = Conductor.getBPMFromSeconds(curTime).stepCrochet;
-						var stepMs:Float = (bpmStep > 0) ? bpmStep : curStepCrochet;
+						var stepMs:Float = getStepCrochetAt(bpmMap, bpmMapLen, curTime, curStepCrochet);
 						var rem:Float = endTime - curTime;
 
 						if (rem <= stepMs * 1.05)
@@ -339,8 +423,7 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 						curTime += pieceStep;
 					}
 
-					var endStep:Float = Conductor.getBPMFromSeconds(curTime).stepCrochet;
-					if (endStep <= 0) endStep = curStepCrochet;
+					var endStep:Float = getStepCrochetAt(bpmMap, bpmMapLen, curTime, curStepCrochet);
 
 					var endNote = new Note(curTime, noteColumn, prev, true);
 					endNote.isSustainEnd = true;
@@ -370,7 +453,6 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 		if (ghostNotesCaught > 0)
 			unspawnNotes = [for (n in unspawnNotes) if (!removedNotes.exists(n)) n];
 
-		trace('["${songData.song.toUpperCase()}" CHART INFO]: Ghost Notes Cleared: $ghostNotesCaught');
 		unspawnNotes.sort(PlayState.sortByTime);
 		return noteTypes;
 	}
@@ -399,6 +481,7 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 
 	public function spawnUpcoming(songPos:Float, songSpeed:Float, playbackRate:Float, onSpawn:Note->Void):Void
 	{
+		var mems = notes.members;
 		while (_unspawnIndex < unspawnNotes.length)
 		{
 			var dunceNote = unspawnNotes[_unspawnIndex];
@@ -417,13 +500,17 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 			if (dunceNote.strumTime - songPos >= time)
 				break;
 
-			notes.insert(0, dunceNote);
+			var idx:Int = mems.length;
+			mems.push(dunceNote);
+			@:privateAccess notes.length = idx + 1;
+			dunceNote._activeIndex = idx;
 			dunceNote.spawned = true;
-			onSpawn(dunceNote);
+			unspawnNotes[_unspawnIndex] = null;
 			_unspawnIndex++;
+			onSpawn(dunceNote);
 		}
 
-		if (_unspawnIndex > 0)
+		if (_unspawnIndex >= UNSPAWN_FLUSH_THRESHOLD || (_unspawnIndex > 0 && _unspawnIndex >= unspawnNotes.length))
 			flushUnspawned();
 	}
 
@@ -469,10 +556,11 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 		}
 
 		var invPlayback = 1.0 / playbackRate;
+		var mems = notes.members;
 		var i = 0;
-		while (i < notes.length)
+		while (i < mems.length)
 		{
-			var daNote = notes.members[i];
+			var daNote = mems[i];
 			if (daNote == null)
 			{
 				i++;
@@ -503,7 +591,7 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 			else if (daNote.wasGoodHit && !daNote.hitByOpponent && !daNote.ignoreNote)
 				onOppHit(daNote);
 
-			if (i >= notes.length || notes.members[i] != daNote) continue;
+			if (i >= mems.length || mems[i] != daNote) continue;
 			if (!daNote.exists)
 			{
 				i++;
@@ -536,7 +624,7 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 				daNote.active = daNote.visible = false;
 				invalidate(daNote);
 			}
-			if (i < notes.length && notes.members[i] == daNote) i++;
+			if (i < mems.length && mems[i] == daNote) i++;
 		}
 	}
 
@@ -565,7 +653,7 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 			--i;
 		}
 
-		i = notes.length - 1;
+		i = notes.members.length - 1;
 		while (i >= 0)
 		{
 			var daNote = notes.members[i];
@@ -582,38 +670,66 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 
 	public function killAll():Void
 	{
-		var i = notes.length - 1;
+		var mems = notes.members;
+		var i = mems.length - 1;
 		while (i >= 0)
 		{
-			var daNote = notes.members[i];
+			var daNote = mems[i];
 			if (daNote != null)
 			{
 				daNote.active = false;
 				daNote.visible = false;
-				invalidate(daNote);
+				daNote.kill();
+				daNote._activeIndex = -1;
+				daNote.destroy();
 			}
 			--i;
 		}
+		mems.resize(0);
+		@:privateAccess notes.length = 0;
+
 		for (idx in _unspawnIndex...unspawnNotes.length)
 		{
 			var n = unspawnNotes[idx];
 			if (n != null) n.destroy();
 		}
-		unspawnNotes = [];
+		unspawnNotes.resize(0);
 		_unspawnIndex = 0;
 	}
 
 	public function invalidate(note:Note):Void
 	{
+		if (note == null) return;
 		note.kill();
-		notes.remove(note, true);
+
+		var mems = notes.members;
+		var idx:Int = note._activeIndex;
+		if (idx < 0 || idx >= mems.length || mems[idx] != note)
+			idx = mems.indexOf(note);
+
+		if (idx >= 0)
+		{
+			var last:Int = mems.length - 1;
+			if (idx != last)
+			{
+				var moved:Note = mems[last];
+				mems[idx] = moved;
+				if (moved != null) moved._activeIndex = idx;
+			}
+			mems.pop();
+			@:privateAccess notes.length = mems.length;
+		}
+		note._activeIndex = -1;
 		note.destroy();
 	}
 
 	public function sortByY(downScroll:Bool):Void
 	{
-		if (notes.length < 2) return;
+		var mems = notes.members;
+		if (mems.length < 2) return;
 		notes.sort(FlxSort.byY, downScroll ? FlxSort.ASCENDING : FlxSort.DESCENDING);
+		for (i in 0...mems.length)
+			if (mems[i] != null) mems[i]._activeIndex = i;
 	}
 
 	public function precacheSplash():Void
@@ -649,9 +765,17 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 		var line = (lineID != null && strumLines[lineID] != null) ? strumLines[lineID] : (isDad ? opponentLine : playerLine);
 		line.playAnim(id, time);
 	}
+
 	override public function destroy():Void
 	{
 		killAll();
+		_susNoShader.resize(0);
+		_susOther.resize(0);
+		_headNoShader.resize(0);
+		_headOther.resize(0);
+		for (b in _susBuckets) b.resize(0);
+		for (b in _headBuckets) b.resize(0);
+
 		for (line in strumLines)
 		{
 			if (line == null) continue;

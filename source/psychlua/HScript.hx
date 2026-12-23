@@ -28,15 +28,21 @@ typedef HScriptInfos = {
 
 class HScript extends Iris
 {
+	public static final NO_FUNC:Dynamic = "##HSCRIPT_NO_FUNC";
+	static final _emptyArgs:Array<Dynamic> = [];
+
 	public var filePath:String;
 	public var modFolder:String;
 	public var returnValue:Dynamic;
+	public var usesDecStep:Bool = false;
+	public var usesDecBeat:Bool = false;
+	public var _missingFuncs:Map<String, Bool> = new Map();
 
 	#if LUA_ALLOWED
 	public var parentLua:FunkinLua;
 	public static function initHaxeModule(parent:FunkinLua)
 	{
-		if(parent.hscript == null)
+		if (parent.hscript == null)
 		{
 			trace('initializing haxe interp for: ${parent.scriptName}');
 			parent.hscript = new HScript(parent);
@@ -46,15 +52,17 @@ class HScript extends Iris
 	public static function initHaxeModuleCode(parent:FunkinLua, code:String, ?varsToBring:Any = null)
 	{
 		var hs:HScript = try parent.hscript catch (e) null;
-		if(hs == null)
+		if (hs == null)
 		{
 			trace('initializing haxe interp for: ${parent.scriptName}');
-			try {
+			try
+			{
 				parent.hscript = new HScript(parent, code, varsToBring);
 			}
-			catch(e:IrisError) {
+			catch (e:IrisError)
+			{
 				var pos:HScriptInfos = cast {fileName: parent.scriptName, isLua: true};
-				if(parent.lastCalledFunction != '') pos.funcName = parent.lastCalledFunction;
+				if (parent.lastCalledFunction != '') pos.funcName = parent.lastCalledFunction;
 				Iris.error(Printer.errorToString(e, false), pos);
 				parent.hscript = null;
 			}
@@ -64,16 +72,18 @@ class HScript extends Iris
 			try
 			{
 				hs.scriptCode = code;
+				hs.updateDecUsage(code);
+				hs._missingFuncs.clear();
 				hs.varsToBring = varsToBring;
 				hs.parse(true);
 				var ret:Dynamic = hs.execute();
 				hs.returnValue = ret;
 			}
-			catch(e:IrisError)
+			catch (e:IrisError)
 			{
 				var pos:HScriptInfos = cast hs.interp.posInfos();
 				pos.isLua = true;
-				if(parent.lastCalledFunction != '') pos.funcName = parent.lastCalledFunction;
+				if (parent.lastCalledFunction != '') pos.funcName = parent.lastCalledFunction;
 				Iris.error(Printer.errorToString(e, false), pos);
 				hs.returnValue = null;
 			}
@@ -93,16 +103,17 @@ class HScript extends Iris
 			this.origin = filePath;
 			#if MODS_ALLOWED
 			var myFolder:Array<String> = filePath.split('/');
-			if(myFolder[0] + '/' == Paths.mods() && (Mods.currentModDirectory == myFolder[1] || Mods.getGlobalMods().contains(myFolder[1]))) //is inside mods folder
+			if (myFolder[0] + '/' == Paths.mods() && (Mods.currentModDirectory == myFolder[1] || Mods.getGlobalMods().contains(myFolder[1])))
 				this.modFolder = myFolder[1];
 			#end
 		}
 		var scriptThing:String = file;
 		var scriptName:String = null;
-		if(parent == null && file != null)
+		if (parent == null && file != null)
 		{
 			var f:String = file.replace('\\', '/');
-			if(f.contains('/') && !f.contains('\n')) {
+			if (f.contains('/') && !f.contains('\n'))
+			{
 				scriptThing = File.getContent(f);
 				scriptName = f;
 			}
@@ -111,6 +122,7 @@ class HScript extends Iris
 		if (scriptName == null && parent != null)
 			scriptName = parent.scriptName;
 		#end
+		updateDecUsage(scriptThing);
 		super(scriptThing, new IrisConfig(scriptName, false, false));
 		var customInterp:CustomInterp = new CustomInterp();
 		customInterp.parentInstance = FlxG.state;
@@ -126,11 +138,15 @@ class HScript extends Iris
 		#end
 		preset();
 		this.varsToBring = varsToBring;
-		if (!manualRun) {
-			try {
+		if (!manualRun)
+		{
+			try
+			{
 				var ret:Dynamic = execute();
 				returnValue = ret;
-			} catch(e:IrisError) {
+			}
+			catch (e:IrisError)
+			{
 				returnValue = null;
 				this.destroy();
 				throw e;
@@ -138,11 +154,20 @@ class HScript extends Iris
 		}
 	}
 
+	inline function updateDecUsage(code:String):Void
+	{
+		if (code != null && code.length > 0)
+		{
+			if (code.indexOf('curDecStep') != -1) usesDecStep = true;
+			if (code.indexOf('curDecBeat') != -1) usesDecBeat = true;
+		}
+	}
+
 	var varsToBring(default, set):Any = null;
-	override function preset() {
+	override function preset()
+	{
 		super.preset();
 
-		// Some very commonly used classes
 		set('Type', Type);
 		#if sys
 		set('File', File);
@@ -181,33 +206,34 @@ class HScript extends Iris
 		set('FlxAnimate', FlxAnimate);
 		#end
 
-		// Functions & Variables
-		set('setVar', function(name:String, value:Dynamic) {
+		set('setVar', function(name:String, value:Dynamic)
+		{
 			MusicBeatState.getVariables().set(name, value);
 			return value;
 		});
-		set('getVar', function(name:String) {
-			var result:Dynamic = null;
-			if(MusicBeatState.getVariables().exists(name)) result = MusicBeatState.getVariables().get(name);
-			return result;
+		set('getVar', function(name:String)
+		{
+			return MusicBeatState.getVariables().get(name);
 		});
 		set('removeVar', function(name:String)
 		{
-			if(MusicBeatState.getVariables().exists(name))
+			if (MusicBeatState.getVariables().exists(name))
 			{
 				MusicBeatState.getVariables().remove(name);
 				return true;
 			}
 			return false;
 		});
-		set('debugPrint', function(text:String, ?color:FlxColor = null) {
-			if(color == null) color = FlxColor.WHITE;
+		set('debugPrint', function(text:String, ?color:FlxColor = null)
+		{
+			if (color == null) color = FlxColor.WHITE;
 			PlayState.instance.addTextToDebug(text, color);
 		});
-		set('getModSetting', function(saveTag:String, ?modName:String = null) {
-			if(modName == null)
+		set('getModSetting', function(saveTag:String, ?modName:String = null)
+		{
+			if (modName == null)
 			{
-				if(this.modFolder == null)
+				if (this.modFolder == null)
 				{
 					Iris.error('getModSetting: Argument #2 is null and script is not inside a packed Mod folder!', this.interp.posInfos());
 					return null;
@@ -217,7 +243,6 @@ class HScript extends Iris
 			return LuaUtils.getModSetting(saveTag, modName);
 		});
 
-		// Keyboard & Gamepads
 		set('keyboardJustPressed', function(name:String) return Reflect.getProperty(FlxG.keys.justPressed, name));
 		set('keyboardPressed', function(name:String) return Reflect.getProperty(FlxG.keys.pressed, name));
 		set('keyboardReleased', function(name:String) return Reflect.getProperty(FlxG.keys.justReleased, name));
@@ -230,41 +255,38 @@ class HScript extends Iris
 		{
 			var controller = FlxG.gamepads.getByID(id);
 			if (controller == null) return 0.0;
-
 			return controller.getXAxis(leftStick ? LEFT_ANALOG_STICK : RIGHT_ANALOG_STICK);
 		});
 		set('gamepadAnalogY', function(id:Int, ?leftStick:Bool = true)
 		{
 			var controller = FlxG.gamepads.getByID(id);
 			if (controller == null) return 0.0;
-
 			return controller.getYAxis(leftStick ? LEFT_ANALOG_STICK : RIGHT_ANALOG_STICK);
 		});
 		set('gamepadJustPressed', function(id:Int, name:String)
 		{
 			var controller = FlxG.gamepads.getByID(id);
 			if (controller == null) return false;
-
 			return Reflect.getProperty(controller.justPressed, name) == true;
 		});
 		set('gamepadPressed', function(id:Int, name:String)
 		{
 			var controller = FlxG.gamepads.getByID(id);
 			if (controller == null) return false;
-
 			return Reflect.getProperty(controller.pressed, name) == true;
 		});
 		set('gamepadReleased', function(id:Int, name:String)
 		{
 			var controller = FlxG.gamepads.getByID(id);
 			if (controller == null) return false;
-
 			return Reflect.getProperty(controller.justReleased, name) == true;
 		});
 
-		set('keyJustPressed', function(name:String = '') {
+		set('keyJustPressed', function(name:String = '')
+		{
 			name = name.toLowerCase();
-			switch(name) {
+			switch (name)
+			{
 				case 'left': return Controls.instance.NOTE_LEFT_P;
 				case 'down': return Controls.instance.NOTE_DOWN_P;
 				case 'up': return Controls.instance.NOTE_UP_P;
@@ -273,9 +295,11 @@ class HScript extends Iris
 			}
 			return false;
 		});
-		set('keyPressed', function(name:String = '') {
+		set('keyPressed', function(name:String = '')
+		{
 			name = name.toLowerCase();
-			switch(name) {
+			switch (name)
+			{
 				case 'left': return Controls.instance.NOTE_LEFT;
 				case 'down': return Controls.instance.NOTE_DOWN;
 				case 'up': return Controls.instance.NOTE_UP;
@@ -284,9 +308,11 @@ class HScript extends Iris
 			}
 			return false;
 		});
-		set('keyReleased', function(name:String = '') {
+		set('keyReleased', function(name:String = '')
+		{
 			name = name.toLowerCase();
-			switch(name) {
+			switch (name)
+			{
 				case 'left': return Controls.instance.NOTE_LEFT_R;
 				case 'down': return Controls.instance.NOTE_DOWN_R;
 				case 'up': return Controls.instance.NOTE_UP_R;
@@ -296,37 +322,33 @@ class HScript extends Iris
 			return false;
 		});
 
-		// For adding your own callbacks
-		// not very tested but should work
 		#if LUA_ALLOWED
 		set('createGlobalCallback', function(name:String, func:Dynamic)
 		{
 			for (script in PlayState.instance.luaArray)
-				if(script != null && script.lua != null && !script.closed)
+				if (script != null && script.lua != null && !script.closed)
 					Lua_helper.add_callback(script.lua, name, func);
 
 			FunkinLua.customFunctions.set(name, func);
 		});
 
-		// this one was tested
 		set('createCallback', function(name:String, func:Dynamic, ?funk:FunkinLua = null)
 		{
-			if(funk == null) funk = parentLua;
-			
-			if(funk != null) funk.addLocalCallback(name, func);
+			if (funk == null) funk = parentLua;
+			if (funk != null) funk.addLocalCallback(name, func);
 			else Iris.error('createCallback ($name): 3rd argument is null', this.interp.posInfos());
 		});
 		#end
 
-		set('addHaxeLibrary', function(libName:String, ?libPackage:String = '') {
-			try {
-				var str:String = '';
-				if(libPackage.length > 0)
-					str = libPackage + '.';
-
+		set('addHaxeLibrary', function(libName:String, ?libPackage:String = '')
+		{
+			try
+			{
+				var str:String = libPackage.length > 0 ? (libPackage + '.') : '';
 				set(libName, Type.resolveClass(str + libName));
 			}
-			catch (e:IrisError) {
+			catch (e:IrisError)
+			{
 				Iris.error(Printer.errorToString(e, false), this.interp.posInfos());
 			}
 		});
@@ -345,38 +367,35 @@ class HScript extends Iris
 
 		set('Function_Stop', LuaUtils.Function_Stop);
 		set('Function_Continue', LuaUtils.Function_Continue);
-		set('Function_StopLua', LuaUtils.Function_StopLua); //doesnt do much cuz HScript has a lower priority than Lua
+		set('Function_StopLua', LuaUtils.Function_StopLua);
 		set('Function_StopHScript', LuaUtils.Function_StopHScript);
 		set('Function_StopAll', LuaUtils.Function_StopAll);
 	}
 
 	#if LUA_ALLOWED
-	public static function implement(funk:FunkinLua) {
-		funk.addLocalCallback("runHaxeCode", function(codeToRun:String, ?varsToBring:Any = null, ?funcToRun:String = null, ?funcArgs:Array<Dynamic> = null):Dynamic {
+	public static function implement(funk:FunkinLua)
+	{
+		funk.addLocalCallback("runHaxeCode", function(codeToRun:String, ?varsToBring:Any = null, ?funcToRun:String = null, ?funcArgs:Array<Dynamic> = null):Dynamic
+		{
 			initHaxeModuleCode(funk, codeToRun, varsToBring);
 			if (funk.hscript != null)
 			{
 				final retVal:IrisCall = funk.hscript.call(funcToRun, funcArgs);
 				if (retVal != null)
-				{
 					return (LuaUtils.isLuaSupported(retVal.returnValue)) ? retVal.returnValue : null;
-				}
 				else if (funk.hscript.returnValue != null)
-				{
 					return funk.hscript.returnValue;
-				}
 			}
 			return null;
 		});
-		
-		funk.addLocalCallback("runHaxeFunction", function(funcToRun:String, ?funcArgs:Array<Dynamic> = null) {
+
+		funk.addLocalCallback("runHaxeFunction", function(funcToRun:String, ?funcArgs:Array<Dynamic> = null)
+		{
 			if (funk.hscript != null)
 			{
 				final retVal:IrisCall = funk.hscript.call(funcToRun, funcArgs);
 				if (retVal != null)
-				{
 					return (LuaUtils.isLuaSupported(retVal.returnValue)) ? retVal.returnValue : null;
-				}
 			}
 			else
 			{
@@ -386,17 +405,15 @@ class HScript extends Iris
 			}
 			return null;
 		});
-		// This function is unnecessary because import already exists in HScript as a native feature
-		funk.addLocalCallback("addHaxeLibrary", function(libName:String, ?libPackage:String = '') {
+
+		funk.addLocalCallback("addHaxeLibrary", function(libName:String, ?libPackage:String = '')
+		{
 			var str:String = '';
-			if (libPackage.length > 0)
-				str = libPackage + '.';
-			else if (libName == null)
-				libName = '';
+			if (libPackage.length > 0) str = libPackage + '.';
+			else if (libName == null) libName = '';
 
 			var c:Dynamic = Type.resolveClass(str + libName);
-			if (c == null)
-				c = Type.resolveEnum(str + libName);
+			if (c == null) c = Type.resolveEnum(str + libName);
 
 			if (funk.hscript == null)
 				initHaxeModule(funk);
@@ -404,13 +421,15 @@ class HScript extends Iris
 			var pos:HScriptInfos = cast funk.hscript.interp.posInfos();
 			pos.showLine = false;
 			if (funk.lastCalledFunction != '')
-				 pos.funcName = funk.lastCalledFunction;
+				pos.funcName = funk.lastCalledFunction;
 
-			try {
+			try
+			{
 				if (c != null)
 					funk.hscript.set(libName, c);
 			}
-			catch (e:IrisError) {
+			catch (e:IrisError)
+			{
 				Iris.error(Printer.errorToString(e, false), pos);
 			}
 			FunkinLua.lastCalledScript = funk;
@@ -420,20 +439,26 @@ class HScript extends Iris
 	}
 	#end
 
-	override function call(funcToRun:String, ?args:Array<Dynamic>):IrisCall {
-		if (funcToRun == null || interp == null) return null;
+	public function callFast(funcToRun:String, ?args:Array<Dynamic>):Dynamic
+	{
+		if (funcToRun == null || interp == null || _missingFuncs.exists(funcToRun))
+			return NO_FUNC;
 
-		if (!exists(funcToRun)) {
-			Iris.error('No function named: $funcToRun', this.interp.posInfos());
-			return null;
+		var func:Dynamic = interp.variables.get(funcToRun);
+		if (func == null)
+		{
+			_missingFuncs.set(funcToRun, true);
+			return NO_FUNC;
 		}
+		if (!Reflect.isFunction(func))
+			return NO_FUNC;
 
-		try {
-			var func:Dynamic = interp.variables.get(funcToRun); // function signature
-			final ret = Reflect.callMethod(null, func, args ?? []);
-			return {funName: funcToRun, signature: func, returnValue: ret};
+		try
+		{
+			return Reflect.callMethod(null, func, args != null ? args : _emptyArgs);
 		}
-		catch(e:IrisError) {
+		catch (e:IrisError)
+		{
 			var pos:HScriptInfos = cast this.interp.posInfos();
 			pos.funcName = funcToRun;
 			#if LUA_ALLOWED
@@ -445,7 +470,53 @@ class HScript extends Iris
 			#end
 			Iris.error(Printer.errorToString(e, false), pos);
 		}
-		catch (e:ValueException) {
+		catch (e:ValueException)
+		{
+			var pos:HScriptInfos = cast this.interp.posInfos();
+			pos.funcName = funcToRun;
+			#if LUA_ALLOWED
+			if (parentLua != null)
+			{
+				pos.isLua = true;
+				if (parentLua.lastCalledFunction != '') pos.funcName = parentLua.lastCalledFunction;
+			}
+			#end
+			Iris.error('$e', pos);
+		}
+		return null;
+	}
+
+	override function call(funcToRun:String, ?args:Array<Dynamic>):IrisCall
+	{
+		if (funcToRun == null || interp == null) return null;
+
+		var func:Dynamic = interp.variables.get(funcToRun);
+		if (func == null)
+		{
+			Iris.error('No function named: $funcToRun', this.interp.posInfos());
+			return null;
+		}
+
+		try
+		{
+			final ret = Reflect.callMethod(null, func, args != null ? args : _emptyArgs);
+			return {funName: funcToRun, signature: func, returnValue: ret};
+		}
+		catch (e:IrisError)
+		{
+			var pos:HScriptInfos = cast this.interp.posInfos();
+			pos.funcName = funcToRun;
+			#if LUA_ALLOWED
+			if (parentLua != null)
+			{
+				pos.isLua = true;
+				if (parentLua.lastCalledFunction != '') pos.funcName = parentLua.lastCalledFunction;
+			}
+			#end
+			Iris.error(Printer.errorToString(e, false), pos);
+		}
+		catch (e:ValueException)
+		{
 			var pos:HScriptInfos = cast this.interp.posInfos();
 			pos.funcName = funcToRun;
 			#if LUA_ALLOWED
@@ -462,12 +533,14 @@ class HScript extends Iris
 
 	override public function destroy()
 	{
+		_missingFuncs.clear();
 		origin = null;
 		#if LUA_ALLOWED parentLua = null; #end
 		super.destroy();
 	}
 
-	function set_varsToBring(values:Any) {
+	function set_varsToBring(values:Any)
+	{
 		if (varsToBring != null)
 			for (key in Reflect.fields(varsToBring))
 				if (exists(key.trim()))
@@ -478,6 +551,7 @@ class HScript extends Iris
 			for (key in Reflect.fields(values))
 			{
 				key = key.trim();
+				_missingFuncs.remove(key);
 				set(key, Reflect.field(values, key));
 			}
 		}
@@ -486,7 +560,8 @@ class HScript extends Iris
 	}
 }
 
-class CustomFlxColor {
+class CustomFlxColor
+{
 	public static var TRANSPARENT(default, null):Int = FlxColor.TRANSPARENT;
 	public static var BLACK(default, null):Int = FlxColor.BLACK;
 	public static var WHITE(default, null):Int = FlxColor.WHITE;
@@ -504,7 +579,7 @@ class CustomFlxColor {
 	public static var MAGENTA(default, null):Int = FlxColor.MAGENTA;
 	public static var CYAN(default, null):Int = FlxColor.CYAN;
 
-	public static function fromInt(Value:Int):Int 
+	public static function fromInt(Value:Int):Int
 		return cast FlxColor.fromInt(Value);
 
 	public static function fromRGB(Red:Int, Green:Int, Blue:Int, Alpha:Int = 255):Int
@@ -587,14 +662,17 @@ class CustomInterp extends crowplexus.hscript.Interp
 
 	override function resolve(id:String):Dynamic
 	{
-		if (locals.exists(id))
-			return locals.get(id).r;
+		var l = locals.get(id);
+		if (l != null)
+			return l.r;
 
-		if (variables.exists(id))
-			return variables.get(id);
+		var v:Dynamic = variables.get(id);
+		if (v != null || variables.exists(id))
+			return v;
 
-		if (imports.exists(id))
-			return imports.get(id);
+		var imp:Dynamic = imports.get(id);
+		if (imp != null)
+			return imp;
 
 		if (parentInstance != null && _instanceFields != null && _instanceFields.exists(id))
 			return Reflect.getProperty(parentInstance, id);
@@ -607,16 +685,20 @@ class CustomInterp extends crowplexus.hscript.Interp
 class HScript
 {
 	#if LUA_ALLOWED
-	public static function implement(funk:FunkinLua) {
-		funk.addLocalCallback("runHaxeCode", function(codeToRun:String, ?varsToBring:Any = null, ?funcToRun:String = null, ?funcArgs:Array<Dynamic> = null):Dynamic {
+	public static function implement(funk:FunkinLua)
+	{
+		funk.addLocalCallback("runHaxeCode", function(codeToRun:String, ?varsToBring:Any = null, ?funcToRun:String = null, ?funcArgs:Array<Dynamic> = null):Dynamic
+		{
 			PlayState.instance.addTextToDebug('HScript is not supported on this platform!', FlxColor.RED);
 			return null;
 		});
-		funk.addLocalCallback("runHaxeFunction", function(funcToRun:String, ?funcArgs:Array<Dynamic> = null) {
+		funk.addLocalCallback("runHaxeFunction", function(funcToRun:String, ?funcArgs:Array<Dynamic> = null)
+		{
 			PlayState.instance.addTextToDebug('HScript is not supported on this platform!', FlxColor.RED);
 			return null;
 		});
-		funk.addLocalCallback("addHaxeLibrary", function(libName:String, ?libPackage:String = '') {
+		funk.addLocalCallback("addHaxeLibrary", function(libName:String, ?libPackage:String = '')
+		{
 			PlayState.instance.addTextToDebug('HScript is not supported on this platform!', FlxColor.RED);
 			return null;
 		});

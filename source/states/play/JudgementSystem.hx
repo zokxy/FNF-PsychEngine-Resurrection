@@ -1,6 +1,7 @@
 package states.play;
 
 import backend.Rating;
+import flixel.graphics.FlxGraphic;
 import flixel.group.FlxGroup.FlxTypedGroup;
 import flixel.input.keyboard.FlxKey;
 import flixel.util.FlxSort;
@@ -8,6 +9,53 @@ import objects.Note;
 import states.PlayState;
 
 using StringTools;
+
+class PopUpSprite extends FlxSprite
+{
+	public var fadeDelay:Float = 0;
+	public var fadeDuration:Float = 0.2;
+	public var fadeElapsed:Float = 0;
+	public var fading:Bool = false;
+
+	public function startFade(delay:Float, duration:Float):Void
+	{
+		fadeDelay = delay;
+		fadeDuration = duration > 0 ? duration : 0.001;
+		fadeElapsed = 0;
+		fading = true;
+	}
+
+	override public function update(elapsed:Float):Void
+	{
+		super.update(elapsed);
+		if (!fading) return;
+
+		if (fadeDelay > 0)
+		{
+			fadeDelay -= elapsed;
+			if (fadeDelay > 0) return;
+			fadeElapsed = -fadeDelay;
+			fadeDelay = 0;
+		}
+		else
+			fadeElapsed += elapsed;
+
+		if (fadeElapsed >= fadeDuration)
+		{
+			alpha = 0;
+			fading = false;
+			kill();
+		}
+		else
+			alpha = 1.0 - (fadeElapsed / fadeDuration);
+	}
+
+	override public function kill():Void
+	{
+		fading = false;
+		super.kill();
+	}
+}
 
 class JudgementSystem extends FlxSpriteGroup
 {
@@ -31,6 +79,15 @@ class JudgementSystem extends FlxSpriteGroup
 	public var strumsBlocked:Array<Bool> = [];
 	public var keysArray:Array<String> = ['note_left', 'note_down', 'note_up', 'note_right'];
 
+	var _cachedStageUI:String = null;
+	var _ratingGraphics:Map<String, FlxGraphic> = new Map();
+	var _numGraphics:Array<FlxGraphic> = [];
+	var _comboGraphic:FlxGraphic = null;
+	var _digitsBuf:Array<Int> = [];
+
+	static function createPopUpSprite():FlxSprite
+		return new PopUpSprite();
+
 	public function new()
 	{
 		super();
@@ -38,21 +95,40 @@ class JudgementSystem extends FlxSpriteGroup
 
 	public function cachePopUps():Void
 	{
-		var uiFolder = PlayState.stageUI != "normal" ? PlayState.uiPrefix + "UI/" : "";
+		var uiFolder:String = PlayState.stageUI != "normal" ? PlayState.uiPrefix + "UI/" : "";
+		var postfix:String = PlayState.uiPostfix;
+		_cachedStageUI = PlayState.stageUI;
+
+		_ratingGraphics.clear();
 		for (rating in ratingsData)
-			Paths.image(uiFolder + rating.image + PlayState.uiPostfix);
+		{
+			var gfx:FlxGraphic = Paths.image(uiFolder + rating.image + postfix);
+			if (gfx != null) _ratingGraphics.set(rating.image, gfx);
+		}
+
+		_numGraphics.resize(10);
 		for (i in 0...10)
-			Paths.image(uiFolder + 'num' + i + PlayState.uiPostfix);
+			_numGraphics[i] = Paths.image(uiFolder + 'num' + i + postfix);
+
+		_comboGraphic = Paths.image(uiFolder + 'combo' + postfix);
 	}
 
-	function acquirePopUp(graphicPath:String, antialias:Bool):FlxSprite
+	function acquirePopUp(graphic:FlxGraphic, antialias:Bool):PopUpSprite
 	{
-		var spr = recycle(FlxSprite);
-		FlxTween.cancelTweensOf(spr);
-		spr.loadGraphic(Paths.image(graphicPath));
+		var spr:PopUpSprite = cast recycle(null, createPopUpSprite);
+		spr.fading = false;
+		if (graphic != null)
+		{
+			if (spr.graphic != graphic)
+				spr.loadGraphic(graphic);
+			else
+			{
+				spr.scale.set(1, 1);
+				spr.updateHitbox();
+			}
+		}
 		spr.alpha = 1;
 		spr.angle = 0;
-		spr.scale.set(1, 1);
 		spr.velocity.set(0, 0);
 		spr.acceleration.set(0, 0);
 		spr.antialiasing = antialias;
@@ -69,10 +145,7 @@ class JudgementSystem extends FlxSpriteGroup
 			for (spr in members)
 			{
 				if (spr != null && spr.alive)
-				{
-					FlxTween.cancelTweensOf(spr);
 					spr.kill();
-				}
 			}
 		}
 
@@ -83,7 +156,7 @@ class JudgementSystem extends FlxSpriteGroup
 		if (!note.ratingDisabled) daRating.hits++;
 		note.rating = daRating.name;
 
-		if (daRating.noteSplash && !note.noteSplashData.disabled)
+		if (daRating.noteSplash && (!note.hasCustomSplashData() || !note.noteSplashData.disabled))
 			onSplash(note);
 
 		if (!cpuControlled)
@@ -102,58 +175,73 @@ class JudgementSystem extends FlxSpriteGroup
 
 	function spawnPopUpSprites(daRating:Rating, playbackRate:Float):Void
 	{
-		var placement = FlxG.width * 0.35;
-		var uiFolder = "";
-		var antialias = ClientPrefs.data.antialiasing;
-		if (PlayState.stageUI != "normal")
+		if (_cachedStageUI != PlayState.stageUI || _numGraphics.length < 10)
+			cachePopUps();
+
+		var placement:Float = FlxG.width * 0.35;
+		var isPixel:Bool = PlayState.isPixelStage;
+		var antialias:Bool = PlayState.stageUI != "normal" ? !isPixel : ClientPrefs.data.antialiasing;
+		var invRate:Float = playbackRate > 0 ? (1.0 / playbackRate) : 1.0;
+		var rateSq:Float = playbackRate * playbackRate;
+		var fadeDur:Float = 0.2 * invRate;
+		var comboOffset = ClientPrefs.data.comboOffset;
+
+		var ratingGfx:FlxGraphic = _ratingGraphics.get(daRating.image);
+		if (ratingGfx == null)
 		{
-			uiFolder = PlayState.uiPrefix + "UI/";
-			antialias = !PlayState.isPixelStage;
+			var uiFolder:String = PlayState.stageUI != "normal" ? PlayState.uiPrefix + "UI/" : "";
+			ratingGfx = Paths.image(uiFolder + daRating.image + PlayState.uiPostfix);
+			if (ratingGfx != null) _ratingGraphics.set(daRating.image, ratingGfx);
 		}
 
-		var rating = acquirePopUp(uiFolder + daRating.image + PlayState.uiPostfix, antialias);
+		var rating:PopUpSprite = acquirePopUp(ratingGfx, antialias);
 		rating.screenCenter();
-		rating.x = placement - 40 + ClientPrefs.data.comboOffset[0];
-		rating.y -= 60 + ClientPrefs.data.comboOffset[1];
-		rating.acceleration.y = 550 * playbackRate * playbackRate;
+		rating.x = placement - 40 + comboOffset[0];
+		rating.y -= 60 + comboOffset[1];
+		rating.acceleration.y = 550 * rateSq;
 		rating.velocity.y = -FlxG.random.int(140, 175) * playbackRate;
 		rating.velocity.x = -FlxG.random.int(0, 10) * playbackRate;
 		rating.visible = !ClientPrefs.data.hideHud && showRating;
 
-		if (!PlayState.isPixelStage)
+		if (!isPixel)
 			rating.setGraphicSize(Std.int(rating.width * 0.7));
 		else
 			rating.setGraphicSize(Std.int(rating.width * PlayState.daPixelZoom * 0.85));
 		rating.updateHitbox();
+		rating.startFade(Conductor.crochet * 0.001 * invRate, fadeDur);
 
-		FlxTween.tween(rating, {alpha: 0}, 0.2 / playbackRate, {
-			onComplete: function(_) rating.kill(),
-			startDelay: Conductor.crochet * 0.001 / playbackRate
-		});
-
-		var xThing = 0.0;
+		var xThing:Float = 0.0;
 		if (showComboNum)
 		{
-			var separatedScore = Std.string(combo).lpad('0', 3);
-			for (i in 0...separatedScore.length)
+			_digitsBuf.resize(0);
+			var n:Int = combo < 0 ? 0 : combo;
+			do
 			{
-				var numScore = acquirePopUp(uiFolder + 'num' + separatedScore.charAt(i) + PlayState.uiPostfix, antialias);
-				numScore.screenCenter();
-				numScore.x = placement + (43 * i) - 90 + ClientPrefs.data.comboOffset[2];
-				numScore.y += 80 - ClientPrefs.data.comboOffset[3];
+				_digitsBuf.push(n % 10);
+				n = Std.int(n / 10);
+			}
+			while (n > 0);
+			while (_digitsBuf.length < 3)
+				_digitsBuf.push(0);
 
-				if (!PlayState.isPixelStage) numScore.setGraphicSize(Std.int(numScore.width * 0.5));
+			var digitCount:Int = _digitsBuf.length;
+			var numDelay:Float = Conductor.crochet * 0.002 * invRate;
+			for (i in 0...digitCount)
+			{
+				var digit:Int = _digitsBuf[digitCount - 1 - i];
+				var numScore:PopUpSprite = acquirePopUp(_numGraphics[digit], antialias);
+				numScore.screenCenter();
+				numScore.x = placement + (43 * i) - 90 + comboOffset[2];
+				numScore.y += 80 - comboOffset[3];
+
+				if (!isPixel) numScore.setGraphicSize(Std.int(numScore.width * 0.5));
 				else numScore.setGraphicSize(Std.int(numScore.width * PlayState.daPixelZoom));
 				numScore.updateHitbox();
 
-				numScore.acceleration.y = FlxG.random.int(200, 300) * playbackRate * playbackRate;
+				numScore.acceleration.y = FlxG.random.int(200, 300) * rateSq;
 				numScore.velocity.y = -FlxG.random.int(140, 160) * playbackRate;
 				numScore.velocity.x = FlxG.random.float(-5, 5) * playbackRate;
-
-				FlxTween.tween(numScore, {alpha: 0}, 0.2 / playbackRate, {
-					onComplete: function(_) numScore.kill(),
-					startDelay: Conductor.crochet * 0.002 / playbackRate
-				});
+				numScore.startFade(numDelay, fadeDur);
 
 				if (numScore.x > xThing) xThing = numScore.x;
 			}
@@ -161,24 +249,20 @@ class JudgementSystem extends FlxSpriteGroup
 
 		if (showCombo)
 		{
-			var comboSpr = acquirePopUp(uiFolder + 'combo' + PlayState.uiPostfix, antialias);
+			var comboSpr:PopUpSprite = acquirePopUp(_comboGraphic, antialias);
 			comboSpr.screenCenter();
-			comboSpr.x = xThing > 0 ? xThing + 50 : placement + ClientPrefs.data.comboOffset[0];
-			comboSpr.y += 60 - ClientPrefs.data.comboOffset[1];
-			comboSpr.acceleration.y = FlxG.random.int(200, 300) * playbackRate * playbackRate;
+			comboSpr.x = xThing > 0 ? xThing + 50 : placement + comboOffset[0];
+			comboSpr.y += 60 - comboOffset[1];
+			comboSpr.acceleration.y = FlxG.random.int(200, 300) * rateSq;
 			comboSpr.velocity.y = -FlxG.random.int(140, 160) * playbackRate;
 			comboSpr.velocity.x = FlxG.random.int(1, 10) * playbackRate;
 
-			if (!PlayState.isPixelStage)
+			if (!isPixel)
 				comboSpr.setGraphicSize(Std.int(comboSpr.width * 0.7));
 			else
 				comboSpr.setGraphicSize(Std.int(comboSpr.width * PlayState.daPixelZoom * 0.85));
 			comboSpr.updateHitbox();
-
-			FlxTween.tween(comboSpr, {alpha: 0}, 0.2 / playbackRate, {
-				onComplete: function(_) comboSpr.kill(),
-				startDelay: Conductor.crochet * 0.002 / playbackRate
-			});
+			comboSpr.startFade(Conductor.crochet * 0.002 * invRate, fadeDur);
 		}
 	}
 
@@ -186,6 +270,11 @@ class JudgementSystem extends FlxSpriteGroup
 	{
 		for (spr in members)
 			if (spr != null) FlxTween.cancelTweensOf(spr);
+		_ratingGraphics.clear();
+		_numGraphics.resize(0);
+		_digitsBuf.resize(0);
+		_comboGraphic = null;
+		_cachedStageUI = null;
 		super.destroy();
 	}
 

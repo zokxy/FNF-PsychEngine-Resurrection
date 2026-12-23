@@ -1,5 +1,7 @@
 package backend;
 
+import haxe.Timer;
+
 #if windows
 @:cppFileCode('
 #ifndef WIN32_LEAN_AND_MEAN
@@ -66,14 +68,28 @@ static double _vram_query_dxgi()
 #end
 class VRAMMonitor
 {
-	public static function getProcessVRAM():Float
+	public static var refreshInterval:Float = 0.5;
+
+	static var _cachedVRAM:Float = 0;
+	static var _lastQueryStamp:Float = -1;
+
+	public static function getProcessVRAM(forceRefresh:Bool = false):Float
 	{
+		var now:Float = Timer.stamp();
+		if (!forceRefresh && _lastQueryStamp > 0 && (now - _lastQueryStamp) < refreshInterval)
+			return _cachedVRAM;
+
+		_lastQueryStamp = now;
 		#if windows
 		var bytes:Float = untyped __cpp__("_vram_query_dxgi()");
 		if (bytes >= 0)
+		{
+			_cachedVRAM = bytes;
 			return bytes;
+		}
 		#end
-		return getOpenFLVRAM();
+		_cachedVRAM = getOpenFLVRAM();
+		return _cachedVRAM;
 	}
 
 	public static function getOpenFLVRAM():Float

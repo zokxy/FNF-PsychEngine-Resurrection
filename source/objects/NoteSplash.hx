@@ -1,6 +1,7 @@
 package objects;
 
 import backend.animation.PsychAnimationController;
+import objects.Note.NoteSplashData;
 import shaders.RGBPalette;
 import flixel.system.FlxAssets.FlxShader;
 
@@ -27,6 +28,15 @@ typedef NoteSplashConfig = {
 	rgb:Array<Null<RGB>>
 }
 
+typedef SplashShaderEntry = {
+	r:Int,
+	g:Int,
+	b:Int,
+	mult:Float,
+	px:Float,
+	shader:PixelSplashShader
+}
+
 class NoteSplash extends FlxSprite
 {
 	public var rgbShader:PixelSplashShaderRef;
@@ -45,6 +55,10 @@ class NoteSplash extends FlxSprite
 
 	public static var defaultNoteSplash(default, never):String = "noteSplashes/noteSplashes";
 	public static var configs:Map<String, NoteSplashConfig> = new Map();
+
+	static var _cachedSplashSkinPref:String = null;
+	static var _cachedSplashSkinPostfix:String = '';
+	static var _cachedDefaultTexture:String = "noteSplashes/noteSplashes";
 
 	public function new(?x:Float = 0, ?y:Float = 0, ?splash:String)
 	{
@@ -71,17 +85,18 @@ class NoteSplash extends FlxSprite
 		config = null;
 		maxAnims = 0;
 
-		if(splash == null)
+		if (splash == null)
 		{
-			splash = defaultNoteSplash + getSplashSkinPostfix();
-			if (PlayState.SONG != null && PlayState.SONG.splashSkin != null && PlayState.SONG.splashSkin.length > 0) splash = PlayState.SONG.splashSkin;
+			splash = getDefaultSplashTexture();
+			if (PlayState.SONG != null && PlayState.SONG.splashSkin != null && PlayState.SONG.splashSkin.length > 0)
+				splash = PlayState.SONG.splashSkin;
 		}
 
 		texture = splash;
 		frames = Paths.getSparrowAtlas(texture);
 		if (frames == null)
 		{
-			texture = defaultNoteSplash + getSplashSkinPostfix();
+			texture = getDefaultSplashTexture();
 			frames = Paths.getSparrowAtlas(texture);
 			if (frames == null)
 			{
@@ -103,20 +118,20 @@ class NoteSplash extends FlxSprite
 		}
 		else if (Paths.fileExists('$path.json', TEXT))
 		{
-			var config:Dynamic = haxe.Json.parse(Paths.getTextFromFile('$path.json'));
-			if (config != null)
+			var parsed:Dynamic = haxe.Json.parse(Paths.getTextFromFile('$path.json'));
+			if (parsed != null)
 			{
 				var tempConfig:NoteSplashConfig = {
 					animations: new Map(),
-					scale: config.scale,
-					allowRGB: config.allowRGB,
-					allowPixel: config.allowPixel,
-					rgb: config.rgb
+					scale: parsed.scale,
+					allowRGB: parsed.allowRGB,
+					allowPixel: parsed.allowPixel,
+					rgb: parsed.rgb
 				}
 
-				for (i in Reflect.fields(config.animations))
+				for (i in Reflect.fields(parsed.animations))
 				{
-					var anim:NoteSplashAnim = Reflect.field(config.animations, i);
+					var anim:NoteSplashAnim = Reflect.field(parsed.animations, i);
 					tempConfig.animations.set(i, anim);
 					if (anim.noteData % 4 == 0)
 						maxAnims++;
@@ -128,12 +143,11 @@ class NoteSplash extends FlxSprite
 			}
 		}
 
-		// Splashes with no json
 		var tempConfig:NoteSplashConfig = createConfig();
 		var anim:String = 'note splash';
 		var fps:Array<Null<Int>> = [22, 26];
 		var offsets:Array<Array<Float>> = [[0, 0]];
-		if (Paths.fileExists('$path.txt', TEXT)) // Backwards compatibility with 0.7 splash txts
+		if (Paths.fileExists('$path.txt', TEXT))
 		{
 			var configFile:Array<String> = CoolUtil.listFromString(Paths.getTextFromFile('$path.txt'));
 			if (configFile.length > 0)
@@ -154,11 +168,11 @@ class NoteSplash extends FlxSprite
 							if (configFile[i].trim() != '')
 							{
 								var animOffs:Array<String> = configFile[i].split(' ');
-								var x:Float = Std.parseFloat(animOffs[0]);
-								var y:Float = Std.parseFloat(animOffs[1]);
-								if (Math.isNaN(x)) x = 0;
-								if (Math.isNaN(y)) y = 0;
-								offsets.push([x, y]);
+								var ox:Float = Std.parseFloat(animOffs[0]);
+								var oy:Float = Std.parseFloat(animOffs[1]);
+								if (Math.isNaN(ox)) ox = 0;
+								if (Math.isNaN(oy)) oy = 0;
+								offsets.push([ox, oy]);
 							}
 						}
 					}
@@ -171,7 +185,7 @@ class NoteSplash extends FlxSprite
 		{
 			for (v in Note.colArray)
 			{
-				if (!checkForAnim('$anim $v ${maxAnims+1}'))
+				if (!checkForAnim('$anim $v ${maxAnims + 1}'))
 				{
 					failedToFind = true;
 					break;
@@ -187,7 +201,7 @@ class NoteSplash extends FlxSprite
 			{
 				var data:Int = i % Note.colArray.length + (animNum * Note.colArray.length);
 				var name:String = animNum > 0 ? '$col' + (animNum + 1) : col;
-				var offset:Array<Float> = offsets[FlxMath.wrap(data, 0, Std.int(offsets.length-1))];
+				var offset:Array<Float> = offsets[FlxMath.wrap(data, 0, Std.int(offsets.length - 1))];
 				addAnimationToConfig(tempConfig, 1, name, '$anim $col ${animNum + 1}', fps, offset, [], data);
 			}
 		}
@@ -198,30 +212,32 @@ class NoteSplash extends FlxSprite
 
 	public function spawnSplashNote(?x:Float = 0, ?y:Float = 0, ?noteData:Int = 0, ?note:Note, ?randomize:Bool = true)
 	{
-		if (note != null && note.noteSplashData.disabled)
+		var splashData:NoteSplashData = (note != null && note.hasCustomSplashData()) ? note.noteSplashData : null;
+		if (splashData != null && splashData.disabled)
 			return;
 
 		aliveTime = 0;
 
 		if (!inEditor)
 		{
-			var loadedTexture:String = defaultNoteSplash + getSplashSkinPostfix();
-			if (note != null && note.noteSplashData.texture != null) loadedTexture = note.noteSplashData.texture;
+			var loadedTexture:String = getDefaultSplashTexture();
+			if (splashData != null && splashData.texture != null) loadedTexture = splashData.texture;
 			else if (PlayState.SONG != null && PlayState.SONG.splashSkin != null && PlayState.SONG.splashSkin.length > 0) loadedTexture = PlayState.SONG.splashSkin;
 
 			if (texture != loadedTexture) loadSplash(loadedTexture);
 		}
 
-		setPosition(x, y);
-
 		if (babyArrow != null)
 			setPosition(babyArrow.x - Note.swagWidth * 0.95 * lineScale, babyArrow.y - Note.swagWidth * lineScale);
+		else
+			setPosition(x, y);
 
 		if (note != null)
 			noteData = note.noteData;
 
+		var colCount:Int = Note.colArray.length;
 		if (randomize && maxAnims > 1)
-			noteData = noteData % Note.colArray.length + (FlxG.random.int(0, maxAnims - 1) * Note.colArray.length);
+			noteData = (noteData % colCount) + (FlxG.random.int(0, maxAnims - 1) * colCount);
 
 		this.noteData = noteData;
 		var anim:String = playDefaultAnim();
@@ -234,9 +250,10 @@ class NoteSplash extends FlxSprite
 
 		if (config.allowRGB)
 		{
-			var colIdx:Int = noteData % Note.colArray.length;
+			var colIdx:Int = noteData % colCount;
 			var globalPal:RGBPalette = Note.initializeGlobalRGBShader(colIdx);
-			if (inEditor || (note == null || note.noteSplashData.useRGBShader) && (PlayState.SONG == null || !PlayState.SONG.disableNoteRGB))
+			var allowNoteRGB:Bool = (splashData == null) ? true : splashData.useRGBShader;
+			if (inEditor || (allowNoteRGB && (PlayState.SONG == null || !PlayState.SONG.disableNoteRGB)))
 			{
 				useRGBShader = true;
 				sr = globalPal.r;
@@ -244,7 +261,8 @@ class NoteSplash extends FlxSprite
 				sb = globalPal.b;
 				sm = globalPal.mult;
 
-				if ((note == null || !note.noteSplashData.useGlobalShader) || inEditor)
+				var useGlobal:Bool = (splashData != null && splashData.useGlobalShader);
+				if (!useGlobal || inEditor)
 				{
 					var colors = config.rgb;
 					if (colors != null)
@@ -284,11 +302,11 @@ class NoteSplash extends FlxSprite
 						}
 					}
 
-					if (note != null)
+					if (splashData != null)
 					{
-						if (note.noteSplashData.r != -1) sr = note.noteSplashData.r;
-						if (note.noteSplashData.g != -1) sg = note.noteSplashData.g;
-						if (note.noteSplashData.b != -1) sb = note.noteSplashData.b;
+						if (splashData.r != -1) sr = splashData.r;
+						if (splashData.g != -1) sg = splashData.g;
+						if (splashData.b != -1) sb = splashData.b;
 					}
 				}
 			}
@@ -318,12 +336,10 @@ class NoteSplash extends FlxSprite
 			);
 		}
 
+		alpha = (splashData != null) ? splashData.a : ClientPrefs.data.splashAlpha;
 
-		alpha = ClientPrefs.data.splashAlpha;
-		if (note != null) alpha = note.noteSplashData.a;
-
-		antialiasing = ClientPrefs.data.antialiasing;
-		if (note != null) antialiasing = note.noteSplashData.antialiasing;
+		if (splashData != null) antialiasing = splashData.antialiasing;
+		else antialiasing = ClientPrefs.data.antialiasing && !PlayState.isPixelStage;
 		if (PlayState.isPixelStage && config.allowPixel) antialiasing = false;
 
 		var minFps:Int = 22;
@@ -342,7 +358,7 @@ class NoteSplash extends FlxSprite
 
 		spawned = true;
 	}
-	
+
 	public function playDefaultAnim()
 	{
 		var anim:String = noteDataMap.get(noteData);
@@ -356,13 +372,13 @@ class NoteSplash extends FlxSprite
 	{
 		var animFrames = [];
 		@:privateAccess
-		animation.findByPrefix(animFrames, anim); // adds valid frames to animFrames
+		animation.findByPrefix(animFrames, anim);
 
 		return animFrames.length > 0;
 	}
 
 	var aliveTime:Float = 0;
-	static var buggedKillTime:Float = 0.5; //automatically kills note splashes if they break to prevent it from flooding your HUD
+	static var buggedKillTime:Float = 0.5;
 	override function update(elapsed:Float)
 	{
 		if (spawned)
@@ -386,12 +402,30 @@ class NoteSplash extends FlxSprite
 		super.update(elapsed);
 	}
 
-	public static function getSplashSkinPostfix()
+	static inline function refreshSplashSkinCache():Void
 	{
-		var skin:String = '';
-		if (ClientPrefs.data.splashSkin != ClientPrefs.defaultData.splashSkin)
-			skin = '-' + ClientPrefs.data.splashSkin.trim().toLowerCase().replace(' ', '-');
-		return skin;
+		var pref:String = ClientPrefs.data.splashSkin;
+		if (pref != _cachedSplashSkinPref)
+		{
+			_cachedSplashSkinPref = pref;
+			if (pref != null && pref != ClientPrefs.defaultData.splashSkin)
+				_cachedSplashSkinPostfix = '-' + pref.trim().toLowerCase().replace(' ', '-');
+			else
+				_cachedSplashSkinPostfix = '';
+			_cachedDefaultTexture = defaultNoteSplash + _cachedSplashSkinPostfix;
+		}
+	}
+
+	public static function getSplashSkinPostfix():String
+	{
+		refreshSplashSkinCache();
+		return _cachedSplashSkinPostfix;
+	}
+
+	public static inline function getDefaultSplashTexture():String
+	{
+		refreshSplashSkinCache();
+		return _cachedDefaultTexture;
 	}
 
 	public static function createConfig():NoteSplashConfig
@@ -414,7 +448,7 @@ class NoteSplash extends FlxSprite
 		return config;
 	}
 
-	function set_config(value:NoteSplashConfig):NoteSplashConfig 
+	function set_config(value:NoteSplashConfig):NoteSplashConfig
 	{
 		if (value == null) value = createConfig();
 
@@ -454,6 +488,8 @@ class NoteSplash extends FlxSprite
 class PixelSplashShaderRef
 {
 	public static var shaderCache:Map<String, PixelSplashShader> = new Map();
+	static var _fastCache:Array<SplashShaderEntry> = [];
+	static var _firstKey:String = null;
 
 	public var shader:PixelSplashShader;
 	public var pixelAmount:Float = 1;
@@ -500,6 +536,7 @@ class PixelSplashShaderRef
 			shaderCache.set(key, cached);
 		}
 
+		_lastR = -1;
 		shader = cached;
 	}
 
@@ -512,7 +549,27 @@ class PixelSplashShaderRef
 		_lastB = b;
 		_lastMult = mult;
 		_lastPx = pixelAmount;
-		var key:String = '$r|$g|$b|$mult|$pixelAmount';
+
+		if (_firstKey != null && !shaderCache.exists(_firstKey))
+		{
+			_fastCache.resize(0);
+			_firstKey = null;
+		}
+
+		var ri:Int = r;
+		var gi:Int = g;
+		var bi:Int = b;
+		for (i in 0..._fastCache.length)
+		{
+			var e = _fastCache[i];
+			if (e.r == ri && e.g == gi && e.b == bi && e.mult == mult && e.px == pixelAmount)
+			{
+				shader = e.shader;
+				return;
+			}
+		}
+
+		var key:String = '$ri|$gi|$bi|$mult|$pixelAmount';
 		var cached = shaderCache.get(key);
 		if (cached == null)
 		{
@@ -524,6 +581,8 @@ class PixelSplashShaderRef
 			cached.uBlocksize.value = [pixelAmount, pixelAmount];
 			shaderCache.set(key, cached);
 		}
+		if (_firstKey == null) _firstKey = key;
+		_fastCache.push({r: ri, g: gi, b: bi, mult: mult, px: pixelAmount, shader: cached});
 		shader = cached;
 	}
 
@@ -538,6 +597,7 @@ class PixelSplashShaderRef
 	public function reset():Void
 	{
 		shader = null;
+		_lastR = -1;
 		if (_owner != null)
 			_owner.shader = null;
 	}

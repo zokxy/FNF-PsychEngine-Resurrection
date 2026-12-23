@@ -1,15 +1,18 @@
 package states.play;
 
 import flixel.text.FlxText.FlxTextFormat;
-import flixel.text.FlxText.FlxTextFormatMarkerPair;
 import flixel.util.FlxStringUtil;
 import objects.Bar;
 import objects.Character;
 import objects.HealthIcon;
 import states.PlayState;
 
+using StringTools;
+
 class PlayHUD extends FlxSpriteGroup
 {
+	static inline var SCORE_UPDATE_INTERVAL:Float = 0.06;
+
 	public var healthBar:Bar;
 	public var timeBar:Bar;
 	public var timeTxt:FlxText;
@@ -21,27 +24,45 @@ class PlayHUD extends FlxSpriteGroup
 	public var songPercent:Float = 0;
 	public var botplaySine:Float = 0;
 	public var scoreTxtTween:FlxTween;
+
 	var _lastTimeSeconds:Int = -1;
 	var _lastScoreStr:String = '';
 	var _timeBarTween:FlxTween;
 	var _timeTxtTween:FlxTween;
 
-	static var _fcPairs:Map<String, FlxTextFormatMarkerPair>;
-	static var _defaultFcPair:FlxTextFormatMarkerPair;
+	var _scoreDirty:Bool = false;
+	var _scoreThrottle:Float = 0;
+	var _pendingScore:Int = 0;
+	var _pendingMisses:Int = 0;
+	var _pendingAcc:Float = 0;
+	var _pendingFc:String = '';
+	var _pendingRating:String = '?';
+	var _pendingInstakill:Bool = false;
+	var _lastAppliedMisses:Int = -1;
+	var _lastAppliedFc:String = '';
+	var _lastAppliedRating:String = '';
+
+	var _scoreBopping:Bool = false;
+	var _lastBarCenter:Float = Math.NaN;
+	var _lastIcon1Scale:Float = -1;
+	var _lastIcon2Scale:Float = -1;
+
+	static var _fcFormats:Map<String, FlxTextFormat>;
+	static var _defaultFcFormat:FlxTextFormat;
 
 	public function new(bf:Character, dad:Character, songTitle:String, getHealth:Void->Float, isBotplay:Bool)
 	{
 		super();
 
-		if (_fcPairs == null)
+		if (_fcFormats == null)
 		{
-			_fcPairs = [
-				'SFC' => new FlxTextFormatMarkerPair(new FlxTextFormat(FlxColor.CYAN), '~'),
-				'GFC' => new FlxTextFormatMarkerPair(new FlxTextFormat(FlxColor.ORANGE), '~'),
-				'FC' => new FlxTextFormatMarkerPair(new FlxTextFormat(FlxColor.LIME), '~'),
-				'SDCB' => new FlxTextFormatMarkerPair(new FlxTextFormat(FlxColor.RED), '~')
+			_fcFormats = [
+				'SFC' => new FlxTextFormat(FlxColor.CYAN),
+				'GFC' => new FlxTextFormat(FlxColor.ORANGE),
+				'FC' => new FlxTextFormat(FlxColor.LIME),
+				'SDCB' => new FlxTextFormat(FlxColor.RED)
 			];
-			_defaultFcPair = new FlxTextFormatMarkerPair(new FlxTextFormat(FlxColor.GRAY), '~');
+			_defaultFcFormat = new FlxTextFormat(FlxColor.GRAY);
 		}
 
 		var showTime = ClientPrefs.data.timeBarType != 'Disabled';
@@ -107,12 +128,67 @@ class PlayHUD extends FlxSpriteGroup
 			botplayTxt.y = healthBar.y + 70;
 	}
 
+	override public function update(elapsed:Float):Void
+	{
+		if (_scoreThrottle > 0)
+			_scoreThrottle -= elapsed;
+
+		if (_scoreDirty && _scoreThrottle <= 0)
+		{
+			flushScoreDisplay();
+			_scoreThrottle = SCORE_UPDATE_INTERVAL;
+		}
+
+		if (_scoreBopping && scoreTxtTween == null)
+		{
+			var nextScale:Float = CoolUtil.expLerp(scoreTxt.scale.x, 1, 14, elapsed);
+			if (Math.abs(nextScale - 1) < 0.001)
+			{
+				scoreTxt.scale.set(1, 1);
+				_scoreBopping = false;
+			}
+			else
+				scoreTxt.scale.set(nextScale, nextScale);
+		}
+
+		super.update(elapsed);
+	}
+
 	public function setScoreDisplay(score:Int, misses:Int, accuracy:Float, fc:String, ratingName:String, instakill:Bool = false):Void
 	{
-		var scoreStr = formatNumber(score);
-		var missesPart = instakill ? '' : ' • MISSES: $misses';
+		_pendingScore = score;
+		_pendingMisses = misses;
+		_pendingAcc = accuracy;
+		_pendingFc = fc != null ? fc : '';
+		_pendingRating = ratingName != null ? ratingName : '?';
+		_pendingInstakill = instakill;
 
-		if (ratingName == '?')
+		var immediate:Bool = (_lastScoreStr.length == 0)
+			|| (_scoreThrottle <= 0)
+			|| (_pendingMisses != _lastAppliedMisses)
+			|| (_pendingFc != _lastAppliedFc)
+			|| (_pendingRating != _lastAppliedRating);
+
+		if (immediate)
+		{
+			flushScoreDisplay();
+			_scoreThrottle = SCORE_UPDATE_INTERVAL;
+		}
+		else
+			_scoreDirty = true;
+	}
+
+	function flushScoreDisplay():Void
+	{
+		_scoreDirty = false;
+		_lastAppliedMisses = _pendingMisses;
+		_lastAppliedFc = _pendingFc;
+		_lastAppliedRating = _pendingRating;
+
+		var scoreStr = formatNumber(_pendingScore);
+		var missesPart = _pendingInstakill ? '' : ' • MISSES: $_pendingMisses';
+
+		if (_pendingRating == '?')
 		{
 			var nextText = 'SCORE: $scoreStr$missesPart • ACCURACY: ?';
 			if (nextText == _lastScoreStr) return;
@@ -122,8 +198,8 @@ class PlayHUD extends FlxSpriteGroup
 			return;
 		}
 
-		var acc = CoolUtil.floorDecimal(accuracy * 100, 2);
-		if (fc == null || fc.length < 1)
+		var acc = CoolUtil.floorDecimal(_pendingAcc * 100, 2);
+		if (_pendingFc.length < 1)
 		{
 			var nextText = 'SCORE: $scoreStr$missesPart • ACCURACY: $acc%';
 			if (nextText == _lastScoreStr) return;
@@ -133,27 +209,33 @@ class PlayHUD extends FlxSpriteGroup
 			return;
 		}
 
-		var nextText = 'SCORE: $scoreStr$missesPart • ACCURACY: $acc% [~$fc~]';
+		var prefix = 'SCORE: $scoreStr$missesPart • ACCURACY: $acc% [';
+		var nextText = '$prefix$_pendingFc]';
 		if (nextText == _lastScoreStr) return;
 		_lastScoreStr = nextText;
 
-		var pair = _fcPairs.exists(fc) ? _fcPairs.get(fc) : _defaultFcPair;
-		scoreTxt.applyMarkup(nextText, [pair]);
+		var fmt = _fcFormats.get(_pendingFc);
+		if (fmt == null) fmt = _defaultFcFormat;
+		scoreTxt.clearFormats();
+		scoreTxt.text = nextText;
+		scoreTxt.addFormat(fmt, prefix.length, prefix.length + _pendingFc.length);
 	}
 
 	static function formatNumber(v:Int):String
 	{
-		var raw = Std.string(v);
-		var neg = raw.charAt(0) == '-';
-		var s = neg ? raw.substr(1) : raw;
-		var out = '';
-		var len = s.length;
+		if (v > -1000 && v < 1000) return Std.string(v);
+		var raw:String = Std.string(v);
+		var neg:Bool = raw.fastCodeAt(0) == 45;
+		var start:Int = neg ? 1 : 0;
+		var len:Int = raw.length - start;
+		var buf = new StringBuf();
+		if (neg) buf.addChar(45);
 		for (i in 0...len)
 		{
-			if (i > 0 && (len - i) % 3 == 0) out += ',';
-			out += s.charAt(i);
+			if (i > 0 && (len - i) % 3 == 0) buf.addChar(44);
+			buf.addChar(raw.fastCodeAt(start + i));
 		}
-		return neg ? '-$out' : out;
+		return buf.toString();
 	}
 
 	public function reloadHealthBarColors(dad:Character, bf:Character):Void
@@ -207,13 +289,13 @@ class PlayHUD extends FlxSpriteGroup
 	public function bopScore():Void
 	{
 		if (!ClientPrefs.data.scoreZoom) return;
-		if (scoreTxtTween != null) scoreTxtTween.cancel();
-
+		if (scoreTxtTween != null)
+		{
+			scoreTxtTween.cancel();
+			scoreTxtTween = null;
+		}
 		scoreTxt.scale.set(1.05, 1.05);
-		scoreTxtTween = FlxTween.tween(scoreTxt.scale, {x: 1, y: 1}, 0.16, {
-			ease: FlxEase.quadOut,
-			onComplete: function(_) scoreTxtTween = null
-		});
+		_scoreBopping = true;
 	}
 
 	public function bopIcons():Void
@@ -244,9 +326,19 @@ class PlayHUD extends FlxSpriteGroup
 
 	public function updateIconsPosition():Void
 	{
+		var center:Float = healthBar.barCenter;
+		var s1:Float = iconP1.scale.x;
+		var s2:Float = iconP2.scale.x;
+		if (center == _lastBarCenter && s1 == _lastIcon1Scale && s2 == _lastIcon2Scale)
+			return;
+
+		_lastBarCenter = center;
+		_lastIcon1Scale = s1;
+		_lastIcon2Scale = s2;
+
 		var iconOffset = 26;
-		iconP1.x = healthBar.barCenter + (150 * iconP1.scale.x - 150) / 2 - iconOffset;
-		iconP2.x = healthBar.barCenter - (150 * iconP2.scale.x) / 2 - iconOffset * 2;
+		iconP1.x = center + (150 * s1 - 150) * 0.5 - iconOffset;
+		iconP2.x = center - (150 * s2) * 0.5 - iconOffset * 2;
 	}
 
 	public function updateHealth():Void

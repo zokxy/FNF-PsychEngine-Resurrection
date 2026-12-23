@@ -1,6 +1,8 @@
 package debug;
 
 import flixel.FlxG;
+import flixel.FlxState;
+import flixel.FlxSubState;
 import flixel.util.FlxStringUtil;
 import openfl.display.Sprite;
 import openfl.events.Event;
@@ -18,8 +20,9 @@ class FPSCounter extends Sprite
 	public var updateInterval:Float = 250.0;
 	public var extended:Bool = false;
 
-	@:noCompletion var times:Array<Float> = [];
+	@:noCompletion var times:Array<Float> = [for (_ in 0...512) 0.0];
 	var _timesHead:Int = 0;
+	var _timesCount:Int = 0;
 	var deltaTimeout:Float = 0.0;
 	var frameMs:Float = 0.0;
 
@@ -31,6 +34,18 @@ class FPSCounter extends Sprite
 	var lastLineLen:Int = 0;
 	var lastBgW:Float = -1;
 	var lastBgH:Float = -1;
+
+	var _lastFPS:Int = -1;
+	var _lastFrameMs10:Int = -1;
+	var _lastMemBytes:Float = -1;
+	var _lastVramBytes:Float = -1;
+	var _lastGlVramBytes:Float = -1;
+	var _lastExtended:Bool = false;
+	var _lastShowVRAM:Bool = false;
+	var _lastStateRef:FlxState = null;
+	var _lastSubStateRef:FlxSubState = null;
+	var _cachedStateName:String = '';
+	var _cachedSubStateName:String = '';
 
 	public function new(x:Float = 10, y:Float = 10, color:Int = 0xFFFFFF)
 	{
@@ -67,7 +82,8 @@ class FPSCounter extends Sprite
 
 	function onAdded(_:Event):Void
 	{
-		stage.addEventListener(KeyboardEvent.KEY_DOWN, onKeyDown);
+		if (stage != null)
+			stage.addEventListener(KeyboardEvent.KEY_DOWN, onKeyDown);
 	}
 
 	function onRemoved(_:Event):Void
@@ -87,18 +103,36 @@ class FPSCounter extends Sprite
 
 	override function __enterFrame(deltaTime:Float):Void
 	{
-		final now = haxe.Timer.stamp() * 1000;
-		times.push(now);
+		final now:Float = haxe.Timer.stamp() * 1000.0;
+		final cutoff:Float = now - 1000.0;
+		var cap:Int = times.length;
 
-		final cutoff = now - 1000;
-		while (_timesHead < times.length && times[_timesHead] < cutoff)
-			_timesHead++;
-
-		if (_timesHead > 256)
+		while (_timesCount > 0 && times[_timesHead] < cutoff)
 		{
-			times.splice(0, _timesHead);
+			_timesHead++;
+			if (_timesHead >= cap) _timesHead = 0;
+			_timesCount--;
+		}
+
+		if (_timesCount >= cap)
+		{
+			var newCap:Int = cap * 2;
+			var next:Array<Float> = [for (_ in 0...newCap) 0.0];
+			for (i in 0..._timesCount)
+			{
+				var src:Int = _timesHead + i;
+				if (src >= cap) src -= cap;
+				next[i] = times[src];
+			}
+			times = next;
+			cap = newCap;
 			_timesHead = 0;
 		}
+
+		var tail:Int = _timesHead + _timesCount;
+		if (tail >= cap) tail -= cap;
+		times[tail] = now;
+		_timesCount++;
 
 		if (deltaTime > 0 && deltaTime < 250)
 			frameMs = frameMs > 0 ? frameMs + (deltaTime - frameMs) * 0.2 : deltaTime;
@@ -111,47 +145,94 @@ class FPSCounter extends Sprite
 			deltaTimeout = 0.0;
 		}
 
-		var count = times.length - _timesHead;
-		currentFPS = count < FlxG.updateFramerate ? count : FlxG.updateFramerate;
+		var limit:Int = FlxG.updateFramerate > 0 ? FlxG.updateFramerate : _timesCount;
+		currentFPS = _timesCount < limit ? _timesCount : limit;
 		if (visible)
 			updateText();
 	}
 
 	public dynamic function updateText():Void
 	{
-		var drawTarget = FlxG.drawFramerate > 0 ? FlxG.drawFramerate : 60;
-		var newColor = currentFPS < drawTarget * 0.5 ? 0xFF0000 : baseColor;
-		var colorChanged = newColor != lastColor;
+		var drawTarget:Int = FlxG.drawFramerate > 0 ? FlxG.drawFramerate : 60;
+		var newColor:Int = currentFPS < drawTarget * 0.5 ? 0xFF0000 : baseColor;
+		var colorChanged:Bool = newColor != lastColor;
 		if (colorChanged)
 		{
 			lastColor = newColor;
 			fpsFmt.color = newColor;
 		}
 
-		var firstLine = '$currentFPS FPS';
-		if (extended)
-			firstLine += ' (${Math.round(frameMs * 10) / 10}ms)';
+		var memBytes:Float = memoryMegas;
+		var showVRAM:Bool = (ClientPrefs.data != null && ClientPrefs.data.showVRAM);
+		var vramBytes:Float = showVRAM ? backend.VRAMMonitor.getProcessVRAM() : -1;
+		var glVramBytes:Float = showVRAM ? backend.VRAMMonitor.getOpenFLVRAM() : -1;
+		var frameMs10:Int = extended ? Math.round(frameMs * 10) : -1;
 
-		var newText = firstLine + '\nRAM: ${FlxStringUtil.formatBytes(memoryMegas)}';
+		var curState:FlxState = extended ? FlxG.state : null;
+		var curSub:FlxSubState = (curState != null) ? curState.subState : null;
 
-		if (ClientPrefs.data != null && ClientPrefs.data.showVRAM)
+		if (currentFPS == _lastFPS
+			&& frameMs10 == _lastFrameMs10
+			&& memBytes == _lastMemBytes
+			&& vramBytes == _lastVramBytes
+			&& glVramBytes == _lastGlVramBytes
+			&& extended == _lastExtended
+			&& showVRAM == _lastShowVRAM
+			&& curState == _lastStateRef
+			&& curSub == _lastSubStateRef)
 		{
-			var vram = backend.VRAMMonitor.getProcessVRAM();
-			var glVram = backend.VRAMMonitor.getOpenFLVRAM();
-			newText += '\nVRAM: ${FlxStringUtil.formatBytes(vram)}';
-			if (glVram > 0 && glVram != vram)
-				newText += ' (GL: ${FlxStringUtil.formatBytes(glVram)})';
+			if (colorChanged && lastLineLen > 0)
+				label.setTextFormat(fpsFmt, 0, lastLineLen);
+			return;
 		}
 
-		if (extended && FlxG.state != null)
+		_lastFPS = currentFPS;
+		_lastFrameMs10 = frameMs10;
+		_lastMemBytes = memBytes;
+		_lastVramBytes = vramBytes;
+		_lastGlVramBytes = glVramBytes;
+		_lastExtended = extended;
+		_lastShowVRAM = showVRAM;
+
+		if (curState != _lastStateRef)
 		{
-			var cls = Type.getClassName(Type.getClass(FlxG.state));
-			newText += '\nState: ${cls.substr(cls.lastIndexOf(".") + 1)}';
-			if (FlxG.state.subState != null)
+			_lastStateRef = curState;
+			if (curState != null)
 			{
-				var sub = Type.getClassName(Type.getClass(FlxG.state.subState));
-				newText += ' (${sub.substr(sub.lastIndexOf(".") + 1)})';
+				var cls:String = Type.getClassName(Type.getClass(curState));
+				_cachedStateName = cls.substr(cls.lastIndexOf(".") + 1);
 			}
+			else _cachedStateName = '';
+		}
+		if (curSub != _lastSubStateRef)
+		{
+			_lastSubStateRef = curSub;
+			if (curSub != null)
+			{
+				var sub:String = Type.getClassName(Type.getClass(curSub));
+				_cachedSubStateName = sub.substr(sub.lastIndexOf(".") + 1);
+			}
+			else _cachedSubStateName = '';
+		}
+
+		var firstLine:String = '$currentFPS FPS';
+		if (extended)
+			firstLine += ' (${frameMs10 / 10}ms)';
+
+		var newText:String = firstLine + '\nRAM: ${FlxStringUtil.formatBytes(memBytes)}';
+
+		if (showVRAM)
+		{
+			newText += '\nVRAM: ${FlxStringUtil.formatBytes(vramBytes)}';
+			if (glVramBytes > 0 && glVramBytes != vramBytes)
+				newText += ' (GL: ${FlxStringUtil.formatBytes(glVramBytes)})';
+		}
+
+		if (extended && _cachedStateName.length > 0)
+		{
+			newText += '\nState: $_cachedStateName';
+			if (_cachedSubStateName.length > 0)
+				newText += ' ($_cachedSubStateName)';
 		}
 
 		if (label.text != newText)
@@ -162,8 +243,8 @@ class FPSCounter extends Sprite
 			if (newText.length > lastLineLen)
 				label.setTextFormat(subFmt, lastLineLen, newText.length);
 
-			var w = Math.ceil(label.textWidth) + 12;
-			var h = Math.ceil(label.textHeight) + 8;
+			var w:Float = Math.ceil(label.textWidth) + 12;
+			var h:Float = Math.ceil(label.textHeight) + 8;
 			if (w != lastBgW || h != lastBgH)
 			{
 				lastBgW = w;
@@ -181,5 +262,11 @@ class FPSCounter extends Sprite
 	}
 
 	inline function get_memoryMegas():Float
+	{
+		#if cpp
 		return cpp.vm.Gc.memInfo64(cpp.vm.Gc.MEM_INFO_USAGE);
+		#else
+		return openfl.system.System.totalMemory;
+		#end
+	}
 }
