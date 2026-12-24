@@ -120,7 +120,7 @@ class Note extends FlxSprite
 		{
 			_noteSplashData = {
 				disabled: false,
-				texture: PlayState.SONG != null ? PlayState.SONG.splashSkin : 'noteSplashes/noteSplashes',
+				texture: (PlayState.SONG != null && PlayState.SONG.splashSkin != null && PlayState.SONG.splashSkin.length > 0) ? PlayState.SONG.splashSkin : null,
 				antialiasing: !PlayState.isPixelStage,
 				useGlobalShader: false,
 				useRGBShader: (PlayState.SONG != null) ? !(PlayState.SONG.disableNoteRGB == true) : true,
@@ -278,7 +278,7 @@ class Note extends FlxSprite
 		}
 
 		if (_noteSplashData != null)
-			_noteSplashData.texture = PlayState.SONG != null ? PlayState.SONG.splashSkin : 'noteSplashes/noteSplashes';
+			_noteSplashData.texture = (PlayState.SONG != null && PlayState.SONG.splashSkin != null && PlayState.SONG.splashSkin.length > 0) ? PlayState.SONG.splashSkin : null;
 		defaultRGB();
 
 		if (noteData > -1 && noteType != value)
@@ -1143,6 +1143,17 @@ class Note extends FlxSprite
 		if (gfx.bitmap != null)
 			MemoryManager.tryPushToGPU(gfx.key, gfx.bitmap);
 		return gfx;
+	}
+
+	public static function precacheTiledHoldGraphic():Void
+	{
+		if (PlayState.isPixelStage || PlayState.SONG == null) return;
+		var mode:Int = PlayState.SONG.sustainMode != null ? PlayState.SONG.sustainMode : (PlayState.SONG.vsliceSustains == true ? 2 : 0);
+		if (mode != 2) return;
+		var arrowSkin:String = PlayState.SONG.arrowSkin;
+		if (arrowSkin != null && arrowSkin.length > 0 && arrowSkin != defaultNoteSkin && arrowSkin != 'NOTE_assets')
+			return;
+		getTiledHoldGraphic();
 	}
 
 	public static function clearTiledHoldCache():Void

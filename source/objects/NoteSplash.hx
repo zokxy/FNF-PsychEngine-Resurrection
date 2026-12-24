@@ -221,8 +221,10 @@ class NoteSplash extends FlxSprite
 		if (!inEditor)
 		{
 			var loadedTexture:String = getDefaultSplashTexture();
-			if (splashData != null && splashData.texture != null) loadedTexture = splashData.texture;
-			else if (PlayState.SONG != null && PlayState.SONG.splashSkin != null && PlayState.SONG.splashSkin.length > 0) loadedTexture = PlayState.SONG.splashSkin;
+			if (splashData != null && splashData.texture != null && splashData.texture.length > 0)
+				loadedTexture = splashData.texture;
+			else if (PlayState.SONG != null && PlayState.SONG.splashSkin != null && PlayState.SONG.splashSkin.length > 0)
+				loadedTexture = PlayState.SONG.splashSkin;
 
 			if (texture != loadedTexture) loadSplash(loadedTexture);
 		}

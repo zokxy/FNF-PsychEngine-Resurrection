@@ -170,6 +170,7 @@ class ExtraFunctions
 				#end
 					File.saveContent(path, content);
 
+				#if MODS_ALLOWED Paths.clearModCache(); #end
 				return true;
 			} catch (e:Dynamic) {
 				FunkinLua.luaTrace("saveFile: Error trying to save " + path + ": " + e, false, false, FlxColor.RED);
@@ -184,6 +185,7 @@ class ExtraFunctions
 				if(FileSystem.exists(lePath))
 				{
 					FileSystem.deleteFile(lePath);
+					#if MODS_ALLOWED Paths.clearModCache(); #end
 					return true;
 				}
 			} catch (e:Dynamic) {

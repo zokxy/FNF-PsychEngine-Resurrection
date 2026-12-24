@@ -216,12 +216,12 @@ class ReflectionFunctions
 						case 'defaultCamZoom': return ps.defaultCamZoom;
 						case 'isCameraOnForcedPos': return ps.isCameraOnForcedPos;
 						case 'health': return ps.health;
-						case 'unspawnNotes.length': return ps.noteManager != null ? (ps.unspawnNotes.length - ps.noteManager.unspawnIndex) : 0;
+						case 'unspawnNotes.length': return ps.noteManager != null ? ps.unspawnNotes.length : 0;
 						case 'notes.length': return ps.noteManager != null ? ps.notes.length : 0;
 						case 'strumLineNotes.length': return ps.noteManager != null ? ps.strumLineNotes.length : 0;
 						case 'playerStrums.length': return ps.playerStrums != null ? ps.playerStrums.length : 0;
 						case 'opponentStrums.length': return ps.opponentStrums != null ? ps.opponentStrums.length : 0;
-						case 'eventNotes.length': return ps.eventNotes.length - ps.eventIndex;
+						case 'eventNotes.length': return ps.eventNotes.length;
 						case 'boyfriend.animation.curAnim.name': return (ps.boyfriend != null && ps.boyfriend.animation.curAnim != null) ? ps.boyfriend.animation.curAnim.name : null;
 						case 'dad.animation.curAnim.name': return (ps.dad != null && ps.dad.animation.curAnim != null) ? ps.dad.animation.curAnim.name : null;
 						case 'gf.animation.curAnim.name': return (ps.gf != null && ps.gf.animation.curAnim != null) ? ps.gf.animation.curAnim.name : null;
@@ -342,9 +342,8 @@ class ReflectionFunctions
 						return LuaUtils.getGroupStuff(n, variable, allowMaps);
 
 					case 'unspawnNotes':
-						var realIdx:Int = index + ps.noteManager.unspawnIndex;
 						var arr = ps.unspawnNotes;
-						var n:Note = (realIdx >= 0 && realIdx < arr.length) ? arr[realIdx] : null;
+						var n:Note = (index >= 0 && index < arr.length) ? arr[index] : null;
 						if (n == null)
 						{
 							FunkinLua.luaTrace('getPropertyFromGroup: Object #$index from group: $group doesn\'t exist!', false, false, FlxColor.RED);
@@ -391,8 +390,7 @@ class ReflectionFunctions
 						return LuaUtils.getGroupStuff(s, variable, allowMaps);
 
 					case 'eventNotes':
-						var realIdx:Int = index + ps.eventIndex;
-						var ev = (realIdx >= 0 && realIdx < ps.eventNotes.length) ? ps.eventNotes[realIdx] : null;
+						var ev = (index >= 0 && index < ps.eventNotes.length) ? ps.eventNotes[index] : null;
 						if (ev == null)
 						{
 							FunkinLua.luaTrace('getPropertyFromGroup: Object #$index from group: $group doesn\'t exist!', false, false, FlxColor.RED);
@@ -460,9 +458,8 @@ class ReflectionFunctions
 						return value;
 
 					case 'unspawnNotes':
-						var realIdx:Int = index + ps.noteManager.unspawnIndex;
 						var arr = ps.unspawnNotes;
-						var n:Note = (realIdx >= 0 && realIdx < arr.length) ? arr[realIdx] : null;
+						var n:Note = (index >= 0 && index < arr.length) ? arr[index] : null;
 						if (n != null)
 						{
 							if (!isStr || !setNotePropFast(n, variable, val))
@@ -501,8 +498,7 @@ class ReflectionFunctions
 						return value;
 
 					case 'eventNotes':
-						var realIdx:Int = index + ps.eventIndex;
-						var ev = (realIdx >= 0 && realIdx < ps.eventNotes.length) ? ps.eventNotes[realIdx] : null;
+						var ev = (index >= 0 && index < ps.eventNotes.length) ? ps.eventNotes[index] : null;
 						if (ev != null)
 							LuaUtils.setGroupStuff(ev, variable, val, allowMaps);
 						return value;
@@ -548,11 +544,6 @@ class ReflectionFunctions
 			}
 
 			var ps = PlayState.instance;
-			if (ps != null && !ps.isDead)
-			{
-				if (group == 'unspawnNotes' && ps.noteManager != null) ps.noteManager.flushUnspawned();
-				else if (group == 'eventNotes') ps.flushEventNotes();
-			}
 
 			var groupOrArray:Dynamic = Reflect.getProperty(LuaUtils.getTargetInstance(), group);
 			if (groupOrArray == null)
@@ -597,9 +588,7 @@ class ReflectionFunctions
 			var ps = PlayState.instance;
 			if (ps != null && !ps.isDead)
 			{
-				if (group == 'unspawnNotes' && ps.noteManager != null) ps.noteManager.flushUnspawned();
-				else if (group == 'eventNotes') ps.flushEventNotes();
-				else if (group == 'notes' && ps.noteManager != null)
+				if (group == 'notes' && ps.noteManager != null)
 				{
 					if (obj == null && index >= 0 && index < ps.notes.members.length)
 						obj = ps.notes.members[index];

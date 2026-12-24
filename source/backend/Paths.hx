@@ -15,6 +15,11 @@ import flash.media.Sound;
 
 import haxe.ds.ObjectMap;
 
+import haxe.io.Path;
+#if target.threaded
+import sys.thread.Mutex;
+#end
+
 #if MODS_ALLOWED
 import backend.Mods;
 #end
@@ -40,6 +45,9 @@ class Paths
 	static var _indexedGlobals:Array<String> = null;
 	static var _cachedState:flixel.FlxState = null;
 	static var _useModIndex:Bool = true;
+	#if target.threaded
+	static var _modIndexMutex:Mutex = new Mutex();
+	#end
 	#end
 
 	public static function excludeAsset(key:String)
@@ -85,10 +93,6 @@ class Paths
 			if (obj != null)
 				MemoryManager.disposeGraphic(obj, key);
 		}
-
-		#if MODS_ALLOWED
-		clearModCache();
-		#end
 		MemoryManager.collect(true);
 	}
 
@@ -130,9 +134,6 @@ class Paths
 		localTrackedAssets = [];
 		_localTrackedSet.clear();
 		_localTrackedCount = 0;
-		#if MODS_ALLOWED
-		clearModCache();
-		#end
 		#if !html5 openfl.utils.Assets.cache.clear("songs"); #end
 	}
 
@@ -194,19 +195,24 @@ class Paths
 	#if MODS_ALLOWED
 	public static function clearModCache():Void
 	{
-		_modFileIndex.clear();
+		#if target.threaded
+		_modIndexMutex.acquire();
+		#end
 		_modIndexBuilt = false;
 		_indexedModDir = null;
 		_indexedGlobals = null;
 		_cachedState = null;
+		#if target.threaded
+		_modIndexMutex.release();
+		#end
 	}
 
 	static function normalizeModKey(key:String):String
 	{
 		if (key == null || key.length == 0) return '';
-		var s:String = key.indexOf('\\') != -1 ? key.replace('\\', '/') : key;
+		var s:String = Path.normalize(key);
 		while (s.length > 0 && s.fastCodeAt(0) == 47) s = s.substr(1);
-		while (s.indexOf('//') != -1) s = s.replace('//', '/');
+		if (s == '.' || s == '..' || s.startsWith('../')) return null;
 		#if windows
 		return s.toLowerCase();
 		#else
@@ -214,7 +220,7 @@ class Paths
 		#end
 	}
 
-	static function indexModDirectory(absDir:String, relPrefix:String):Void
+	static function indexModDirectory(target:Map<String, String>, absDir:String, relPrefix:String):Void
 	{
 		if (!FileSystem.exists(absDir) || !FileSystem.isDirectory(absDir)) return;
 		var entries:Array<String> = null;
@@ -225,17 +231,21 @@ class Paths
 		{
 			var full:String = absDir + '/' + entry;
 			var rel:String = relPrefix.length > 0 ? (relPrefix + '/' + entry) : entry;
+			var mapKey:String = #if windows rel.toLowerCase() #else rel #end;
+			target.set(mapKey, full);
 			if (FileSystem.isDirectory(full))
-				indexModDirectory(full, rel);
-			else
-			{
-				#if windows
-				_modFileIndex.set(rel.toLowerCase(), full);
-				#else
-				_modFileIndex.set(rel, full);
-				#end
-			}
+				indexModDirectory(target, full, rel);
 		}
+	}
+
+	static function isSameModConfig(curDir:String, globals:Array<String>):Bool
+	{
+		if (curDir != _indexedModDir || _indexedGlobals == null || _indexedGlobals.length != globals.length)
+			return false;
+		for (i in 0...globals.length)
+			if (globals[i] != _indexedGlobals[i])
+				return false;
+		return true;
 	}
 
 	static function ensureModIndex():Bool
@@ -254,70 +264,88 @@ class Paths
 
 		var curDir:String = Mods.currentModDirectory;
 		var globals:Array<String> = Mods.getGlobalMods();
-		var same:Bool = _modIndexBuilt && curDir == _indexedModDir && _indexedGlobals != null && _indexedGlobals.length == globals.length;
-		if (same)
-		{
-			for (i in 0...globals.length)
-			{
-				if (globals[i] != _indexedGlobals[i])
-				{
-					same = false;
-					break;
-				}
-			}
-		}
-		if (same) return true;
+		if (_modIndexBuilt && isSameModConfig(curDir, globals))
+			return true;
 
-		_modFileIndex.clear();
-		_indexedModDir = curDir;
-		_indexedGlobals = globals.copy();
-		_modIndexBuilt = true;
-
-		if (FileSystem.exists('mods') && FileSystem.isDirectory('mods'))
+		#if target.threaded
+		_modIndexMutex.acquire();
+		#end
+		try
 		{
-			var rootEntries:Array<String> = null;
-			try { rootEntries = FileSystem.readDirectory('mods'); } catch (_:Dynamic) {}
-			if (rootEntries != null)
+			curDir = Mods.currentModDirectory;
+			globals = Mods.getGlobalMods();
+			if (!_modIndexBuilt || !isSameModConfig(curDir, globals))
 			{
-				for (entry in rootEntries)
+				var newIndex:Map<String, String> = new Map();
+
+				if (FileSystem.exists('mods') && FileSystem.isDirectory('mods'))
 				{
-					var full:String = 'mods/' + entry;
-					if (!FileSystem.isDirectory(full))
+					var rootEntries:Array<String> = null;
+					try { rootEntries = FileSystem.readDirectory('mods'); } catch (_:Dynamic) {}
+					if (rootEntries != null)
 					{
-						#if windows
-						_modFileIndex.set(entry.toLowerCase(), full);
-						#else
-						_modFileIndex.set(entry, full);
-						#end
+						for (entry in rootEntries)
+						{
+							var full:String = 'mods/' + entry;
+							var mapKey:String = #if windows entry.toLowerCase() #else entry #end;
+							if (!FileSystem.isDirectory(full))
+								newIndex.set(mapKey, full);
+						}
+					}
+					if (Mods.ignoreModFolders != null)
+					{
+						for (folder in Mods.ignoreModFolders)
+						{
+							var abs:String = 'mods/' + folder;
+							if (FileSystem.exists(abs) && FileSystem.isDirectory(abs))
+							{
+								newIndex.set(#if windows folder.toLowerCase() #else folder #end, abs);
+								indexModDirectory(newIndex, abs, folder);
+							}
+						}
 					}
 				}
-			}
-			if (Mods.ignoreModFolders != null)
-			{
-				for (folder in Mods.ignoreModFolders)
-					indexModDirectory('mods/' + folder, folder);
+
+				var gi:Int = globals.length - 1;
+				while (gi >= 0)
+				{
+					var gMod:String = globals[gi];
+					if (gMod != null && gMod.length > 0 && gMod != curDir)
+						indexModDirectory(newIndex, 'mods/' + gMod, '');
+					gi--;
+				}
+
+				if (curDir != null && curDir.length > 0)
+					indexModDirectory(newIndex, 'mods/' + curDir, '');
+
+				_modFileIndex = newIndex;
+				_indexedModDir = curDir;
+				_indexedGlobals = globals.copy();
+				_modIndexBuilt = true;
 			}
 		}
-
-		var gi:Int = globals.length - 1;
-		while (gi >= 0)
+		catch (e:Dynamic)
 		{
-			var gMod:String = globals[gi];
-			if (gMod != null && gMod.length > 0 && gMod != curDir)
-				indexModDirectory('mods/' + gMod, '');
-			gi--;
+			#if target.threaded
+			_modIndexMutex.release();
+			#end
+			throw e;
 		}
-
-		if (curDir != null && curDir.length > 0)
-			indexModDirectory('mods/' + curDir, '');
-
+		#if target.threaded
+		_modIndexMutex.release();
+		#end
 		return true;
 	}
 
 	static function resolveModFile(key:String):String
 	{
-		if (ensureModIndex())
-			return _modFileIndex.get(normalizeModKey(key));
+		if (key == null || key.length == 0) return null;
+		var norm:String = normalizeModKey(key);
+		if (norm != null && ensureModIndex())
+		{
+			var indexRef = _modFileIndex;
+			return indexRef.get(norm);
+		}
 
 		if (Mods.currentModDirectory != null && Mods.currentModDirectory.length > 0)
 		{

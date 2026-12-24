@@ -14,8 +14,6 @@ import states.PlayState;
 
 class NoteManager extends FlxTypedGroup<FlxBasic>
 {
-	static inline var UNSPAWN_FLUSH_THRESHOLD:Int = 256;
-
 	public var strumLines:Array<StrumLine> = [];
 	public var opponentLine:StrumLine;
 	public var playerLine:StrumLine;
@@ -29,9 +27,7 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 	public var skipArrowStartTween:Bool = false;
 	public var totalColumns:Int = 4;
 
-	public var unspawnIndex(get, never):Int;
-	var _unspawnIndex:Int = 0;
-	inline function get_unspawnIndex():Int return _unspawnIndex;
+	var _spawnedBatch:Array<Note> = [];
 
 	var _susNoShader:Array<Note> = [];
 	var _susBuckets:Array<Array<Note>> = [[], [], [], []];
@@ -50,18 +46,6 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 		add(strumLineNotes);
 		add(notes);
 		add(grpNoteSplashes);
-	}
-
-	public function flushUnspawned():Void
-	{
-		if (_unspawnIndex > 0)
-		{
-			if (_unspawnIndex >= unspawnNotes.length)
-				unspawnNotes.resize(0);
-			else
-				unspawnNotes.splice(0, _unspawnIndex);
-			_unspawnIndex = 0;
-		}
 	}
 
 	public function addStrumLine(isPlayer:Bool = false, ?characters:Array<Character>, ?x:Null<Float>, ?y:Null<Float>, keysCount:Int = 4, scaleMult:Float = 1):StrumLine
@@ -157,9 +141,8 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 	{
 		if (lineID < 0 || lineID >= strumLines.length) return;
 		var line = strumLines[lineID];
-		for (i in _unspawnIndex...unspawnNotes.length)
+		for (n in unspawnNotes)
 		{
-			var n = unspawnNotes[i];
 			if (n != null && filter(n))
 			{
 				n.strumLineID = lineID;
@@ -292,7 +275,6 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 
 	public function loadChart(songData:SwagSong, playbackRate:Float):Array<String>
 	{
-		_unspawnIndex = 0;
 		var noteTypes:Array<String> = [];
 		var oldNote:Note = null;
 		var ghostNotesCaught = 0;
@@ -472,22 +454,22 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 	{
 		for (note in notes.members)
 			if (note != null) note.resizeByRatio(ratio);
-		for (i in _unspawnIndex...unspawnNotes.length)
-		{
-			var note = unspawnNotes[i];
+		for (note in unspawnNotes)
 			if (note != null) note.resizeByRatio(ratio);
-		}
 	}
 
 	public function spawnUpcoming(songPos:Float, songSpeed:Float, playbackRate:Float, onSpawn:Note->Void):Void
 	{
-		var mems = notes.members;
-		while (_unspawnIndex < unspawnNotes.length)
+		var len:Int = unspawnNotes.length;
+		if (len == 0) return;
+
+		var count:Int = 0;
+		while (count < len)
 		{
-			var dunceNote = unspawnNotes[_unspawnIndex];
+			var dunceNote = unspawnNotes[count];
 			if (dunceNote == null)
 			{
-				_unspawnIndex++;
+				count++;
 				continue;
 			}
 
@@ -500,18 +482,30 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 			if (dunceNote.strumTime - songPos >= time)
 				break;
 
+			_spawnedBatch.push(dunceNote);
+			count++;
+		}
+
+		if (count == 0) return;
+
+		var remaining:Int = len - count;
+		for (i in 0...remaining)
+			unspawnNotes[i] = unspawnNotes[i + count];
+		unspawnNotes.resize(remaining);
+
+		var mems = notes.members;
+		var batchLen:Int = _spawnedBatch.length;
+		for (i in 0...batchLen)
+		{
+			var dunceNote = _spawnedBatch[i];
 			var idx:Int = mems.length;
 			mems.push(dunceNote);
 			@:privateAccess notes.length = idx + 1;
 			dunceNote._activeIndex = idx;
 			dunceNote.spawned = true;
-			unspawnNotes[_unspawnIndex] = null;
-			_unspawnIndex++;
 			onSpawn(dunceNote);
 		}
-
-		if (_unspawnIndex >= UNSPAWN_FLUSH_THRESHOLD || (_unspawnIndex > 0 && _unspawnIndex >= unspawnNotes.length))
-			flushUnspawned();
+		_spawnedBatch.resize(0);
 	}
 
 	function syncNoteScale(note:Note, line:StrumLine, strum:StrumNote):Void
@@ -636,7 +630,6 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 
 	public function clearBefore(time:Float):Void
 	{
-		flushUnspawned();
 		var i = unspawnNotes.length - 1;
 		while (i >= 0)
 		{
@@ -688,13 +681,10 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 		mems.resize(0);
 		@:privateAccess notes.length = 0;
 
-		for (idx in _unspawnIndex...unspawnNotes.length)
-		{
-			var n = unspawnNotes[idx];
+		for (n in unspawnNotes)
 			if (n != null) n.destroy();
-		}
 		unspawnNotes.resize(0);
-		_unspawnIndex = 0;
+		_spawnedBatch.resize(0);
 	}
 
 	public function invalidate(note:Note):Void

@@ -57,8 +57,6 @@ class FunkinLua {
 	#end
 
 	public var callbacks:Map<String, Dynamic> = new Map<String, Dynamic>();
-	var _missingFuncs:Map<String, Bool> = new Map<String, Bool>();
-	var _funcRefs:Map<String, Int> = new Map<String, Int>();
 	public static var customFunctions:Map<String, Dynamic> = new Map<String, Dynamic>();
 	static var _tmpPoint:FlxPoint = new FlxPoint();
 
@@ -1524,36 +1522,22 @@ class FunkinLua {
 	public var lastCalledFunction:String = '';
 	public static var lastCalledScript:FunkinLua = null;
 	public function call(func:String, args:Array<Dynamic>):Dynamic {
-		if (closed || _missingFuncs.exists(func)) return LuaUtils.Function_Continue;
+		if (closed) return LuaUtils.Function_Continue;
 
 		lastCalledFunction = func;
 		lastCalledScript = this;
 		try {
 			if (lua == null) return LuaUtils.Function_Continue;
 
-			var ref:Null<Int> = _funcRefs.get(func);
-			if (ref != null)
-			{
-				Lua.rawgeti(lua, Lua.LUA_REGISTRYINDEX, ref);
-			}
-			else
-			{
-				Lua.getglobal(lua, func);
-				var type:Int = Lua.type(lua, -1);
+			Lua.getglobal(lua, func);
+			var type:Int = Lua.type(lua, -1);
 
-				if (type != Lua.LUA_TFUNCTION) {
-					if (type == Lua.LUA_TNIL)
-						_missingFuncs.set(func, true);
-					else if (type > Lua.LUA_TNIL)
-						luaTrace("ERROR (" + func + "): attempt to call a " + LuaUtils.typeToString(type) + " value", false, false, FlxColor.RED);
+			if (type != Lua.LUA_TFUNCTION) {
+				if (type > Lua.LUA_TNIL)
+					luaTrace("ERROR (" + func + "): attempt to call a " + LuaUtils.typeToString(type) + " value", false, false, FlxColor.RED);
 
-					Lua.pop(lua, 1);
-					return LuaUtils.Function_Continue;
-				}
-
-				Lua.pushvalue(lua, -1);
-				var newRef:Int = LuaL.ref(lua, Lua.LUA_REGISTRYINDEX);
-				if (newRef >= 0) _funcRefs.set(func, newRef);
+				Lua.pop(lua, 1);
+				return LuaUtils.Function_Continue;
 			}
 
 			for (arg in args) Convert.toLua(lua, arg);
@@ -1584,33 +1568,14 @@ class FunkinLua {
 
 	public function set(variable:String, data:Dynamic) {
 		if (lua == null) return;
-
-		if (_missingFuncs.exists(variable))
-			_missingFuncs.remove(variable);
-		var ref:Null<Int> = _funcRefs.get(variable);
-		if (ref != null)
-		{
-			LuaL.unref(lua, Lua.LUA_REGISTRYINDEX, ref);
-			_funcRefs.remove(variable);
-		}
 		Convert.toLua(lua, data);
 		Lua.setglobal(lua, variable);
 	}
 
-	public function clearFuncCache():Void {
-		_missingFuncs.clear();
-		if (lua != null)
-		{
-			for (ref in _funcRefs)
-				LuaL.unref(lua, Lua.LUA_REGISTRYINDEX, ref);
-		}
-		_funcRefs.clear();
-	}
+	public inline function clearFuncCache():Void {}
 
 	public function stop() {
 		closed = true;
-		_missingFuncs.clear();
-		_funcRefs.clear();
 		callbacks.clear();
 
 		#if (!flash && sys)

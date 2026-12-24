@@ -116,6 +116,11 @@ class JudgementSystem extends FlxSpriteGroup
 	function acquirePopUp(graphic:FlxGraphic, antialias:Bool):PopUpSprite
 	{
 		var spr:PopUpSprite = cast recycle(null, createPopUpSprite);
+		if (members.length > 1 && members[members.length - 1] != spr)
+		{
+			remove(spr, true);
+			add(spr);
+		}
 		spr.fading = false;
 		if (graphic != null)
 		{

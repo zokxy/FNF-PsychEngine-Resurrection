@@ -79,7 +79,8 @@ class Character extends FlxSprite
 	public var stableFlip:Bool = false;
 
 	var _lastPlayedAnimation:String = '';
-	var _curLoopAnim:String = '';
+	var _curLoopAnim:String = null;
+	var _loopAnimMap:Map<String, String> = new Map();
 	var _curIsSing:Bool = false;
 	var _curIsMiss:Bool = false;
 	var _curIsHey:Bool = false;
@@ -109,6 +110,7 @@ class Character extends FlxSprite
 	{
 		animationsArray = [];
 		animOffsets.clear();
+		_loopAnimMap.clear();
 		missingCharacter = false;
 		missingText = FlxDestroyUtil.destroy(missingText);
 
@@ -292,7 +294,7 @@ class Character extends FlxSprite
 				playAnim('shoot' + noteData, true);
 				animationNotes.shift();
 			}
-			if (finished && !isAnimateAtlas && animation.curAnim != null)
+			if (isAnimationFinished() && !isAnimateAtlas && animation.curAnim != null)
 				playAnim(_lastPlayedAnimation, false, false, animation.curAnim.frames.length - 3);
 		}
 
@@ -305,7 +307,7 @@ class Character extends FlxSprite
 			holdTimer = 0;
 		}
 
-		if (finished && _curLoopAnim.length > 0 && hasAnimation(_curLoopAnim))
+		if (_curLoopAnim != null && isAnimationFinished())
 			playAnim(_curLoopAnim);
 
 		super.update(elapsed);
@@ -412,8 +414,7 @@ class Character extends FlxSprite
 		_curIsSing = _lastPlayedAnimation.startsWith('sing');
 		_curIsMiss = _lastPlayedAnimation.endsWith('miss');
 		_curIsHey = (_lastPlayedAnimation == 'hey' || _lastPlayedAnimation == 'cheer');
-		_curLoopAnim = _lastPlayedAnimation.length > 0 ? (_lastPlayedAnimation + '-loop') : '';
-
+		_curLoopAnim = _loopAnimMap.get(_lastPlayedAnimation);
 		var daOffset = animOffsets.get(_lastPlayedAnimation);
 		if (daOffset != null)
 			offset.set(daOffset[0], daOffset[1]);
@@ -463,6 +464,8 @@ class Character extends FlxSprite
 	public function addOffset(name:String, x:Float = 0, y:Float = 0)
 	{
 		animOffsets[name] = [x, y];
+		if (name != null && name.length > 5 && name.endsWith('-loop'))
+			_loopAnimMap.set(name.substr(0, name.length - 5), name);
 	}
 
 	public function quickAnimAdd(name:String, anim:String)
@@ -558,6 +561,7 @@ class Character extends FlxSprite
 		missingText = FlxDestroyUtil.destroy(missingText);
 		extraData.clear();
 		animOffsets.clear();
+		_loopAnimMap.clear();
 		super.destroy();
 	}
 }

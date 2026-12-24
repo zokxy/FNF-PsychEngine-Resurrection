@@ -304,7 +304,6 @@ class PlayState extends MusicBeatState
 	public var extraCharacters:Array<Character> = [];
 
 	public var eventNotes:Array<EventNote> = [];
-	public var eventIndex(default, null):Int = 0;
 	private static var prevCamFollow:FlxObject;
 
 	private var curSong:String = "";
@@ -490,6 +489,8 @@ class PlayState extends MusicBeatState
 		startCharacterPos(boyfriend);
 		boyfriendGroup.add(boyfriend);
 
+		hud = new PlayHUD(boyfriend, dad, SONG.song, () -> health, cpuControlled);
+		noteManager = new NoteManager();
 		if (stageData.objects != null && stageData.objects.length > 0)
 		{
 			var list:Map<String, FlxSprite> = StageData.addObjectsToState(stageData.objects, !stageData.hide_girlfriend ? gfGroup : null, dadGroup, boyfriendGroup, this);
@@ -543,8 +544,6 @@ class PlayState extends MusicBeatState
 		startCharacterScripts(boyfriend.curCharacter);
 		#end
 
-		hud = new PlayHUD(boyfriend, dad, SONG.song, () -> health, cpuControlled);
-		noteManager = new NoteManager();
 		add(judgement);
 		add(hud);
 		add(noteManager);
@@ -601,7 +600,6 @@ class PlayState extends MusicBeatState
 			}
 		#end
 
-		eventIndex = 0;
 		if (eventNotes.length > 0)
 		{
 			for (event in eventNotes) event.strumTime -= eventEarlyTrigger(event);
@@ -629,6 +627,7 @@ class PlayState extends MusicBeatState
 		callOnScripts('onCreatePost');
 
 		noteManager.precacheSplash();
+		Note.precacheTiledHoldGraphic();
 		_onNoteSpawned = onNoteSpawned;
 		_cbGoodNoteHit = goodNoteHit;
 		_cbOpponentNoteHit = opponentNoteHit;
@@ -1752,41 +1751,27 @@ class PlayState extends MusicBeatState
 		return false;
 	}
 
-	public function flushEventNotes():Void
-	{
-		if (eventIndex > 0)
-		{
-			if (eventIndex >= eventNotes.length)
-				eventNotes.resize(0);
-			else
-				eventNotes.splice(0, eventIndex);
-			eventIndex = 0;
-		}
-	}
 
 	public function checkEventNote()
 	{
-		while (eventIndex < eventNotes.length)
+		while (eventNotes.length > 0)
 		{
-			var ev = eventNotes[eventIndex];
+			var ev = eventNotes[0];
 			if (ev == null)
 			{
-				eventIndex++;
+				eventNotes.shift();
 				continue;
 			}
 			var leStrumTime:Float = ev.strumTime;
 			if (Conductor.songPosition < leStrumTime)
-				break;
+				return;
 
 			var value1:String = ev.value1 != null ? ev.value1 : '';
 			var value2:String = ev.value2 != null ? ev.value2 : '';
 
-			eventNotes[eventIndex] = null;
-			eventIndex++;
 			triggerEvent(ev.event, value1, value2, leStrumTime);
+			eventNotes.shift();
 		}
-		if (eventIndex >= 128 || (eventIndex > 0 && eventIndex >= eventNotes.length))
-			flushEventNotes();
 	}
 
 	public function triggerEvent(eventName:String, value1:String, value2:String, strumTime:Float) {
@@ -2162,9 +2147,8 @@ class PlayState extends MusicBeatState
 				if (daNote.strumTime < songLength - Conductor.safeZoneOffset)
 					health -= 0.05 * healthLoss;
 			});
-			for (i in noteManager.unspawnIndex...unspawnNotes.length)
+			for (daNote in unspawnNotes)
 			{
-				var daNote = unspawnNotes[i];
 				if (daNote != null && daNote.strumTime < songLength - Conductor.safeZoneOffset)
 					health -= 0.05 * healthLoss;
 			}
@@ -2267,7 +2251,6 @@ class PlayState extends MusicBeatState
 	public function KillNotes() {
 		noteManager.killAll();
 		eventNotes = [];
-		eventIndex = 0;
 	}
 
 	private function cachePopUpScore()

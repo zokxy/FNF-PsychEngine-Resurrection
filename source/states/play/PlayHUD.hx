@@ -11,8 +11,6 @@ using StringTools;
 
 class PlayHUD extends FlxSpriteGroup
 {
-	static inline var SCORE_UPDATE_INTERVAL:Float = 0.06;
-
 	public var healthBar:Bar;
 	public var timeBar:Bar;
 	public var timeTxt:FlxText;
@@ -29,18 +27,6 @@ class PlayHUD extends FlxSpriteGroup
 	var _lastScoreStr:String = '';
 	var _timeBarTween:FlxTween;
 	var _timeTxtTween:FlxTween;
-
-	var _scoreDirty:Bool = false;
-	var _scoreThrottle:Float = 0;
-	var _pendingScore:Int = 0;
-	var _pendingMisses:Int = 0;
-	var _pendingAcc:Float = 0;
-	var _pendingFc:String = '';
-	var _pendingRating:String = '?';
-	var _pendingInstakill:Bool = false;
-	var _lastAppliedMisses:Int = -1;
-	var _lastAppliedFc:String = '';
-	var _lastAppliedRating:String = '';
 
 	var _scoreBopping:Bool = false;
 	var _lastBarCenter:Float = Math.NaN;
@@ -130,15 +116,6 @@ class PlayHUD extends FlxSpriteGroup
 
 	override public function update(elapsed:Float):Void
 	{
-		if (_scoreThrottle > 0)
-			_scoreThrottle -= elapsed;
-
-		if (_scoreDirty && _scoreThrottle <= 0)
-		{
-			flushScoreDisplay();
-			_scoreThrottle = SCORE_UPDATE_INTERVAL;
-		}
-
 		if (_scoreBopping && scoreTxtTween == null)
 		{
 			var nextScale:Float = CoolUtil.expLerp(scoreTxt.scale.x, 1, 14, elapsed);
@@ -156,39 +133,11 @@ class PlayHUD extends FlxSpriteGroup
 
 	public function setScoreDisplay(score:Int, misses:Int, accuracy:Float, fc:String, ratingName:String, instakill:Bool = false):Void
 	{
-		_pendingScore = score;
-		_pendingMisses = misses;
-		_pendingAcc = accuracy;
-		_pendingFc = fc != null ? fc : '';
-		_pendingRating = ratingName != null ? ratingName : '?';
-		_pendingInstakill = instakill;
+		var scoreStr = formatNumber(score);
+		var missesPart = instakill ? '' : ' • MISSES: $misses';
+		var rating:String = ratingName != null ? ratingName : '?';
 
-		var immediate:Bool = (_lastScoreStr.length == 0)
-			|| (_scoreThrottle <= 0)
-			|| (_pendingMisses != _lastAppliedMisses)
-			|| (_pendingFc != _lastAppliedFc)
-			|| (_pendingRating != _lastAppliedRating);
-
-		if (immediate)
-		{
-			flushScoreDisplay();
-			_scoreThrottle = SCORE_UPDATE_INTERVAL;
-		}
-		else
-			_scoreDirty = true;
-	}
-
-	function flushScoreDisplay():Void
-	{
-		_scoreDirty = false;
-		_lastAppliedMisses = _pendingMisses;
-		_lastAppliedFc = _pendingFc;
-		_lastAppliedRating = _pendingRating;
-
-		var scoreStr = formatNumber(_pendingScore);
-		var missesPart = _pendingInstakill ? '' : ' • MISSES: $_pendingMisses';
-
-		if (_pendingRating == '?')
+		if (rating == '?')
 		{
 			var nextText = 'SCORE: $scoreStr$missesPart • ACCURACY: ?';
 			if (nextText == _lastScoreStr) return;
@@ -198,8 +147,9 @@ class PlayHUD extends FlxSpriteGroup
 			return;
 		}
 
-		var acc = CoolUtil.floorDecimal(_pendingAcc * 100, 2);
-		if (_pendingFc.length < 1)
+		var acc = CoolUtil.floorDecimal(accuracy * 100, 2);
+		var fcStr:String = fc != null ? fc : '';
+		if (fcStr.length < 1)
 		{
 			var nextText = 'SCORE: $scoreStr$missesPart • ACCURACY: $acc%';
 			if (nextText == _lastScoreStr) return;
@@ -210,15 +160,15 @@ class PlayHUD extends FlxSpriteGroup
 		}
 
 		var prefix = 'SCORE: $scoreStr$missesPart • ACCURACY: $acc% [';
-		var nextText = '$prefix$_pendingFc]';
+		var nextText = '$prefix$fcStr]';
 		if (nextText == _lastScoreStr) return;
 		_lastScoreStr = nextText;
 
-		var fmt = _fcFormats.get(_pendingFc);
+		var fmt = _fcFormats.get(fcStr);
 		if (fmt == null) fmt = _defaultFcFormat;
 		scoreTxt.clearFormats();
 		scoreTxt.text = nextText;
-		scoreTxt.addFormat(fmt, prefix.length, prefix.length + _pendingFc.length);
+		scoreTxt.addFormat(fmt, prefix.length, prefix.length + fcStr.length);
 	}
 
 	static function formatNumber(v:Int):String
