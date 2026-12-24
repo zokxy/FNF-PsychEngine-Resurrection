@@ -78,11 +78,9 @@ class Main extends Sprite
 		hxvlc.util.Handle.initAsync(#if (hxvlc >= "1.8.0") [
 			'--no-lua',
 			'--no-osd',
-			'--no-spu',
 			'--no-video-title-show',
 			'--no-stats',
 			'--no-metadata-network-access',
-			'--avcodec-fast',
 			'--avcodec-threads=0',
 			'--drop-late-frames'
 		] #end);
@@ -149,7 +147,7 @@ class Main extends Sprite
 		#end
 
 		FlxG.fixedTimestep = false;
-		FlxG.game.focusLostFramerate = 60;
+		FlxG.game.focusLostFramerate = 15;
 		FlxG.keys.preventDefaultKeys = [TAB];
 
 		#if CRASH_HANDLER
@@ -217,13 +215,19 @@ class Main extends Sprite
 		#end
 		errMsg += "\n\n> Crash Handler written by: sqirra-rng";
 
-		if (!FileSystem.exists("./crash/"))
-			FileSystem.createDirectory("./crash/");
-
-		File.saveContent(path, errMsg + "\n");
-
 		Sys.println(errMsg);
-		Sys.println("Crash dump saved in " + Path.normalize(path));
+		try
+		{
+			if (!FileSystem.exists("./crash/"))
+				FileSystem.createDirectory("./crash/");
+
+			File.saveContent(path, errMsg + "\n");
+			Sys.println("Crash dump saved in " + Path.normalize(path));
+		}
+		catch (saveErr:Dynamic)
+		{
+			Sys.println("Failed to write crash dump: " + saveErr);
+		}
 
 		Application.current.window.alert(errMsg, "Error!");
 		#if DISCORD_ALLOWED

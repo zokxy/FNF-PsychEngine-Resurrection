@@ -156,7 +156,6 @@ class JudgementSystem extends FlxSpriteGroup
 
 		var daRating = Conductor.judgeNote(ratingsData, noteDiff / playbackRate);
 
-		totalNotesHit += daRating.ratingMod;
 		note.ratingMod = daRating.ratingMod;
 		if (!note.ratingDisabled) daRating.hits++;
 		note.rating = daRating.name;
@@ -169,6 +168,7 @@ class JudgementSystem extends FlxSpriteGroup
 			songScore += daRating.score;
 			if (!note.ratingDisabled)
 			{
+				totalNotesHit += daRating.ratingMod;
 				songHits++;
 				totalPlayed++;
 				onRecalc();
@@ -180,6 +180,9 @@ class JudgementSystem extends FlxSpriteGroup
 
 	function spawnPopUpSprites(daRating:Rating, playbackRate:Float):Void
 	{
+		var groupX:Float = this.x;
+		var groupY:Float = this.y;
+
 		if (_cachedStageUI != PlayState.stageUI || _numGraphics.length < 10)
 			cachePopUps();
 
@@ -201,8 +204,8 @@ class JudgementSystem extends FlxSpriteGroup
 
 		var rating:PopUpSprite = acquirePopUp(ratingGfx, antialias);
 		rating.screenCenter();
-		rating.x = placement - 40 + comboOffset[0];
-		rating.y -= 60 + comboOffset[1];
+		rating.x = groupX + placement - 40 + comboOffset[0];
+		rating.y += groupY - 60 - comboOffset[1];
 		rating.acceleration.y = 550 * rateSq;
 		rating.velocity.y = -FlxG.random.int(140, 175) * playbackRate;
 		rating.velocity.x = -FlxG.random.int(0, 10) * playbackRate;
@@ -236,8 +239,8 @@ class JudgementSystem extends FlxSpriteGroup
 				var digit:Int = _digitsBuf[digitCount - 1 - i];
 				var numScore:PopUpSprite = acquirePopUp(_numGraphics[digit], antialias);
 				numScore.screenCenter();
-				numScore.x = placement + (43 * i) - 90 + comboOffset[2];
-				numScore.y += 80 - comboOffset[3];
+				numScore.x = groupX + placement + (43 * i) - 90 + comboOffset[2];
+				numScore.y += groupY + 80 - comboOffset[3];
 
 				if (!isPixel) numScore.setGraphicSize(Std.int(numScore.width * 0.5));
 				else numScore.setGraphicSize(Std.int(numScore.width * PlayState.daPixelZoom));
@@ -256,8 +259,8 @@ class JudgementSystem extends FlxSpriteGroup
 		{
 			var comboSpr:PopUpSprite = acquirePopUp(_comboGraphic, antialias);
 			comboSpr.screenCenter();
-			comboSpr.x = xThing > 0 ? xThing + 50 : placement + comboOffset[0];
-			comboSpr.y += 60 - comboOffset[1];
+			comboSpr.x = xThing > 0 ? xThing + 50 : (groupX + placement + comboOffset[0]);
+			comboSpr.y += groupY + 60 - comboOffset[1];
 			comboSpr.acceleration.y = FlxG.random.int(200, 300) * rateSq;
 			comboSpr.velocity.y = -FlxG.random.int(140, 160) * playbackRate;
 			comboSpr.velocity.x = FlxG.random.int(1, 10) * playbackRate;
@@ -344,7 +347,6 @@ class JudgementSystem extends FlxSpriteGroup
 
 		var members = notes.members;
 		var first:Note = null;
-		var second:Note = null;
 
 		for (i in 0...members.length)
 		{
@@ -355,25 +357,24 @@ class JudgementSystem extends FlxSpriteGroup
 				continue;
 
 			if (first == null || sortHitNotes(n, first) < 0)
-			{
-				second = first;
 				first = n;
-			}
-			else if (second == null || sortHitNotes(n, second) < 0)
-			{
-				second = n;
-			}
 		}
 
 		if (first == null) return null;
 
-		if (second != null)
+		var i:Int = members.length - 1;
+		while (i >= 0)
 		{
-			if (Math.abs(second.strumTime - first.strumTime) < 1.0)
-				onInvalidate(second);
-			else if (second.strumTime < first.strumTime)
-				first = second;
+			var n = members[i];
+			if (n != null && n != first && !n.isSustainNote && n.noteData == key && n.canBeHit && n.mustPress && !n.tooLate && !n.wasGoodHit && !n.blockHit
+				&& Math.abs(n.strumTime - first.strumTime) < 1.0 && (canHitNote == null || canHitNote(n)))
+			{
+				onInvalidate(n);
+			}
+			i--;
+			if (i >= members.length) i = members.length - 1;
 		}
+
 		return first;
 	}
 

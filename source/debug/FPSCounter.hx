@@ -94,6 +94,7 @@ class FPSCounter extends Sprite
 
 	function onKeyDown(e:KeyboardEvent):Void
 	{
+		if (backend.ui.PsychUIInputText.focusOn != null) return;
 		if (visible && e.keyCode == Keyboard.F3)
 		{
 			extended = !extended;

@@ -27,6 +27,7 @@ class MusicPlayer extends FlxGroup
 
 	var wasPlaying:Bool = false;
 	var _scrubbingMouse:Bool = false;
+	var _resyncCooldown:Float = 0;
 
 	var holdPitchTime:Float = 0;
 	var _pitchRepeatTimer:Float = 0;
@@ -253,12 +254,22 @@ class MusicPlayer extends FlxGroup
 			if (FreeplayState.opponentVocals != null)
 				FreeplayState.opponentVocals.volume = (FreeplayState.opponentVocals.length > curPos) ? 0.8 : 0;
 
-			if ((FreeplayState.vocals != null && FreeplayState.vocals.length > curPos && Math.abs(curPos - FreeplayState.vocals.time) >= 25) ||
-				(FreeplayState.opponentVocals != null && FreeplayState.opponentVocals.length > curPos && Math.abs(curPos - FreeplayState.opponentVocals.time) >= 25))
+			if (_resyncCooldown > 0)
+				_resyncCooldown -= elapsed;
+			else
 			{
-				pauseOrResume(false);
-				setVocalsTime(curPos);
-				pauseOrResume(true);
+				var synced:Bool = false;
+				if (FreeplayState.vocals != null && FreeplayState.vocals.length > curPos && Math.abs(curPos - FreeplayState.vocals.time) >= 35)
+				{
+					FreeplayState.vocals.time = curPos;
+					synced = true;
+				}
+				if (FreeplayState.opponentVocals != null && FreeplayState.opponentVocals.length > curPos && Math.abs(curPos - FreeplayState.opponentVocals.time) >= 35)
+				{
+					FreeplayState.opponentVocals.time = curPos;
+					synced = true;
+				}
+				if (synced) _resyncCooldown = 0.5;
 			}
 		}
 
@@ -337,8 +348,7 @@ class MusicPlayer extends FlxGroup
 
 			progressBar.setRange(0, Math.max(1, FlxG.sound.music.length));
 			progressBar.setParent(FlxG.sound.music, "time");
-			progressBar.numDivisions = 1600;
-
+			progressBar.numDivisions = 250;
 			updateTimeTxt();
 			positionSong();
 			_needReposition = false;

@@ -8,13 +8,22 @@ class PsychCamera extends FlxCamera
 	inline function applyFilters():Void
 	{
 		var wanted = filtersEnabled ? filters : null;
-		var wantedLen = wanted == null ? 0 : wanted.length;
-		var curLen = _appliedFilters == null ? 0 : _appliedFilters.length;
-		var changed = wantedLen != curLen;
-		if (!changed)
+		var wantedLen:Int = wanted == null ? 0 : wanted.length;
+		var curLen:Int = _appliedFilters == null ? 0 : _appliedFilters.length;
+		var live = flashSprite.filters;
+		var liveLen:Int = live == null ? 0 : live.length;
+		var changed:Bool = (wantedLen != curLen) || (liveLen != wantedLen);
+		if (!changed && wantedLen > 0)
 		{
 			for (i in 0...wantedLen)
-				if (wanted[i] != _appliedFilters[i]) { changed = true; break; }
+			{
+				var f = wanted[i];
+				if (f != _appliedFilters[i] || live[i] != f || !Std.isOfType(f, openfl.filters.ShaderFilter))
+				{
+					changed = true;
+					break;
+				}
+			}
 		}
 		if (!changed) return;
 

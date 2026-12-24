@@ -229,7 +229,9 @@ class Note extends FlxSprite
 		_lastSustainFrameH = frameHeight;
 
 		var stepMs:Float = sustainStep > 0 ? sustainStep : (stepCrochet > 0 ? stepCrochet : Conductor.stepCrochet);
-		scale.y = (0.45 * stepMs * effectiveSpeed) / h;
+		var pxLen:Float = 0.45 * stepMs * effectiveSpeed;
+		if (!useVSliceSustain()) pxLen += 1.0;
+		scale.y = pxLen / h;
 		updateHitbox();
 	}
 
@@ -601,19 +603,26 @@ class Note extends FlxSprite
 	function attemptToAddAnimationByPrefix(name:String, prefix:String, framerate:Float = 24, doLoop:Bool = true)
 		addByPrefixCached(name, prefix, framerate, doLoop, true);
 
-	static var _prefixFrames:flixel.graphics.frames.FlxFramesCollection = null;
-	static var _prefixIndices:Map<String, Array<Int>> = new Map<String, Array<Int>>();
+	static var _prefixCache:haxe.ds.ObjectMap<flixel.graphics.frames.FlxFramesCollection, Map<String, Array<Int>>> = new haxe.ds.ObjectMap();
+	static var _prefixCacheCount:Int = 0;
 
 	function addByPrefixCached(name:String, prefix:String, frameRate:Float = 24, looped:Bool = true, silent:Bool = false):Void
 	{
 		if (frames == null) return;
-		if (_prefixFrames != frames)
+		var map = _prefixCache.get(frames);
+		if (map == null)
 		{
-			_prefixFrames = frames;
-			_prefixIndices.clear();
+			if (_prefixCacheCount >= 16)
+			{
+				_prefixCache = new haxe.ds.ObjectMap();
+				_prefixCacheCount = 0;
+			}
+			map = new Map<String, Array<Int>>();
+			_prefixCache.set(frames, map);
+			_prefixCacheCount++;
 		}
 
-		var indices:Array<Int> = _prefixIndices.get(prefix);
+		var indices:Array<Int> = map.get(prefix);
 		if (indices != null)
 		{
 			if (indices.length > 0)
@@ -628,14 +637,14 @@ class Note extends FlxSprite
 			animation.findByPrefix(animFrames, prefix);
 			if (animFrames.length < 1)
 			{
-				_prefixIndices.set(prefix, []);
+				map.set(prefix, []);
 				return;
 			}
 		}
 
 		animation.addByPrefix(name, prefix, frameRate, looped);
 		var created = animation.getByName(name);
-		_prefixIndices.set(prefix, created != null ? created.frames.copy() : []);
+		map.set(prefix, created != null ? created.frames.copy() : []);
 	}
 
 	override function update(elapsed:Float)
@@ -702,10 +711,7 @@ class Note extends FlxSprite
 		if (copyAlpha)
 			alpha = myStrum.alpha * multAlpha;
 
-		if (isVSliceSustainActive() && !isSustainMeshLeader())
-			return;
-
-		if (isSustainNote && !isSustainEnd)
+		if (isSustainNote && !isSustainEnd && !isVSliceSustainActive())
 			updateSustainScale(effectiveSpeed);
 
 		if (copyAngle)
@@ -1156,6 +1162,9 @@ class Note extends FlxSprite
 		getTiledHoldGraphic();
 	}
 
+	public static inline function getCachedTiledHoldGraphic():FlxGraphic
+		return _tiledHoldGraphic;
+
 	public static function clearTiledHoldCache():Void
 	{
 		_tiledHoldKey = null;
@@ -1168,8 +1177,8 @@ class Note extends FlxSprite
 		_tiledColCapH = null;
 		_skinExistsCache.clear();
 		_skinExistsMod = null;
-		_prefixFrames = null;
-		_prefixIndices.clear();
+		_prefixCache = new haxe.ds.ObjectMap();
+		_prefixCacheCount = 0;
 	}
 
 	override public function draw():Void
@@ -1436,8 +1445,6 @@ class Note extends FlxSprite
 		if (_meshQuads <= 0)
 			return;
 
-		_meshVerts.length = _meshQuads * 8;
-		_meshUVs.length = _meshQuads * 8;
 		_meshIdx.length = _meshQuads * 6;
 
 		var centerX:Float = (copyX ? (lastStrum.x + offsetX) : x) + (width * 0.5);

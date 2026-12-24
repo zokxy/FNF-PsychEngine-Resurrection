@@ -36,7 +36,6 @@ class HScript extends Iris
 	public var returnValue:Dynamic;
 	public var usesDecStep:Bool = false;
 	public var usesDecBeat:Bool = false;
-	public var _missingFuncs:Map<String, Bool> = new Map();
 
 	#if LUA_ALLOWED
 	public var parentLua:FunkinLua;
@@ -73,7 +72,6 @@ class HScript extends Iris
 			{
 				hs.scriptCode = code;
 				hs.updateDecUsage(code);
-				hs._missingFuncs.clear();
 				hs.varsToBring = varsToBring;
 				hs.parse(true);
 				var ret:Dynamic = hs.execute();
@@ -441,16 +439,11 @@ class HScript extends Iris
 
 	public function callFast(funcToRun:String, ?args:Array<Dynamic>):Dynamic
 	{
-		if (funcToRun == null || interp == null || _missingFuncs.exists(funcToRun))
+		if (funcToRun == null || interp == null)
 			return NO_FUNC;
 
 		var func:Dynamic = interp.variables.get(funcToRun);
-		if (func == null)
-		{
-			_missingFuncs.set(funcToRun, true);
-			return NO_FUNC;
-		}
-		if (!Reflect.isFunction(func))
+		if (func == null || !Reflect.isFunction(func))
 			return NO_FUNC;
 
 		try
@@ -471,6 +464,19 @@ class HScript extends Iris
 			Iris.error(Printer.errorToString(e, false), pos);
 		}
 		catch (e:ValueException)
+		{
+			var pos:HScriptInfos = cast this.interp.posInfos();
+			pos.funcName = funcToRun;
+			#if LUA_ALLOWED
+			if (parentLua != null)
+			{
+				pos.isLua = true;
+				if (parentLua.lastCalledFunction != '') pos.funcName = parentLua.lastCalledFunction;
+			}
+			#end
+			Iris.error('$e', pos);
+		}
+		catch (e:Dynamic)
 		{
 			var pos:HScriptInfos = cast this.interp.posInfos();
 			pos.funcName = funcToRun;
@@ -528,12 +534,24 @@ class HScript extends Iris
 			#end
 			Iris.error('$e', pos);
 		}
+		catch (e:Dynamic)
+		{
+			var pos:HScriptInfos = cast this.interp.posInfos();
+			pos.funcName = funcToRun;
+			#if LUA_ALLOWED
+			if (parentLua != null)
+			{
+				pos.isLua = true;
+				if (parentLua.lastCalledFunction != '') pos.funcName = parentLua.lastCalledFunction;
+			}
+			#end
+			Iris.error('$e', pos);
+		}
 		return null;
 	}
 
 	override public function destroy()
 	{
-		_missingFuncs.clear();
 		origin = null;
 		#if LUA_ALLOWED parentLua = null; #end
 		super.destroy();
@@ -551,7 +569,6 @@ class HScript extends Iris
 			for (key in Reflect.fields(values))
 			{
 				key = key.trim();
-				_missingFuncs.remove(key);
 				set(key, Reflect.field(values, key));
 			}
 		}

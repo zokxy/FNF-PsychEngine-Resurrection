@@ -56,6 +56,12 @@ class MemoryManager
 				bitmap.image.premultiplied = true;
 				bitmap.getTexture(FlxG.stage.context3D);
 			}
+			@:privateAccess
+			if (bitmap.__texture == null)
+			{
+				bitmap.unlock();
+				return false;
+			}
 			if (bitmap.image != null)
 				bitmap.disposeImage();
 			@:privateAccess
@@ -227,7 +233,13 @@ class MemoryManager
 		if (usage - _gameplayBaselineBytes > cap)
 		{
 			Gc.run(false);
-			_gameplayBaselineBytes = Gc.memInfo64(Gc.MEM_INFO_USAGE);
+			usage = Gc.memInfo64(Gc.MEM_INFO_USAGE);
+			if (usage - _gameplayBaselineBytes > cap * 1.5)
+			{
+				Gc.run(true);
+				usage = Gc.memInfo64(Gc.MEM_INFO_USAGE);
+				_gameplayBaselineBytes = usage;
+			}
 		}
 		#else
 		if (!gcPausedInGameplay) return;

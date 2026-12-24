@@ -6,6 +6,8 @@ import flixel.FlxObject;
 import backend.ClientPrefs;
 import objects.Character;
 
+import backend.PsychCamera;
+
 class CameraController
 {
 	public var game:FlxCamera;
@@ -24,8 +26,8 @@ class CameraController
 	public function new(gameCam:FlxCamera)
 	{
 		game = gameCam;
-		hud = new FlxCamera();
-		other = new FlxCamera();
+		hud = new PsychCamera();
+		other = new PsychCamera();
 		hud.bgColor.alpha = 0;
 		other.bgColor.alpha = 0;
 

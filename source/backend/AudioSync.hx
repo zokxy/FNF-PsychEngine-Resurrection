@@ -90,7 +90,7 @@ class AudioSync
 		{
 			if (track != null && track.length > 0 && musicTime < track.length - 50)
 			{
-				if (force || !track.playing || Math.abs(track.time - musicTime) > vocalsDriftMs)
+				if (force || (track.playing && Math.abs(track.time - musicTime) > vocalsDriftMs))
 				{
 					syncTrack(track, musicTime, playbackRate);
 					synced = true;
@@ -107,8 +107,9 @@ class AudioSync
 	{
 		if (music == null) return 0;
 
+		var savedTime:Float = Math.max(0, music.time);
 		if (!music.playing)
-			music.play();
+			music.play(false, savedTime);
 		#if FLX_PITCH
 		music.pitch = playbackRate;
 		#end
@@ -137,7 +138,11 @@ class AudioSync
 			return;
 		}
 
-		track.play(true, targetTime);
+		if (track.playing)
+			track.time = targetTime;
+		else
+			track.play(true, targetTime);
+
 		#if FLX_PITCH
 		track.pitch = playbackRate;
 		#end

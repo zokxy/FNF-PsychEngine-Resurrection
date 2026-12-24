@@ -3,54 +3,70 @@ package psychlua;
 #if (!flash && sys)
 import flixel.addons.display.FlxRuntimeShader;
 import openfl.display.ShaderParameter;
+import haxe.ds.ObjectMap;
 #end
 
 class ShaderFunctions
 {
+	#if (!flash && sys)
+	static var _paramCache:ObjectMap<FlxRuntimeShader, Map<String, Dynamic>> = new ObjectMap();
+
+	public static function clearCache():Void
+	{
+		_paramCache = new ObjectMap();
+	}
+
+	static function getTargetSprite(obj:String):FlxSprite
+	{
+		if (obj == null || obj.length == 0) return null;
+
+		if (obj.indexOf('.') == -1)
+		{
+			var direct:Dynamic = MusicBeatState.getVariables().get(obj);
+			if (direct != null)
+				return Std.isOfType(direct, FlxSprite) ? cast direct : null;
+
+			var ps = PlayState.instance;
+			if (ps != null && !ps.isDead)
+			{
+				switch (obj)
+				{
+					case 'boyfriend': return ps.boyfriend;
+					case 'dad': return ps.dad;
+					case 'gf': return ps.gf;
+				}
+			}
+
+			var fallback:Dynamic = LuaUtils.getObjectDirectly(obj);
+			return (fallback != null && Std.isOfType(fallback, FlxSprite)) ? cast fallback : null;
+		}
+
+		var split:Array<String> = LuaUtils.splitPath(obj);
+		var target:Dynamic = LuaUtils.getVarInArray(LuaUtils.getPropertyLoop(split), split[split.length - 1]);
+		return (target != null && Std.isOfType(target, FlxSprite)) ? cast target : null;
+	}
+
+	static function resolveParam(obj:String, prop:String):Dynamic
+	{
+		var sh:FlxRuntimeShader = getShader(obj);
+		if (sh == null) return null;
+
+		var map = _paramCache.get(sh);
+		if (map == null)
+		{
+			map = new Map<String, Dynamic>();
+			_paramCache.set(sh, map);
+		}
+		if (map.exists(prop)) return map.get(prop);
+		var p:Dynamic = Reflect.field(sh.data, prop);
+		map.set(prop, p);
+		return p;
+	}
+	#end
+
 	public static function implement(funk:FunkinLua)
 	{
 		var lua = funk.lua;
-		#if (!flash && sys)
-		var spriteCache:Map<String, {spr:FlxSprite, sh:FlxRuntimeShader, params:Map<String, Dynamic>}> = new Map();
-
-		function resolveEntry(obj:String)
-		{
-			var cached = spriteCache.get(obj);
-			if (cached != null && cached.spr != null && cached.spr.exists && cached.spr.shader == cached.sh)
-				return cached;
-
-			var split:Array<String> = obj.split('.');
-			var target:FlxSprite = LuaUtils.getObjectDirectly(split[0]);
-			if (split.length > 1)
-				target = LuaUtils.getVarInArray(LuaUtils.getPropertyLoop(split), split[split.length - 1]);
-
-			if (target == null)
-			{
-				spriteCache.remove(obj);
-				FunkinLua.luaTrace('Error on getting shader: Object $obj not found', false, false, FlxColor.RED);
-				return null;
-			}
-			if (target.shader == null || !Std.isOfType(target.shader, FlxRuntimeShader))
-			{
-				spriteCache.remove(obj);
-				return null;
-			}
-
-			var entry = {spr: target, sh: cast (target.shader, FlxRuntimeShader), params: new Map<String, Dynamic>()};
-			spriteCache.set(obj, entry);
-			return entry;
-		}
-
-		function resolveParam(obj:String, prop:String):Dynamic
-		{
-			var entry = resolveEntry(obj);
-			if (entry == null) return null;
-			if (entry.params.exists(prop)) return entry.params.get(prop);
-			var p:Dynamic = Reflect.field(entry.sh.data, prop);
-			entry.params.set(prop, p);
-			return p;
-		}
-		#end
 
 		funk.addLocalCallback("initLuaShader", function(name:String) {
 			if (!ClientPrefs.data.shaders) return false;
@@ -67,23 +83,26 @@ class ShaderFunctions
 			if (!ClientPrefs.data.shaders) return false;
 
 			#if (!flash && sys)
-			if (!funk.runtimeShaders.exists(shader) && !funk.initLuaShader(shader))
+			var arr:Array<String> = funk.runtimeShaders.get(shader);
+			if (arr == null && PlayState.instance != null)
+				arr = PlayState.instance.runtimeShaders.get(shader);
+
+			if (arr == null)
 			{
-				FunkinLua.luaTrace('setSpriteShader: Shader $shader is missing!', false, false, FlxColor.RED);
-				return false;
+				if (!funk.initLuaShader(shader))
+				{
+					FunkinLua.luaTrace('setSpriteShader: Shader $shader is missing!', false, false, FlxColor.RED);
+					return false;
+				}
+				arr = funk.runtimeShaders.get(shader);
 			}
 
-			var split:Array<String> = obj.split('.');
-			var target:FlxSprite = LuaUtils.getObjectDirectly(split[0]);
-			if (split.length > 1)
-				target = LuaUtils.getVarInArray(LuaUtils.getPropertyLoop(split), split[split.length - 1]);
-
-			if (target != null)
+			var target:FlxSprite = getTargetSprite(obj);
+			if (target != null && arr != null)
 			{
-				var arr:Array<String> = funk.runtimeShaders.get(shader);
-				var sh = new shaders.ErrorHandledShader.ErrorHandledRuntimeShader(shader, arr[0], arr[1]);
-				target.shader = sh;
-				spriteCache.set(obj, {spr: target, sh: sh, params: new Map<String, Dynamic>()});
+				if (target.shader != null && Std.isOfType(target.shader, FlxRuntimeShader))
+					_paramCache.remove(cast target.shader);
+				target.shader = new shaders.ErrorHandledShader.ErrorHandledRuntimeShader(shader, arr[0], arr[1]);
 				return true;
 			}
 			#else
@@ -94,18 +113,15 @@ class ShaderFunctions
 
 		Lua_helper.add_callback(lua, "removeSpriteShader", function(obj:String) {
 			#if (!flash && sys)
-			spriteCache.remove(obj);
-			#end
-			var split:Array<String> = obj.split('.');
-			var target:FlxSprite = LuaUtils.getObjectDirectly(split[0]);
-			if (split.length > 1)
-				target = LuaUtils.getVarInArray(LuaUtils.getPropertyLoop(split), split[split.length - 1]);
-
+			var target:FlxSprite = getTargetSprite(obj);
 			if (target != null)
 			{
+				if (target.shader != null && Std.isOfType(target.shader, FlxRuntimeShader))
+					_paramCache.remove(cast target.shader);
 				target.shader = null;
 				return true;
 			}
+			#end
 			return false;
 		});
 
@@ -177,16 +193,21 @@ class ShaderFunctions
 
 		Lua_helper.add_callback(lua, "setShaderBoolArray", function(obj:String, prop:String, values:Dynamic) {
 			#if (!flash && MODS_ALLOWED && sys)
+			if (values == null || !Std.isOfType(values, Array)) return false;
 			var p:ShaderParameter<Bool> = cast resolveParam(obj, prop);
 			if (p == null) return false;
-			var arr:Array<Bool> = cast values;
-			if (p.value != null && p.value.length == arr.length)
+			var raw:Array<Dynamic> = cast values;
+			var len:Int = raw.length;
+			if (p.value != null && p.value.length == len)
 			{
-				for (i in 0...arr.length)
-					if (p.value[i] != arr[i]) p.value[i] = arr[i];
+				for (i in 0...len)
+				{
+					var v:Bool = (raw[i] == true);
+					if (p.value[i] != v) p.value[i] = v;
+				}
 			}
 			else
-				p.value = arr;
+				p.value = [for (i in 0...len) (raw[i] == true)];
 			return true;
 			#else
 			return false;
@@ -207,16 +228,21 @@ class ShaderFunctions
 
 		Lua_helper.add_callback(lua, "setShaderIntArray", function(obj:String, prop:String, values:Dynamic) {
 			#if (!flash && MODS_ALLOWED && sys)
+			if (values == null || !Std.isOfType(values, Array)) return false;
 			var p:ShaderParameter<Int> = cast resolveParam(obj, prop);
 			if (p == null) return false;
-			var arr:Array<Int> = cast values;
-			if (p.value != null && p.value.length == arr.length)
+			var raw:Array<Dynamic> = cast values;
+			var len:Int = raw.length;
+			if (p.value != null && p.value.length == len)
 			{
-				for (i in 0...arr.length)
-					if (p.value[i] != arr[i]) p.value[i] = arr[i];
+				for (i in 0...len)
+				{
+					var v:Int = raw[i] != null ? Std.int(raw[i]) : 0;
+					if (p.value[i] != v) p.value[i] = v;
+				}
 			}
 			else
-				p.value = arr;
+				p.value = [for (i in 0...len) raw[i] != null ? Std.int(raw[i]) : 0];
 			return true;
 			#else
 			return false;
@@ -237,16 +263,21 @@ class ShaderFunctions
 
 		Lua_helper.add_callback(lua, "setShaderFloatArray", function(obj:String, prop:String, values:Dynamic) {
 			#if (!flash && MODS_ALLOWED && sys)
+			if (values == null || !Std.isOfType(values, Array)) return false;
 			var p:ShaderParameter<Float> = cast resolveParam(obj, prop);
 			if (p == null) return false;
-			var arr:Array<Float> = cast values;
-			if (p.value != null && p.value.length == arr.length)
+			var raw:Array<Dynamic> = cast values;
+			var len:Int = raw.length;
+			if (p.value != null && p.value.length == len)
 			{
-				for (i in 0...arr.length)
-					if (p.value[i] != arr[i]) p.value[i] = arr[i];
+				for (i in 0...len)
+				{
+					var v:Float = raw[i] != null ? raw[i] : 0.0;
+					if (p.value[i] != v) p.value[i] = v;
+				}
 			}
 			else
-				p.value = arr;
+				p.value = [for (i in 0...len) raw[i] != null ? (raw[i] : Float) : 0.0];
 			return true;
 			#else
 			return false;
@@ -255,12 +286,12 @@ class ShaderFunctions
 
 		Lua_helper.add_callback(lua, "setShaderSampler2D", function(obj:String, prop:String, bitmapdataPath:String) {
 			#if (!flash && MODS_ALLOWED && sys)
-			var entry = resolveEntry(obj);
-			if (entry == null) return false;
+			var sh:FlxRuntimeShader = getShader(obj);
+			if (sh == null) return false;
 			var value = Paths.image(bitmapdataPath);
 			if (value != null && value.bitmap != null)
 			{
-				entry.sh.setSampler2D(prop, value.bitmap);
+				sh.setSampler2D(prop, value.bitmap);
 				return true;
 			}
 			return false;
@@ -270,14 +301,10 @@ class ShaderFunctions
 		});
 	}
 
-	#if (!flash && MODS_ALLOWED && sys)
+	#if (!flash && sys)
 	public static function getShader(obj:String):FlxRuntimeShader
 	{
-		var split:Array<String> = obj.split('.');
-		var target:FlxSprite = LuaUtils.getObjectDirectly(split[0]);
-		if (split.length > 1)
-			target = LuaUtils.getVarInArray(LuaUtils.getPropertyLoop(split), split[split.length - 1]);
-
+		var target:FlxSprite = getTargetSprite(obj);
 		if (target == null)
 		{
 			FunkinLua.luaTrace('Error on getting shader: Object $obj not found', false, false, FlxColor.RED);

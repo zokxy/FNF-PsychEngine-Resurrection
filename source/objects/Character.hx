@@ -259,6 +259,15 @@ class Character extends FlxSprite
 			return;
 		}
 
+		if (!isAnimateAtlas && animation.curAnim != null && animation.curAnim.name != _lastPlayedAnimation)
+		{
+			_lastPlayedAnimation = animation.curAnim.name;
+			_curIsSing = _lastPlayedAnimation.startsWith('sing');
+			_curIsMiss = _lastPlayedAnimation.endsWith('miss');
+			_curIsHey = (_lastPlayedAnimation == 'hey' || _lastPlayedAnimation == 'cheer');
+			_curLoopAnim = _loopAnimMap.get(_lastPlayedAnimation);
+		}
+
 		var finished:Bool = isAnimationFinished();
 
 		if (heyTimer > 0)
@@ -410,7 +419,9 @@ class Character extends FlxSprite
 		animation.play(AnimName, Force, Reversed, Frame);
 		#end
 
-		_lastPlayedAnimation = AnimName != null ? AnimName : '';
+		_lastPlayedAnimation = (!isAnimateAtlas && animation.curAnim != null)
+			? animation.curAnim.name
+			: (AnimName != null ? AnimName : '');
 		_curIsSing = _lastPlayedAnimation.startsWith('sing');
 		_curIsMiss = _lastPlayedAnimation.endsWith('miss');
 		_curIsHey = (_lastPlayedAnimation == 'hey' || _lastPlayedAnimation == 'cheer');
@@ -534,10 +545,10 @@ class Character extends FlxSprite
 		@:privateAccess
 		{
 			atlas.cameras = cameras;
-			atlas.scrollFactor = scrollFactor;
-			atlas.scale = scale;
-			atlas.offset = offset;
-			atlas.origin = origin;
+			atlas.scrollFactor.copyFrom(scrollFactor);
+			atlas.scale.copyFrom(scale);
+			atlas.offset.copyFrom(offset);
+			atlas.origin.copyFrom(origin);
 			atlas.x = x;
 			atlas.y = y;
 			atlas.angle = angle;

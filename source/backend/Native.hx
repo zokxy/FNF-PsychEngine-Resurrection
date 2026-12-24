@@ -90,15 +90,21 @@ class Native
 		fixedScaling = true;
 
 		#if (cpp && windows)
-		final display:Null<Display> = System.getDisplay(0);
-		if (display != null)
+		final win = Application.current.window;
+		final display:Null<Display> = (win != null && win.display != null) ? win.display : System.getDisplay(0);
+		if (display != null && win != null)
 		{
-			final dpiScale:Float = display.dpi / 96;
-			@:privateAccess Application.current.window.width = Std.int(Main.game.width * dpiScale);
-			@:privateAccess Application.current.window.height = Std.int(Main.game.height * dpiScale);
+			final rawScale:Float = display.dpi / 96.0;
+			final fitScale:Float = Math.min((display.bounds.width * 0.9) / Main.game.width, (display.bounds.height * 0.85) / Main.game.height);
+			final dpiScale:Float = Math.max(1.0, Math.min(Math.min(rawScale, 1.5), fitScale));
+			final targetW:Int = Std.int(Main.game.width * dpiScale);
+			final targetH:Int = Std.int(Main.game.height * dpiScale);
 
-			Application.current.window.x = Std.int((Application.current.window.display.bounds.width - Application.current.window.width) / 2);
-			Application.current.window.y = Std.int((Application.current.window.display.bounds.height - Application.current.window.height) / 2);
+			@:privateAccess win.width = targetW;
+			@:privateAccess win.height = targetH;
+
+			win.x = Std.int(display.bounds.x + (display.bounds.width - targetW) * 0.5);
+			win.y = Std.int(display.bounds.y + (display.bounds.height - targetH) * 0.5);
 		}
 
 		untyped __cpp__('

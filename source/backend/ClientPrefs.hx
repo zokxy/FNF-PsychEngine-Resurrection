@@ -191,8 +191,11 @@ class ClientPrefs {
 
 		if (FlxG.save.data.timeBarDefaultMigrated != true)
 		{
-			data.timeBarType = 'Disabled';
+			if (FlxG.save.data.timeBarType == null)
+				data.timeBarType = 'Disabled';
+			FlxG.save.data.timeBarType = data.timeBarType;
 			FlxG.save.data.timeBarDefaultMigrated = true;
+			FlxG.save.flush();
 		}
 
 		if(FlxG.save.data.gameplaySettings != null)

@@ -49,30 +49,50 @@ class Conductor
 		return e;
 	}
 
-	public static function getBPMFromSeconds(time:Float):BPMChangeEvent{
-		var lastChange:BPMChangeEvent = null;
+	public static function getBPMFromSeconds(time:Float):BPMChangeEvent
+	{
 		var map = Conductor.bpmChangeMap;
-		for (i in 0...map.length)
-		{
-			var ev = map[i];
-			if (time >= ev.songTime)
-				lastChange = ev;
-		}
+		var len:Int = map.length;
+		if (len == 0) return getDefaultBPMEvent();
 
-		return lastChange != null ? lastChange : getDefaultBPMEvent();
+		var lo:Int = 0;
+		var hi:Int = len - 1;
+		var found:Int = -1;
+		while (lo <= hi)
+		{
+			var mid:Int = (lo + hi) >> 1;
+			if (time >= map[mid].songTime)
+			{
+				found = mid;
+				lo = mid + 1;
+			}
+			else
+				hi = mid - 1;
+		}
+		return found >= 0 ? map[found] : getDefaultBPMEvent();
 	}
 
-	public static function getBPMFromStep(step:Float):BPMChangeEvent{
-		var lastChange:BPMChangeEvent = null;
+	public static function getBPMFromStep(step:Float):BPMChangeEvent
+	{
 		var map = Conductor.bpmChangeMap;
-		for (i in 0...map.length)
-		{
-			var ev = map[i];
-			if (ev.stepTime <= step)
-				lastChange = ev;
-		}
+		var len:Int = map.length;
+		if (len == 0) return getDefaultBPMEvent();
 
-		return lastChange != null ? lastChange : getDefaultBPMEvent();
+		var lo:Int = 0;
+		var hi:Int = len - 1;
+		var found:Int = -1;
+		while (lo <= hi)
+		{
+			var mid:Int = (lo + hi) >> 1;
+			if (map[mid].stepTime <= step)
+			{
+				found = mid;
+				lo = mid + 1;
+			}
+			else
+				hi = mid - 1;
+		}
+		return found >= 0 ? map[found] : getDefaultBPMEvent();
 	}
 
 	public static function beatToSeconds(beat:Float): Float{

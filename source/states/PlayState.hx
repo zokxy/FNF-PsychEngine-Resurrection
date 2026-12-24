@@ -125,9 +125,9 @@ class PlayState extends MusicBeatState
 	public var isCameraOnForcedPos(get, set):Bool;
 	public var freezeCamera(get, set):Bool;
 
-	inline function get_camGame() return cam.game;
-	inline function get_camHUD() return cam.hud;
-	inline function get_camOther() return cam.other;
+	inline function get_camGame() return cam != null ? cam.game : null;
+	inline function get_camHUD() return cam != null ? cam.hud : null;
+	inline function get_camOther() return cam != null ? cam.other : null;
 	inline function get_camFollow() return cam.follow;
 	inline function set_camFollow(v:FlxObject) return cam.follow = v;
 	inline function get_defaultCamZoom() return cam.defaultZoom;
@@ -374,6 +374,7 @@ class PlayState extends MusicBeatState
 	{
 		_lastLoadedModDirectory = Mods.currentModDirectory;
 		Paths.clearStoredMemory();
+		LoadingState.keepPreloaded();
 		if (nextReloadAll)
 		{
 			Paths.clearUnusedMemory();
@@ -479,15 +480,18 @@ class PlayState extends MusicBeatState
 			startCharacterPos(gf);
 			gfGroup.scrollFactor.set(0.95, 0.95);
 			gfGroup.add(gf);
+			gfMap.set(gf.curCharacter, gf);
 		}
 
 		dad = new Character(0, 0, SONG.player2);
 		startCharacterPos(dad, true);
 		dadGroup.add(dad);
+		dadMap.set(dad.curCharacter, dad);
 
 		boyfriend = new Character(0, 0, SONG.player1, true);
 		startCharacterPos(boyfriend);
 		boyfriendGroup.add(boyfriend);
+		boyfriendMap.set(boyfriend.curCharacter, boyfriend);
 
 		hud = new PlayHUD(boyfriend, dad, SONG.song, () -> health, cpuControlled);
 		noteManager = new NoteManager();
@@ -649,12 +653,6 @@ class PlayState extends MusicBeatState
 
 	function set_songSpeed(value:Float):Float
 	{
-		if (generatedMusic)
-		{
-			var ratio:Float = value / songSpeed;
-			if (ratio != 1)
-				noteManager.resizeByRatio(ratio);
-		}
 		songSpeed = value;
 		noteKillOffset = Math.max(Conductor.stepCrochet, 350 / songSpeed * playbackRate);
 		return value;
@@ -664,12 +662,7 @@ class PlayState extends MusicBeatState
 	{
 		#if FLX_PITCH
 		if (generatedMusic)
-		{
 			songSync.setPitch(value);
-			var ratio:Float = playbackRate / value;
-			if (ratio != 1)
-				noteManager.resizeByRatio(ratio);
-		}
 		playbackRate = value;
 		FlxG.animationTimeScale = value;
 		Conductor.offset = Reflect.hasField(PlayState.SONG, 'offset') ? (PlayState.SONG.offset / value) : 0;
@@ -1044,12 +1037,12 @@ class PlayState extends MusicBeatState
 			var swagCounter:Int = 0;
 			if (startOnTime > 0) {
 				clearNotesBefore(startOnTime);
-				setSongTime(startOnTime - 350);
+				startSong();
 				return true;
 			}
 			else if (skipCountdown)
 			{
-				setSongTime(0);
+				startSong();
 				return true;
 			}
 			moveCameraSection();
@@ -1527,7 +1520,7 @@ class PlayState extends MusicBeatState
 				openCharacterEditor();
 		}
 
-		if (healthBar.bounds.max != null && health > healthBar.bounds.max)
+		if (healthBar.bounds != null && Math.isFinite(healthBar.bounds.max) && health > healthBar.bounds.max)
 			health = healthBar.bounds.max;
 
 		updateIconsScale(elapsed);
@@ -1969,6 +1962,11 @@ class PlayState extends MusicBeatState
 				{
 					if (flValue1 == null) flValue1 = 1;
 					if (flValue2 == null) flValue2 = 0;
+					if (songSpeedTween != null)
+					{
+						songSpeedTween.cancel();
+						songSpeedTween = null;
+					}
 
 					var newValue:Float = SONG.speed * ClientPrefs.getGameplaySetting('scrollspeed') * flValue1;
 					if (flValue2 <= 0)
@@ -2752,7 +2750,8 @@ class PlayState extends MusicBeatState
 
 		Note.globalRgbShaders = [];
 		Note.clearTiledHoldCache();
-		objects.NoteSplash.PixelSplashShaderRef.shaderCache.clear();
+		#if (LUA_ALLOWED && !flash && sys) psychlua.ShaderFunctions.clearCache(); #end
+		objects.NoteSplash.PixelSplashShaderRef.clearCache();
 		backend.NoteTypesConfig.clearNoteTypesData();
 
 		NoteSplash.configs.clear();
@@ -2959,9 +2958,14 @@ class PlayState extends MusicBeatState
 		var exVals:Array<Dynamic> = (excludeValues != null) ? excludeValues : _defaultExcludeValues;
 
 		var result:Dynamic = callOnLuas(funcToCall, args, ignoreStops, exclusions, exVals);
-		if (result == null || exVals.contains(result))
-			result = callOnHScript(funcToCall, args, ignoreStops, exclusions, exVals);
-		return result;
+		if (!ignoreStops && result == LuaUtils.Function_StopAll)
+			return result;
+
+		var hscriptResult:Dynamic = callOnHScript(funcToCall, args, ignoreStops, exclusions, exVals);
+		if (hscriptResult != null && !exVals.contains(hscriptResult))
+			return hscriptResult;
+
+		return (result == LuaUtils.Function_StopLua) ? LuaUtils.Function_Continue : result;
 	}
 
 	public function callOnLuas(funcToCall:String, args:Array<Dynamic> = null, ignoreStops = false, exclusions:Array<String> = null, excludeValues:Array<Dynamic> = null):Dynamic {
@@ -3207,8 +3211,11 @@ class PlayState extends MusicBeatState
 			return true;
 		}
 
-		for (folder in Mods.directoriesWithFile(Paths.getSharedPath(), 'shaders/'))
+		var folders:Array<String> = Mods.directoriesWithFile(Paths.getSharedPath(), 'shaders/');
+		var i:Int = folders.length - 1;
+		while (i >= 0)
 		{
+			var folder:String = folders[i--];
 			var frag:String = folder + name + '.frag';
 			var vert:String = folder + name + '.vert';
 			var found:Bool = false;
@@ -3229,7 +3236,6 @@ class PlayState extends MusicBeatState
 			if (found)
 			{
 				runtimeShaders.set(name, [frag, vert]);
-				prewarmShaderRaw(name, frag, vert);
 				return true;
 			}
 		}

@@ -373,12 +373,12 @@ class FunkinLua {
 			FlxG.state.persistentUpdate = false;
 			LoadingState.loadAndSwitchState(new PlayState());
 
-			FlxG.sound.music.pause();
-			FlxG.sound.music.volume = 0;
-			if (game != null && game.vocals != null)
+			if (game != null && game.songSync != null)
+				game.songSync.muteAndPause();
+			else if (FlxG.sound.music != null)
 			{
-				game.vocals.pause();
-				game.vocals.volume = 0;
+				FlxG.sound.music.pause();
+				FlxG.sound.music.volume = 0;
 			}
 			FlxG.camera.followLerp = 0;
 		});
@@ -1167,8 +1167,23 @@ class FunkinLua {
 			if (split.length > 1)
 				spr = LuaUtils.getVarInArray(LuaUtils.getPropertyLoop(split), split[split.length - 1]);
 
-			if (spr != null && spr.pixels != null && spr.pixels.readable)
-				return spr.pixels.getPixel32(x, y);
+			if (spr != null && spr.pixels != null)
+			{
+				if (spr.pixels.readable)
+					return spr.pixels.getPixel32(x, y);
+				#if sys
+				if (spr.graphic != null && spr.graphic.key != null && FileSystem.exists(spr.graphic.key))
+				{
+					var tmp:BitmapData = BitmapData.fromFile(spr.graphic.key);
+					if (tmp != null)
+					{
+						var col:Int = tmp.getPixel32(x, y);
+						tmp.dispose();
+						return col;
+					}
+				}
+				#end
+			}
 			return FlxColor.BLACK;
 		});
 		Lua_helper.add_callback(lua, "startDialogue", function(dialogueFile:String, ?music:String = null) {
@@ -1491,7 +1506,8 @@ class FunkinLua {
 			var src:String = isString ? scriptName : File.getContent(scriptName);
 			if (src != null)
 			{
-				var dynamicCode:Bool = src.indexOf('loadstring') != -1 || src.indexOf('load(') != -1 || src.indexOf('_G[') != -1;
+				var dynamicCode:Bool = src.indexOf('loadstring') != -1 || src.indexOf('load(') != -1 || src.indexOf('_G[') != -1
+					|| src.indexOf('require') != -1 || src.indexOf('dofile') != -1 || src.indexOf('loadfile') != -1;
 				usesDecStep = dynamicCode || src.indexOf('curDecStep') != -1;
 				usesDecBeat = dynamicCode || src.indexOf('curDecBeat') != -1;
 			}
@@ -1737,15 +1753,15 @@ class FunkinLua {
 			}
 		}
 
-		var foldersToCheck:Array<String> = [Paths.getSharedPath('shaders/')];
+		var foldersToCheck:Array<String> = [];
 		#if MODS_ALLOWED
-		foldersToCheck.push(Paths.mods('shaders/'));
 		if (Mods.currentModDirectory != null && Mods.currentModDirectory.length > 0)
-			foldersToCheck.insert(0, Paths.mods(Mods.currentModDirectory + '/shaders/'));
-
+			foldersToCheck.push(Paths.mods(Mods.currentModDirectory + '/shaders/'));
 		for (mod in Mods.getGlobalMods())
-			foldersToCheck.insert(0, Paths.mods(mod + '/shaders/'));
+			foldersToCheck.push(Paths.mods(mod + '/shaders/'));
+		foldersToCheck.push(Paths.mods('shaders/'));
 		#end
+		foldersToCheck.push(Paths.getSharedPath('shaders/'));
 
 		for (folder in foldersToCheck)
 		{
@@ -1770,9 +1786,10 @@ class FunkinLua {
 
 				if (found)
 				{
-					runtimeShaders.set(name, [frag, vert]);
-					if (PlayState.instance != null)
-						PlayState.instance.prewarmShaderRaw(name, frag, vert);
+					var pair:Array<String> = [frag, vert];
+					runtimeShaders.set(name, pair);
+					if (PlayState.instance != null && !PlayState.instance.runtimeShaders.exists(name))
+						PlayState.instance.runtimeShaders.set(name, pair);
 					return true;
 				}
 			}

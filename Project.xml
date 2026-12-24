@@ -20,10 +20,11 @@
 	<define name="SHOW_LOADING_SCREEN" />
 	<define name="PSYCH_WATERMARKS"/>
 
+	<define name="VIDEOS_ALLOWED" if="windows || linux || android || mac" unless="32bits" />
+
 	<section if="officialBuild">
 		<define name="TITLE_SCREEN_EASTER_EGG" unless="LITE_BUILD" />
 		<define name="BASE_GAME_FILES" unless="LITE_BUILD" />
-		<define name="VIDEOS_ALLOWED" if="windows || linux || android || mac" unless="32bits" />
 	</section>
 
 	<window width="1280" height="720" fps="0" background="#000000" hardware="true" vsync="false" antialiasing="0" allow-high-dpi="false" />
@@ -134,8 +135,8 @@
 	<haxedef name="HXCPP_GC_GENERATIONAL" if="cpp" />
 	<haxedef name="HXCPP_GC_DYNAMIC_SIZE" if="cpp" />
 	<haxedef name="HXCPP_CHECK_POINTER" if="CRASH_HANDLER KEEP_STACK_TRACE" unless="officialBuild" />
-	<haxedef name="HXCPP_STACK_LINE" if="CRASH_HANDLER KEEP_STACK_TRACE" unless="officialBuild" />
-	<haxedef name="HXCPP_STACK_TRACE" if="CRASH_HANDLER KEEP_STACK_TRACE" unless="officialBuild" />
+	<haxedef name="HXCPP_STACK_LINE" if="CRASH_HANDLER" />
+	<haxedef name="HXCPP_STACK_TRACE" if="CRASH_HANDLER" />
 	<haxedef name="analyzer-optimize" unless="debug" />
 
 	<haxedef name='no-deprecation-warnings' />

@@ -6,6 +6,39 @@ import flixel.math.FlxMath;
 
 class CoolUtil
 {
+	#if target.threaded
+	static var _updateMutex:sys.thread.Mutex = new sys.thread.Mutex();
+	static var _pendingUpdateVer:String = null;
+	static var _pendingUpdateCb:String->Void = null;
+	static var _updatePollBound:Bool = false;
+
+	static function pollUpdateResult():Void
+	{
+		var ver:String = null;
+		var cb:String->Void = null;
+		_updateMutex.acquire();
+		ver = _pendingUpdateVer;
+		if (ver != null)
+		{
+			cb = _pendingUpdateCb;
+			_pendingUpdateVer = null;
+			_pendingUpdateCb = null;
+		}
+		_updateMutex.release();
+
+		if (ver != null)
+		{
+			_updatePollBound = false;
+			FlxG.signals.preUpdate.remove(pollUpdateResult);
+			if (ver.length > 0)
+			{
+				substates.OutdatedSubState.updateVersion = ver;
+				if (cb != null) cb(ver);
+			}
+		}
+	}
+	#end
+
 	public static function checkForUpdates(url:String = null, ?onResult:String->Void):String
 	{
 		if (url == null || url.length == 0)
@@ -15,30 +48,52 @@ class CoolUtil
 		if (!ClientPrefs.data.checkForUpdates)
 			return version;
 
-		function runRequest():Void
+		#if target.threaded
+		_updateMutex.acquire();
+		_pendingUpdateVer = null;
+		_pendingUpdateCb = onResult;
+		_updateMutex.release();
+
+		if (!_updatePollBound)
 		{
+			_updatePollBound = true;
+			FlxG.signals.preUpdate.add(pollUpdateResult);
+		}
+
+		sys.thread.Thread.create(function()
+		{
+			var found:String = '';
 			var http = new haxe.Http(url);
 			http.onData = function(data:String)
 			{
 				var newVersion = data.split('\n')[0].trim();
 				if (newVersion.length > 0 && newVersion != version)
-				{
-					substates.OutdatedSubState.updateVersion = newVersion;
-					if (onResult != null)
-						onResult(newVersion);
-				}
-			}
+					found = newVersion;
+			};
 			http.onError = function(error) trace('Update check error: $error');
 			try { http.request(); } catch (e:Dynamic) { trace('Update check failed: $e'); }
-		}
 
-		#if target.threaded
-		sys.thread.Thread.create(runRequest);
+			_updateMutex.acquire();
+			_pendingUpdateVer = found;
+			_updateMutex.release();
+		});
 		#else
-		runRequest();
+		var http = new haxe.Http(url);
+		http.onData = function(data:String)
+		{
+			var newVersion = data.split('\n')[0].trim();
+			if (newVersion.length > 0 && newVersion != version)
+			{
+				substates.OutdatedSubState.updateVersion = newVersion;
+				if (onResult != null) onResult(newVersion);
+			}
+		};
+		http.onError = function(error) trace('Update check error: $error');
+		try { http.request(); } catch (e:Dynamic) { trace('Update check failed: $e'); }
 		#end
 		return version;
 	}
+	
 	inline public static function quantize(f:Float, snap:Float){
 		// changed so this actually works lol
 		var m:Float = Math.fround(f * snap);
@@ -158,22 +213,24 @@ class CoolUtil
 		#end
 	}
 
-	inline public static function openFolder(folder:String, absolute:Bool = false) {
+	inline public static function openFolder(folder:String, absolute:Bool = false)
+	{
 		#if sys
-			if(!absolute) folder =  Sys.getCwd() + '$folder';
+		if (!absolute) folder = Sys.getCwd() + folder;
 
-			folder = folder.replace('/', '\\');
-			if(folder.endsWith('/')) folder.substr(0, folder.length - 1);
-
-			#if linux
-			var command:String = '/usr/bin/xdg-open';
-			#else
-			var command:String = 'explorer.exe';
-			#end
-			Sys.command(command, [folder]);
-			trace('$command $folder');
+		#if windows
+		folder = folder.replace('/', '\\');
+		if (folder.endsWith('\\')) folder = folder.substr(0, folder.length - 1);
+		Sys.command('explorer.exe', [folder]);
+		#elseif mac
+		if (folder.endsWith('/')) folder = folder.substr(0, folder.length - 1);
+		Sys.command('open', [folder]);
 		#else
-			FlxG.error("Platform is not supported for CoolUtil.openFolder");
+		if (folder.endsWith('/')) folder = folder.substr(0, folder.length - 1);
+		Sys.command('/usr/bin/xdg-open', [folder]);
+		#end
+		#else
+		FlxG.error("Platform is not supported for CoolUtil.openFolder");
 		#end
 	}
 

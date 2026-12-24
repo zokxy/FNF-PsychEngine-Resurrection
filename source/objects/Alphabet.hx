@@ -98,6 +98,7 @@ class Alphabet extends FlxSpriteGroup
 			if (letter != null)
 			{
 				letter.kill();
+				@:privateAccess letter.parent = null;
 				remove(letter, true);
 				_letterPool.push(letter);
 			}
@@ -232,6 +233,10 @@ class Alphabet extends FlxSpriteGroup
 					letter.revive();
 					letter.visible = true;
 					letter.alpha = 1;
+					letter.angle = 0;
+					letter.flipX = false;
+					letter.flipY = false;
+					letter.shader = null;
 					letter.color = FlxColor.WHITE;
 					letter.alignOffset = 0;
 					letter.letterOffset[0] = 0;
@@ -325,7 +330,11 @@ class AlphaCharacter extends FlxSprite
 					var letterData = Reflect.field(data.characters, char);
 					var character:String = char.toLowerCase().substr(0, 1);
 					if ((letterData.animation != null || letterData.normal != null || letterData.bold != null) && allLetters.exists(character))
-						allLetters.set(character, {anim: letterData.animation, offsets: letterData.normal, offsetsBold: letterData.bold});
+					{
+						var normal:Array<Float> = letterData.normal;
+						var bold:Array<Float> = letterData.bold;
+						allLetters.set(character, {anim: letterData.animation,offsets: normal != null && normal.length >= 2 ? normal : null,offsetsBold: bold != null && bold.length >= 2 ? bold : null});
+					}
 				}
 			}
 		}
@@ -444,22 +453,20 @@ class AlphaCharacter extends FlxSprite
 		var add:Float = 110;
 		if (animation.curAnim.name.endsWith('bold'))
 		{
-			if (curLetter != null && curLetter.offsetsBold != null)
+			if (curLetter != null && curLetter.offsetsBold != null && curLetter.offsetsBold.length >= 2)
 			{
 				letterOffset[0] = curLetter.offsetsBold[0];
 				letterOffset[1] = curLetter.offsetsBold[1];
 			}
 			add = 70;
 		}
-		else if (curLetter != null && curLetter.offsets != null)
+		else if (curLetter != null && curLetter.offsets != null && curLetter.offsets.length >= 2)
 		{
 			letterOffset[0] = curLetter.offsets[0];
 			letterOffset[1] = curLetter.offsets[1];
 		}
-
 		add *= scale.y;
-		offset.x += letterOffset[0] * scale.x;
-		offset.y += letterOffset[1] * scale.y - (add - height);
+		offset.set(letterOffset[0] * scale.x,letterOffset[1] * scale.y - (add - height));
 	}
 
 	override public function updateHitbox()

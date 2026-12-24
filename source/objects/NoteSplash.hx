@@ -41,6 +41,7 @@ class NoteSplash extends FlxSprite
 {
 	public var rgbShader:PixelSplashShaderRef;
 	public var texture:String;
+	var _requestedTexture:String = null;
 	public var config(default, set):NoteSplashConfig;
 	public var babyArrow:StrumNote;
 	public var lineScale:Float = 1;
@@ -92,6 +93,7 @@ class NoteSplash extends FlxSprite
 				splash = PlayState.SONG.splashSkin;
 		}
 
+		_requestedTexture = splash;
 		texture = splash;
 		frames = Paths.getSparrowAtlas(texture);
 		if (frames == null)
@@ -123,7 +125,7 @@ class NoteSplash extends FlxSprite
 			{
 				var tempConfig:NoteSplashConfig = {
 					animations: new Map(),
-					scale: parsed.scale,
+					scale: (parsed.scale != null && !Math.isNaN(parsed.scale) && parsed.scale > 0) ? parsed.scale : 1.0,
 					allowRGB: parsed.allowRGB,
 					allowPixel: parsed.allowPixel,
 					rgb: parsed.rgb
@@ -216,6 +218,14 @@ class NoteSplash extends FlxSprite
 		if (splashData != null && splashData.disabled)
 			return;
 
+		var targetAlpha:Float = (splashData != null) ? splashData.a : ClientPrefs.data.splashAlpha;
+		if (!inEditor && targetAlpha <= 0)
+		{
+			kill();
+			spawned = false;
+			return;
+		}
+
 		aliveTime = 0;
 
 		if (!inEditor)
@@ -226,7 +236,7 @@ class NoteSplash extends FlxSprite
 			else if (PlayState.SONG != null && PlayState.SONG.splashSkin != null && PlayState.SONG.splashSkin.length > 0)
 				loadedTexture = PlayState.SONG.splashSkin;
 
-			if (texture != loadedTexture) loadSplash(loadedTexture);
+			if (_requestedTexture != loadedTexture && texture != loadedTexture) loadSplash(loadedTexture);
 		}
 
 		if (babyArrow != null)
@@ -489,14 +499,23 @@ class NoteSplash extends FlxSprite
 
 class PixelSplashShaderRef
 {
+	static inline var MAX_CACHED_SHADERS:Int = 32;
 	public static var shaderCache:Map<String, PixelSplashShader> = new Map();
 	static var _fastCache:Array<SplashShaderEntry> = [];
 	static var _firstKey:String = null;
+
+	public static function clearCache():Void
+	{
+		shaderCache.clear();
+		_fastCache.resize(0);
+		_firstKey = null;
+	}
 
 	public var shader:PixelSplashShader;
 	public var pixelAmount:Float = 1;
 	public var enabled(default, set):Bool = true;
 	var _owner:NoteSplash;
+	var _dynamicShader:PixelSplashShader = null;
 	var _lastR:FlxColor = -1;
 	var _lastG:FlxColor = -1;
 	var _lastB:FlxColor = -1;
@@ -521,9 +540,8 @@ class PixelSplashShaderRef
 		var b1 = tempShader.shader.b.value[1];
 		var b2 = tempShader.shader.b.value[2];
 		var m = tempShader.shader.mult.value[0];
-		var px = PlayState.isPixelStage ? 1 : 0;
 
-		var key:String = '$r0,$r1,$r2|$g0,$g1,$g2|$b0,$b1,$b2|$m|$px';
+		var key:String = '$r0,$r1,$r2|$g0,$g1,$g2|$b0,$b1,$b2|$m|$pixelAmount';
 
 		var cached = shaderCache.get(key);
 		if (cached == null)
@@ -535,7 +553,8 @@ class PixelSplashShaderRef
 			cached.mult.value = [m];
 			cached.uBlocksize.value = [pixelAmount, pixelAmount];
 
-			shaderCache.set(key, cached);
+			if (_fastCache.length < MAX_CACHED_SHADERS)
+				shaderCache.set(key, cached);
 		}
 
 		_lastR = -1;
@@ -569,6 +588,19 @@ class PixelSplashShaderRef
 				shader = e.shader;
 				return;
 			}
+		}
+
+		if (_fastCache.length >= MAX_CACHED_SHADERS)
+		{
+			if (_dynamicShader == null)
+				_dynamicShader = new PixelSplashShader();
+			_dynamicShader.r.value = [r.redFloat, r.greenFloat, r.blueFloat];
+			_dynamicShader.g.value = [g.redFloat, g.greenFloat, g.blueFloat];
+			_dynamicShader.b.value = [b.redFloat, b.greenFloat, b.blueFloat];
+			_dynamicShader.mult.value = [mult];
+			_dynamicShader.uBlocksize.value = [pixelAmount, pixelAmount];
+			shader = _dynamicShader;
+			return;
 		}
 
 		var key:String = '$ri|$gi|$bi|$mult|$pixelAmount';
