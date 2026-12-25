@@ -65,6 +65,13 @@ class HScript extends Iris
 				Iris.error(Printer.errorToString(e, false), pos);
 				parent.hscript = null;
 			}
+			catch (e:Dynamic)
+			{
+				var pos:HScriptInfos = cast {fileName: parent.scriptName, isLua: true};
+				if (parent.lastCalledFunction != '') pos.funcName = parent.lastCalledFunction;
+				Iris.error('$e', pos);
+				parent.hscript = null;
+			}
 		}
 		else
 		{
@@ -83,6 +90,14 @@ class HScript extends Iris
 				pos.isLua = true;
 				if (parent.lastCalledFunction != '') pos.funcName = parent.lastCalledFunction;
 				Iris.error(Printer.errorToString(e, false), pos);
+				hs.returnValue = null;
+			}
+			catch (e:Dynamic)
+			{
+				var pos:HScriptInfos = cast hs.interp.posInfos();
+				pos.isLua = true;
+				if (parent.lastCalledFunction != '') pos.funcName = parent.lastCalledFunction;
+				Iris.error('$e', pos);
 				hs.returnValue = null;
 			}
 		}
@@ -148,6 +163,12 @@ class HScript extends Iris
 				returnValue = null;
 				this.destroy();
 				throw e;
+			}
+			catch (e:Dynamic)
+			{
+				returnValue = null;
+				var pos:HScriptInfos = (interp != null) ? cast interp.posInfos() : cast {fileName: origin, showLine: false};
+				Iris.error('$e', pos);
 			}
 		}
 	}

@@ -8,7 +8,7 @@ import substates.GameOverSubstate;
 
 class ReflectionFunctions
 {
-	static final instanceStr:Dynamic = "##PSYCHLUA_STRINGTOOBJ";
+	static final instanceStr:String = "##PSYCHLUA_STRINGTOOBJ";
 	static final _NOT_HANDLED:Dynamic = "##PSYCHLUA_NOT_HANDLED";
 	static var _classCache:Map<String, Class<Dynamic>> = new Map();
 
@@ -87,7 +87,7 @@ class ReflectionFunctions
 			case 'angle': note.angle = val;
 			case 'visible': note.visible = val;
 			case 'strumTime': note.strumTime = val;
-			case 'noteData': note.noteData = Std.int(val);
+			case 'noteData': if (val != null) note.noteData = Std.int(val);
 			case 'mustPress': note.mustPress = val;
 			case 'noteType': note.noteType = val;
 			case 'offsetX': note.offsetX = val;
@@ -196,7 +196,7 @@ class ReflectionFunctions
 			if (!allowMaps)
 			{
 				var ps = PlayState.instance;
-				if (ps != null && !ps.isDead && ps.cam != null)
+				if (ps != null && !ps.isDead && CustomSubstate.instance == null && ps.cam != null)
 				{
 					switch (variable)
 					{
@@ -241,7 +241,7 @@ class ReflectionFunctions
 			if (!allowMaps && !allowInstances)
 			{
 				var ps = PlayState.instance;
-				if (ps != null && !ps.isDead && ps.cam != null)
+				if (ps != null && !ps.isDead && CustomSubstate.instance == null && ps.cam != null)
 				{
 					switch (variable)
 					{
@@ -253,8 +253,8 @@ class ReflectionFunctions
 						case 'camGame.angle': return ps.camGame.angle = value;
 						case 'camGame.x': return ps.camGame.x = value;
 						case 'camGame.y': return ps.camGame.y = value;
-						case 'camGame.width': return ps.camGame.width = Std.int(value);
-						case 'camGame.height': return ps.camGame.height = Std.int(value);
+						case 'camGame.width': return value != null ? (ps.camGame.width = Std.int(value)) : ps.camGame.width;
+						case 'camGame.height': return value != null ? (ps.camGame.height = Std.int(value)) : ps.camGame.height;
 						case 'camHUD.zoom': return ps.camHUD.zoom = value;
 						case 'camHUD.angle': return ps.camHUD.angle = value;
 						case 'camHUD.alpha': return ps.camHUD.alpha = value;
@@ -325,7 +325,7 @@ class ReflectionFunctions
 		Lua_helper.add_callback(lua, "getPropertyFromGroup", function(group:String, index:Int, variable:Dynamic, ?allowMaps:Bool = false):Dynamic
 		{
 			var ps = PlayState.instance;
-			if (ps != null && !ps.isDead && ps.noteManager != null)
+			if (ps != null && !ps.isDead && CustomSubstate.instance == null && ps.noteManager != null)
 			{
 				var isStr:Bool = !allowMaps && Std.isOfType(variable, String);
 				switch (group)
@@ -442,7 +442,7 @@ class ReflectionFunctions
 		{
 			var val:Dynamic = allowInstances ? parseInstances(value) : value;
 			var ps = PlayState.instance;
-			if (ps != null && !ps.isDead && ps.noteManager != null)
+			if (ps != null && !ps.isDead && CustomSubstate.instance == null && ps.noteManager != null)
 			{
 				var isStr:Bool = !allowMaps && Std.isOfType(variable, String);
 				switch (group)
@@ -563,13 +563,6 @@ class ReflectionFunctions
 				}
 			}
 			else groupOrArray.insert(index, obj);
-
-			if (ps != null && !ps.isDead && group == 'notes' && ps.noteManager != null)
-			{
-				var mems = ps.notes.members;
-				for (i in 0...mems.length)
-					if (mems[i] != null) mems[i]._activeIndex = i;
-			}
 		});
 
 		Lua_helper.add_callback(lua, "removeFromGroup", function(group:String, ?index:Int = -1, ?tag:String = null, ?destroy:Bool = true)
@@ -602,8 +595,6 @@ class ReflectionFunctions
 							ps.notes.remove(n, true);
 							n._activeIndex = -1;
 							var mems = ps.notes.members;
-							for (i in 0...mems.length)
-								if (mems[i] != null) mems[i]._activeIndex = i;
 						}
 						return;
 					}
@@ -637,6 +628,7 @@ class ReflectionFunctions
 
 		Lua_helper.add_callback(lua, "callMethod", function(funcToRun:String, ?args:Array<Dynamic>)
 		{
+			if (args == null) args = [];
 			var parent:Dynamic = PlayState.instance;
 			var split:Array<String> = funcToRun.split('.');
 			var varParent:Dynamic = MusicBeatState.getVariables().get(split[0].trim());
@@ -654,6 +646,7 @@ class ReflectionFunctions
 
 		Lua_helper.add_callback(lua, "callMethodFromClass", function(className:String, funcToRun:String, ?args:Array<Dynamic>)
 		{
+			if (args == null) args = [];
 			return callMethodFromObject(resolveClassCached(className), funcToRun, parseInstances(args));
 		});
 
@@ -731,7 +724,7 @@ class ReflectionFunctions
 	{
 		if (!Std.isOfType(arg, String)) return arg;
 		var argStr:String = cast arg;
-		if (argStr != null && argStr.length > instanceStr.length)
+		if (argStr != null && argStr.length > instanceStr.length && argStr.startsWith(instanceStr))
 		{
 			var index:Int = argStr.indexOf('::');
 			if (index > -1)
@@ -751,14 +744,18 @@ class ReflectionFunctions
 	static function callMethodFromObject(classObj:Dynamic, funcStr:String, args:Array<Dynamic>)
 	{
 		var split:Array<String> = LuaUtils.splitPath(funcStr);
-		var funcToRun:Function = null;
 		var obj:Dynamic = classObj;
 		if (obj == null) return null;
 
+		var owner:Dynamic = obj;
 		for (i in 0...split.length)
+		{
+			owner = obj;
 			obj = LuaUtils.getVarInArray(obj, split[i].trim());
+			if (obj == null) return null;
+		}
 
-		funcToRun = cast obj;
-		return funcToRun != null ? Reflect.callMethod(obj, funcToRun, args) : null;
+		var funcToRun:Function = cast obj;
+		return funcToRun != null ? Reflect.callMethod(owner, funcToRun, args != null ? args : []) : null;
 	}
 }

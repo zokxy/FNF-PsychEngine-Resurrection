@@ -143,6 +143,7 @@ class Note extends FlxSprite
 	public var offsetAngle:Float = 0;
 	public var multAlpha:Float = 1;
 	public var multSpeed(default, set):Float = 1;
+	public static var minMultSpeed:Float = 1.0;
 
 	public var copyX:Bool = true;
 	public var copyY:Bool = true;
@@ -201,7 +202,7 @@ class Note extends FlxSprite
 		return getSustainMode() > 0;
 
 	public inline function isVSliceSustainActive():Bool
-		return useVSliceSustain() && isSustainNote && !inEditor && parent != null && parent.tail != null && parent.tail.length > 0;
+		return useVSliceSustain() && isSustainNote && copyY && !inEditor && parent != null && parent.tail != null && parent.tail.length > 0;
 
 	inline function getStrumHalfSize():Float
 		return (PlayState.isPixelStage ? (17 * PlayState.daPixelZoom) : Note.swagWidth) * lineScale * 0.5;
@@ -213,6 +214,8 @@ class Note extends FlxSprite
 		else
 			_lastSustainSpeed = -1;
 		multSpeed = value;
+		if (value > 0 && value < minMultSpeed)
+			minMultSpeed = Math.max(0.05, value);
 		return value;
 	}
 
@@ -683,7 +686,8 @@ class Note extends FlxSprite
 		prevNote = null;
 		nextNote = null;
 		parent = null;
-		if (isSustainNote) tail = null;
+		if (tail != null && tail != _emptyTail) tail.resize(0);
+		tail = null;
 		if (_extraData != null)
 		{
 			_extraData.clear();
@@ -902,7 +906,7 @@ class Note extends FlxSprite
 
 	static function loadTiledGraphicByKey(key:String):FlxGraphic
 	{
-		var gfx:FlxGraphic = Paths.image(key, null, false);
+		var gfx:FlxGraphic = Paths.image(key, null, true);
 		return (gfx != null && !gfx.isDestroyed && gfx.bitmap != null && gfx.width > 0 && gfx.height > 0) ? gfx : null;
 	}
 
@@ -924,6 +928,7 @@ class Note extends FlxSprite
 		{
 			#if sys
 			var candidates:Array<String> = [];
+			if (gfx.key != null) candidates.push(gfx.key);
 			#if MODS_ALLOWED
 			candidates.push(Paths.modFolders('images/' + usedKey + '.png'));
 			#end
@@ -949,6 +954,20 @@ class Note extends FlxSprite
 				}
 			}
 			#end
+			if (!readable && gfx.key != null && openfl.utils.Assets.exists(gfx.key, openfl.utils.AssetType.IMAGE))
+			{
+				tempBm = openfl.utils.Assets.getBitmapData(gfx.key, false);
+				if (tempBm != null && tempBm.readable && tempBm.image != null && tempBm.image.data != null)
+				{
+					bm = tempBm;
+					readable = true;
+				}
+				else if (tempBm != null)
+				{
+					tempBm.dispose();
+					tempBm = null;
+				}
+			}
 		}
 
 		var colW:Float = texW / 8.0;
@@ -1146,8 +1165,6 @@ class Note extends FlxSprite
 		_tiledHoldGraphic = gfx;
 		_tiledHoldMissing = false;
 		detectTiledHoldLayout(gfx, usedKey);
-		if (gfx.bitmap != null)
-			MemoryManager.tryPushToGPU(gfx.key, gfx.bitmap);
 		return gfx;
 	}
 
@@ -1179,6 +1196,7 @@ class Note extends FlxSprite
 		_skinExistsMod = null;
 		_prefixCache = new haxe.ds.ObjectMap();
 		_prefixCacheCount = 0;
+		minMultSpeed = 1.0;
 	}
 
 	override public function draw():Void

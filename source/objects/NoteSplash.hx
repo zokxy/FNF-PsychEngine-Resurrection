@@ -108,9 +108,10 @@ class NoteSplash extends FlxSprite
 		}
 
 		var path:String = 'images/$texture';
-		if (configs.exists(path))
+		var configKey:String = (frames != null && frames.parent != null && frames.parent.key != null) ? frames.parent.key : path;
+		if (configs.exists(configKey))
 		{
-			this.config = configs.get(path);
+			this.config = configs.get(configKey);
 			for (anim in this.config.animations)
 			{
 				if (anim.noteData % 4 == 0)
@@ -126,21 +127,26 @@ class NoteSplash extends FlxSprite
 				var tempConfig:NoteSplashConfig = {
 					animations: new Map(),
 					scale: (parsed.scale != null && !Math.isNaN(parsed.scale) && parsed.scale > 0) ? parsed.scale : 1.0,
-					allowRGB: parsed.allowRGB,
-					allowPixel: parsed.allowPixel,
+					allowRGB: parsed.allowRGB != null ? (parsed.allowRGB == true) : true,
+					allowPixel: parsed.allowPixel != null ? (parsed.allowPixel == true) : true,
 					rgb: parsed.rgb
 				}
 
-				for (i in Reflect.fields(parsed.animations))
+				if (parsed.animations != null)
 				{
-					var anim:NoteSplashAnim = Reflect.field(parsed.animations, i);
-					tempConfig.animations.set(i, anim);
-					if (anim.noteData % 4 == 0)
-						maxAnims++;
+					for (i in Reflect.fields(parsed.animations))
+					{
+						var anim:NoteSplashAnim = Reflect.field(parsed.animations, i);
+						if (anim == null) continue;
+						if (anim.fps == null || anim.fps.length < 2) anim.fps = [22, 26];
+						tempConfig.animations.set(i, anim);
+						if (anim.noteData % 4 == 0)
+							maxAnims++;
+					}
 				}
 
 				this.config = tempConfig;
-				configs.set(path, this.config);
+				configs.set(configKey, this.config);
 				return;
 			}
 		}
@@ -209,14 +215,21 @@ class NoteSplash extends FlxSprite
 		}
 
 		this.config = tempConfig;
-		configs.set(path, this.config);
+		configs.set(configKey, this.config);
 	}
 
 	public function spawnSplashNote(?x:Float = 0, ?y:Float = 0, ?noteData:Int = 0, ?note:Note, ?randomize:Bool = true)
 	{
 		var splashData:NoteSplashData = (note != null && note.hasCustomSplashData()) ? note.noteSplashData : null;
 		if (splashData != null && splashData.disabled)
+		{
+			if (!inEditor)
+			{
+				kill();
+				spawned = false;
+			}
 			return;
+		}
 
 		var targetAlpha:Float = (splashData != null) ? splashData.a : ClientPrefs.data.splashAlpha;
 		if (!inEditor && targetAlpha <= 0)
@@ -248,8 +261,9 @@ class NoteSplash extends FlxSprite
 			noteData = note.noteData;
 
 		var colCount:Int = Note.colArray.length;
+		var safeCol:Int = ((noteData % colCount) + colCount) % colCount;
 		if (randomize && maxAnims > 1)
-			noteData = (noteData % colCount) + (FlxG.random.int(0, maxAnims - 1) * colCount);
+			noteData = safeCol + (FlxG.random.int(0, maxAnims - 1) * colCount);
 
 		this.noteData = noteData;
 		var anim:String = playDefaultAnim();
@@ -262,7 +276,7 @@ class NoteSplash extends FlxSprite
 
 		if (config.allowRGB)
 		{
-			var colIdx:Int = noteData % colCount;
+			var colIdx:Int = safeCol;
 			var globalPal:RGBPalette = Note.initializeGlobalRGBShader(colIdx);
 			var allowNoteRGB:Bool = (splashData == null) ? true : splashData.useRGBShader;
 			if (inEditor || (allowNoteRGB && (PlayState.SONG == null || !PlayState.SONG.disableNoteRGB)))
@@ -356,12 +370,12 @@ class NoteSplash extends FlxSprite
 
 		var minFps:Int = 22;
 		var maxFps:Int = 26;
-		if (conf != null)
+		if (conf != null && conf.fps != null && conf.fps.length > 0)
 		{
 			minFps = conf.fps[0];
 			if (minFps < 0) minFps = 0;
 
-			maxFps = conf.fps[1];
+			maxFps = conf.fps.length > 1 ? conf.fps[1] : minFps;
 			if (maxFps < 0) maxFps = 0;
 		}
 
@@ -474,9 +488,9 @@ class NoteSplash extends FlxSprite
 			if (i.prefix.length > 0 && key != null && key.length > 0)
 			{
 				if (i.indices != null && i.indices.length > 0)
-					animation.addByIndices(key, i.prefix, i.indices, "", i.fps[1], false);
+					animation.addByIndices(key, i.prefix, i.indices, "", (i.fps != null && i.fps.length > 1 ? i.fps[1] : 24), false);
 				else
-					animation.addByPrefix(key, i.prefix, i.fps[1], false);
+					animation.addByPrefix(key, i.prefix, (i.fps != null && i.fps.length > 1 ? i.fps[1] : 24), false);
 
 				noteDataMap.set(i.noteData, key);
 			}
@@ -503,12 +517,24 @@ class PixelSplashShaderRef
 	public static var shaderCache:Map<String, PixelSplashShader> = new Map();
 	static var _fastCache:Array<SplashShaderEntry> = [];
 	static var _firstKey:String = null;
+	static var _cacheCount:Int = 0;
 
 	public static function clearCache():Void
 	{
 		shaderCache.clear();
 		_fastCache.resize(0);
 		_firstKey = null;
+		_cacheCount = 0;
+	}
+
+	static inline function syncExternalClear():Void
+	{
+		if (_firstKey != null && !shaderCache.exists(_firstKey))
+		{
+			_fastCache.resize(0);
+			_firstKey = null;
+			_cacheCount = 0;
+		}
 	}
 
 	public var shader:PixelSplashShader;
@@ -522,13 +548,23 @@ class PixelSplashShaderRef
 	var _lastMult:Float = -1;
 	var _lastPx:Float = -1;
 
+	inline function applyShader(s:PixelSplashShader):Void
+	{
+		shader = s;
+		if (_owner != null)
+			_owner.shader = enabled ? s : null;
+	}
+
 	public function copyValues(tempShader:RGBPalette)
 	{
 		if (tempShader == null)
 		{
-			shader = null;
+			_lastR = -1;
+			applyShader(null);
 			return;
 		}
+
+		syncExternalClear();
 
 		var r0 = tempShader.shader.r.value[0];
 		var r1 = tempShader.shader.r.value[1];
@@ -546,36 +582,50 @@ class PixelSplashShaderRef
 		var cached = shaderCache.get(key);
 		if (cached == null)
 		{
+			if (_cacheCount >= MAX_CACHED_SHADERS)
+			{
+				if (_dynamicShader == null)
+					_dynamicShader = new PixelSplashShader();
+				_dynamicShader.r.value = [r0, r1, r2];
+				_dynamicShader.g.value = [g0, g1, g2];
+				_dynamicShader.b.value = [b0, b1, b2];
+				_dynamicShader.mult.value = [m];
+				_dynamicShader.uBlocksize.value = [pixelAmount, pixelAmount];
+				_lastR = -1;
+				applyShader(_dynamicShader);
+				return;
+			}
+
 			cached = new PixelSplashShader();
 			cached.r.value = [r0, r1, r2];
 			cached.g.value = [g0, g1, g2];
 			cached.b.value = [b0, b1, b2];
 			cached.mult.value = [m];
 			cached.uBlocksize.value = [pixelAmount, pixelAmount];
-
-			if (_fastCache.length < MAX_CACHED_SHADERS)
-				shaderCache.set(key, cached);
+			shaderCache.set(key, cached);
+			if (_firstKey == null) _firstKey = key;
+			_cacheCount++;
 		}
 
 		_lastR = -1;
-		shader = cached;
+		applyShader(cached);
 	}
 
 	public function setRGBValues(r:FlxColor, g:FlxColor, b:FlxColor, mult:Float, pixelAmount:Float = 1)
 	{
 		if (shader != null && _lastR == r && _lastG == g && _lastB == b && _lastMult == mult && _lastPx == pixelAmount)
+		{
+			if (_owner != null)
+				_owner.shader = enabled ? shader : null;
 			return;
+		}
 		_lastR = r;
 		_lastG = g;
 		_lastB = b;
 		_lastMult = mult;
 		_lastPx = pixelAmount;
 
-		if (_firstKey != null && !shaderCache.exists(_firstKey))
-		{
-			_fastCache.resize(0);
-			_firstKey = null;
-		}
+		syncExternalClear();
 
 		var ri:Int = r;
 		var gi:Int = g;
@@ -585,28 +635,28 @@ class PixelSplashShaderRef
 			var e = _fastCache[i];
 			if (e.r == ri && e.g == gi && e.b == bi && e.mult == mult && e.px == pixelAmount)
 			{
-				shader = e.shader;
+				applyShader(e.shader);
 				return;
 			}
-		}
-
-		if (_fastCache.length >= MAX_CACHED_SHADERS)
-		{
-			if (_dynamicShader == null)
-				_dynamicShader = new PixelSplashShader();
-			_dynamicShader.r.value = [r.redFloat, r.greenFloat, r.blueFloat];
-			_dynamicShader.g.value = [g.redFloat, g.greenFloat, g.blueFloat];
-			_dynamicShader.b.value = [b.redFloat, b.greenFloat, b.blueFloat];
-			_dynamicShader.mult.value = [mult];
-			_dynamicShader.uBlocksize.value = [pixelAmount, pixelAmount];
-			shader = _dynamicShader;
-			return;
 		}
 
 		var key:String = '$ri|$gi|$bi|$mult|$pixelAmount';
 		var cached = shaderCache.get(key);
 		if (cached == null)
 		{
+			if (_cacheCount >= MAX_CACHED_SHADERS)
+			{
+				if (_dynamicShader == null)
+					_dynamicShader = new PixelSplashShader();
+				_dynamicShader.r.value = [r.redFloat, r.greenFloat, r.blueFloat];
+				_dynamicShader.g.value = [g.redFloat, g.greenFloat, g.blueFloat];
+				_dynamicShader.b.value = [b.redFloat, b.greenFloat, b.blueFloat];
+				_dynamicShader.mult.value = [mult];
+				_dynamicShader.uBlocksize.value = [pixelAmount, pixelAmount];
+				applyShader(_dynamicShader);
+				return;
+			}
+
 			cached = new PixelSplashShader();
 			cached.r.value = [r.redFloat, r.greenFloat, r.blueFloat];
 			cached.g.value = [g.redFloat, g.greenFloat, g.blueFloat];
@@ -614,10 +664,11 @@ class PixelSplashShaderRef
 			cached.mult.value = [mult];
 			cached.uBlocksize.value = [pixelAmount, pixelAmount];
 			shaderCache.set(key, cached);
+			_cacheCount++;
 		}
 		if (_firstKey == null) _firstKey = key;
 		_fastCache.push({r: ri, g: gi, b: bi, mult: mult, px: pixelAmount, shader: cached});
-		shader = cached;
+		applyShader(cached);
 	}
 
 	function set_enabled(value:Bool):Bool

@@ -43,8 +43,9 @@ class LoadingState extends MusicBeatState
 	static var requestedBitmaps:Map<String, BitmapData> = [];
 	static var requestedSounds:Map<String, Sound> = [];
 	static var reusedAssets:Array<String> = [];
-	static var _cachedImagesSnapshot:Map<String, Bool> = [];
-	static var _cachedSoundsSnapshot:Map<String, Bool> = [];
+
+	static var _loadGeneration:Int = 0;
+	static var _dirPrepared:Bool = false;
 
 	static var mutex:Mutex = new Mutex();
 	static var threadPool:FixedThreadPool = null;
@@ -347,14 +348,13 @@ class LoadingState extends MusicBeatState
 
 	static function _loaded()
 	{
-		if (threadPool != null) threadPool.shutdown();
-		threadPool = null;
-
 		mutex.acquire();
+		_loadGeneration++;
 		loaded = 0;
 		loadMax = 0;
 		initialThreadCompleted = true;
 		isIntrusive = false;
+		_dirPrepared = false;
 		for (bmp in requestedBitmaps)
 			if (bmp != null) bmp.dispose();
 		requestedBitmaps.clear();
@@ -362,11 +362,11 @@ class LoadingState extends MusicBeatState
 			if (snd != null) MemoryManager.disposeSound(snd);
 		requestedSounds.clear();
 		reusedAssets.resize(0);
-		_cachedImagesSnapshot.clear();
-		_cachedSoundsSnapshot.clear();
 		mutex.release();
 
 		FlxTransitionableState.skipNextTransIn = true;
+		if (threadPool != null) threadPool.shutdown();
+		threadPool = null;
 	}
 
 	public static function checkLoaded(maxGpuUploads:Int = 0):Bool
@@ -489,7 +489,8 @@ class LoadingState extends MusicBeatState
 
 		LoadingState.isIntrusive = intrusive;
 		_startPool();
-		loadNextDirectory();
+		if (!_dirPrepared) loadNextDirectory();
+		_dirPrepared = false;
 
 		if (intrusive)
 			return new LoadingState(target, stopMusic);
@@ -553,18 +554,23 @@ class LoadingState extends MusicBeatState
 		}
 
 		_startPool();
+		loadNextDirectory();
+		_dirPrepared = true;
+
 		imagesToPrepare = [];
 		soundsToPrepare = [];
 		musicToPrepare = [];
 		songsToPrepare = [];
 
-		mutex.acquire();
-		_cachedImagesSnapshot.clear();
+		var imgSnapshot:Map<String, Bool> = [];
 		for (k in Paths.currentTrackedAssets.keys())
-			_cachedImagesSnapshot.set(k, true);
-		_cachedSoundsSnapshot.clear();
+			imgSnapshot.set(k, true);
+		var sndSnapshot:Map<String, Bool> = [];
 		for (k in Paths.currentTrackedSounds.keys())
-			_cachedSoundsSnapshot.set(k, true);
+			sndSnapshot.set(k, true);
+
+		mutex.acquire();
+		final gen:Int = ++_loadGeneration;
 		initialThreadCompleted = false;
 		mutex.release();
 
@@ -573,6 +579,11 @@ class LoadingState extends MusicBeatState
 		function completedThread()
 		{
 			mutex.acquire();
+			if (gen != _loadGeneration)
+			{
+				mutex.release();
+				return;
+			}
 			threadsCompleted++;
 			var allDone:Bool = (threadsCompleted == threadsMax);
 			mutex.release();
@@ -580,9 +591,9 @@ class LoadingState extends MusicBeatState
 			if (allDone)
 			{
 				clearInvalids();
-				startThreads();
+				startThreadsForGen(gen, imgSnapshot, sndSnapshot);
 				mutex.acquire();
-				initialThreadCompleted = true;
+				if (gen == _loadGeneration) initialThreadCompleted = true;
 				mutex.release();
 			}
 		}
@@ -638,15 +649,15 @@ class LoadingState extends MusicBeatState
 				prepare(imgs, snds, mscs);
 			}
 
-			var noteSkin:String = Note.defaultNoteSkin;
-			if (song.arrowSkin != null && song.arrowSkin.length > 1) noteSkin = song.arrowSkin;
+			var baseSkin:String = Note.defaultNoteSkin;
+			if (song.arrowSkin != null && song.arrowSkin.length > 1) baseSkin = song.arrowSkin;
 			var skinPostfix:String = Note.getNoteSkinPostfix();
 			var pixelPrefix:String = isPixel ? 'pixelUI/' : '';
-			if (skinPostfix.length > 0 && Paths.fileExists('images/$pixelPrefix$noteSkin$skinPostfix.png', IMAGE))
-				noteSkin += skinPostfix;
-			imagesToPrepare.push(pixelPrefix + noteSkin);
+			if (skinPostfix.length > 0 && !Paths.fileExists('images/$pixelPrefix$baseSkin$skinPostfix.png', IMAGE))
+				skinPostfix = '';
+			imagesToPrepare.push(pixelPrefix + baseSkin + skinPostfix);
 			if (isPixel)
-				imagesToPrepare.push(pixelPrefix + noteSkin + 'ENDS');
+				imagesToPrepare.push(pixelPrefix + baseSkin + 'ENDS' + skinPostfix);
 
 			var noteSplash:String = NoteSplash.defaultNoteSplash;
 			if (song.splashSkin != null && song.splashSkin.length > 0) noteSplash = song.splashSkin;
@@ -722,9 +733,9 @@ class LoadingState extends MusicBeatState
 			if (threadsMax == 0)
 			{
 				clearInvalids();
-				startThreads();
+				startThreadsForGen(gen, imgSnapshot, sndSnapshot);
 				mutex.acquire();
-				initialThreadCompleted = true;
+				if (gen == _loadGeneration) initialThreadCompleted = true;
 				mutex.release();
 			}
 			else
@@ -810,31 +821,48 @@ class LoadingState extends MusicBeatState
 
 	public static function startThreads()
 	{
+		var imgSnapshot:Map<String, Bool> = [];
+		for (k in Paths.currentTrackedAssets.keys()) imgSnapshot.set(k, true);
+		var sndSnapshot:Map<String, Bool> = [];
+		for (k in Paths.currentTrackedSounds.keys()) sndSnapshot.set(k, true);
 		mutex.acquire();
+		var gen:Int = _loadGeneration;
+		mutex.release();
+		startThreadsForGen(gen, imgSnapshot, sndSnapshot);
+	}
+
+	static function startThreadsForGen(gen:Int, imgSnapshot:Map<String, Bool>, sndSnapshot:Map<String, Bool>)
+	{
+		mutex.acquire();
+		if (gen != _loadGeneration)
+		{
+			mutex.release();
+			return;
+		}
 		loadMax = imagesToPrepare.length + soundsToPrepare.length + musicToPrepare.length + songsToPrepare.length;
 		loaded = 0;
 		mutex.release();
 
-		_threadFunc();
-	}
-
-	static function _threadFunc()
-	{
 		_startPool();
-		for (sound in soundsToPrepare) initThread(() -> preloadSound('sounds/$sound'), 'sound $sound');
-		for (music in musicToPrepare) initThread(() -> preloadSound('music/$music'), 'music $music');
-		for (song in songsToPrepare) initThread(() -> preloadSound(song, 'songs', true), 'song $song');
-
-		for (image in imagesToPrepare) initThread(() -> preloadGraphic(image), 'image $image');
+		for (sound in soundsToPrepare) initThread(() -> preloadSound('sounds/$sound', null, true, gen, sndSnapshot), 'sound $sound', gen);
+		for (music in musicToPrepare) initThread(() -> preloadSound('music/$music', null, true, gen, sndSnapshot), 'music $music', gen);
+		for (song in songsToPrepare) initThread(() -> preloadSound(song, 'songs', true, gen, sndSnapshot), 'song $song', gen);
+		for (image in imagesToPrepare) initThread(() -> preloadGraphic(image, gen, imgSnapshot), 'image $image', gen);
 	}
 
-	static function initThread(func:Void->Dynamic, traceData:String)
+	static function initThread(func:Void->Dynamic, traceData:String, gen:Int)
 	{
 		threadPool.run(() -> {
+			mutex.acquire();
+			var cancelled:Bool = (gen != _loadGeneration);
+			mutex.release();
+			if (cancelled) return;
+
 			try { func(); }
 			catch (e:Dynamic) { trace('ERROR! fail on preloading $traceData: $e'); }
+
 			mutex.acquire();
-			loaded++;
+			if (gen == _loadGeneration) loaded++;
 			mutex.release();
 		});
 	}
@@ -898,22 +926,22 @@ class LoadingState extends MusicBeatState
 		}
 	}
 
-	static function preloadSound(key:String, ?path:String, ?modsAllowed:Bool = true):Null<Sound>
+	static function preloadSound(key:String, ?path:String, ?modsAllowed:Bool = true, gen:Int = 0, ?sndSnapshot:Map<String, Bool>):Null<Sound>
 	{
 		var file:String = Paths.getPath(Language.getFileTranslation(key) + '.${Paths.SOUND_EXT}', SOUND, path, modsAllowed);
 
-		if (_cachedSoundsSnapshot.exists(file))
+		if (sndSnapshot != null && sndSnapshot.exists(file))
 		{
 			mutex.acquire();
-			reusedAssets.push(file);
+			if (gen == _loadGeneration) reusedAssets.push(file);
 			mutex.release();
 			return null;
 		}
 
 		mutex.acquire();
-		var alreadyQueued:Bool = requestedSounds.exists(file);
+		var skip:Bool = (gen != _loadGeneration) || requestedSounds.exists(file);
 		mutex.release();
-		if (alreadyQueued) return null;
+		if (skip) return null;
 
 		if (#if sys FileSystem.exists(file) || #end OpenFlAssets.exists(file, SOUND))
 		{
@@ -921,7 +949,7 @@ class LoadingState extends MusicBeatState
 			if (sound != null)
 			{
 				mutex.acquire();
-				if (requestedSounds.exists(file))
+				if (gen != _loadGeneration || requestedSounds.exists(file))
 				{
 					mutex.release();
 					MemoryManager.disposeSound(sound);
@@ -935,7 +963,7 @@ class LoadingState extends MusicBeatState
 		return null;
 	}
 
-	static function preloadGraphic(key:String):Null<BitmapData>
+	static function preloadGraphic(key:String, gen:Int = 0, ?imgSnapshot:Map<String, Bool>):Null<BitmapData>
 	{
 		try
 		{
@@ -944,18 +972,18 @@ class LoadingState extends MusicBeatState
 			if (requestKey.lastIndexOf('.') < 0) requestKey += '.png';
 
 			var file:String = Paths.getPath(requestKey, IMAGE);
-			if (_cachedImagesSnapshot.exists(file))
+			if (imgSnapshot != null && imgSnapshot.exists(file))
 			{
 				mutex.acquire();
-				reusedAssets.push(file);
+				if (gen == _loadGeneration) reusedAssets.push(file);
 				mutex.release();
 				return null;
 			}
 
 			mutex.acquire();
-			var alreadyQueued:Bool = requestedBitmaps.exists(file);
+			var skip:Bool = (gen != _loadGeneration) || requestedBitmaps.exists(file);
 			mutex.release();
-			if (alreadyQueued) return null;
+			if (skip) return null;
 
 			if (#if sys FileSystem.exists(file) || #end OpenFlAssets.exists(file, IMAGE))
 			{
@@ -966,9 +994,9 @@ class LoadingState extends MusicBeatState
 				#end
 
 				mutex.acquire();
-				if (requestedBitmaps.exists(file))
+				if (gen != _loadGeneration || requestedBitmaps.exists(file))
 				{
-					var prev:BitmapData = requestedBitmaps.get(file);
+					var prev:BitmapData = (gen == _loadGeneration) ? requestedBitmaps.get(file) : null;
 					mutex.release();
 					if (bitmap != null && bitmap != prev) bitmap.dispose();
 					return prev;

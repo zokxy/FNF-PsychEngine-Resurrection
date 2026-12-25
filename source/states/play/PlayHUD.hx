@@ -28,10 +28,10 @@ class PlayHUD extends FlxSpriteGroup
 	var _timeBarTween:FlxTween;
 	var _timeTxtTween:FlxTween;
 
-	var _scoreBopping:Bool = false;
 	var _lastBarCenter:Float = Math.NaN;
 	var _lastIcon1Scale:Float = -1;
 	var _lastIcon2Scale:Float = -1;
+	var _lastIconPercent:Float = Math.NaN;
 
 	static var _fcFormats:Map<String, FlxTextFormat>;
 	static var _defaultFcFormat:FlxTextFormat;
@@ -114,23 +114,6 @@ class PlayHUD extends FlxSpriteGroup
 			botplayTxt.y = healthBar.y + 70;
 	}
 
-	override public function update(elapsed:Float):Void
-	{
-		if (_scoreBopping && scoreTxtTween == null)
-		{
-			var nextScale:Float = CoolUtil.expLerp(scoreTxt.scale.x, 1, 14, elapsed);
-			if (Math.abs(nextScale - 1) < 0.001)
-			{
-				scoreTxt.scale.set(1, 1);
-				_scoreBopping = false;
-			}
-			else
-				scoreTxt.scale.set(nextScale, nextScale);
-		}
-
-		super.update(elapsed);
-	}
-
 	public function setScoreDisplay(score:Int, misses:Int, accuracy:Float, fc:String, ratingName:String, instakill:Bool = false):Void
 	{
 		var scoreStr = formatNumber(score);
@@ -140,7 +123,7 @@ class PlayHUD extends FlxSpriteGroup
 		if (rating == '?')
 		{
 			var nextText = 'SCORE: $scoreStr$missesPart • ACCURACY: ?';
-			if (nextText == _lastScoreStr) return;
+			if (nextText == _lastScoreStr && scoreTxt.text == nextText) return;
 			_lastScoreStr = nextText;
 			scoreTxt.clearFormats();
 			scoreTxt.text = nextText;
@@ -152,7 +135,7 @@ class PlayHUD extends FlxSpriteGroup
 		if (fcStr.length < 1)
 		{
 			var nextText = 'SCORE: $scoreStr$missesPart • ACCURACY: $acc%';
-			if (nextText == _lastScoreStr) return;
+			if (nextText == _lastScoreStr && scoreTxt.text == nextText) return;
 			_lastScoreStr = nextText;
 			scoreTxt.clearFormats();
 			scoreTxt.text = nextText;
@@ -161,7 +144,7 @@ class PlayHUD extends FlxSpriteGroup
 
 		var prefix = 'SCORE: $scoreStr$missesPart • ACCURACY: $acc% [';
 		var nextText = '$prefix$fcStr]';
-		if (nextText == _lastScoreStr) return;
+		if (nextText == _lastScoreStr && scoreTxt.text == nextText) return;
 		_lastScoreStr = nextText;
 
 		var fmt = _fcFormats.get(fcStr);
@@ -245,7 +228,9 @@ class PlayHUD extends FlxSpriteGroup
 			scoreTxtTween = null;
 		}
 		scoreTxt.scale.set(1.05, 1.05);
-		_scoreBopping = true;
+		scoreTxtTween = FlxTween.tween(scoreTxt.scale, {x: 1, y: 1}, 0.2, {
+			onComplete: function(_) scoreTxtTween = null
+		});
 	}
 
 	public function bopIcons():Void
@@ -276,6 +261,16 @@ class PlayHUD extends FlxSpriteGroup
 
 	public function updateIconsPosition():Void
 	{
+		var pct:Float = healthBar.percent;
+		if (pct != _lastIconPercent)
+		{
+			_lastIconPercent = pct;
+			if (iconP1.animation.curAnim != null)
+				iconP1.animation.curAnim.curFrame = (pct < 20) ? 1 : 0;
+			if (iconP2.animation.curAnim != null)
+				iconP2.animation.curAnim.curFrame = (pct > 80) ? 1 : 0;
+		}
+
 		var center:Float = healthBar.barCenter;
 		var s1:Float = iconP1.scale.x;
 		var s2:Float = iconP2.scale.x;
@@ -298,14 +293,17 @@ class PlayHUD extends FlxSpriteGroup
 			FlxMath.bound(healthBar.valueFunction(), healthBar.bounds.min, healthBar.bounds.max),
 			healthBar.bounds.min, healthBar.bounds.max, 0, 100
 		);
-		if (healthBar.percent == target) return;
+		if (healthBar.percent != target)
+			healthBar.percent = target;
 
-		healthBar.percent = target;
-
-		if (iconP1.animation.curAnim != null)
-			iconP1.animation.curAnim.curFrame = (healthBar.percent < 20) ? 1 : 0;
-		if (iconP2.animation.curAnim != null)
-			iconP2.animation.curAnim.curFrame = (healthBar.percent > 80) ? 1 : 0;
+		if (healthBar.percent != _lastIconPercent)
+		{
+			_lastIconPercent = healthBar.percent;
+			if (iconP1.animation.curAnim != null)
+				iconP1.animation.curAnim.curFrame = (healthBar.percent < 20) ? 1 : 0;
+			if (iconP2.animation.curAnim != null)
+				iconP2.animation.curAnim.curFrame = (healthBar.percent > 80) ? 1 : 0;
+		}
 	}
 
 	override public function destroy():Void

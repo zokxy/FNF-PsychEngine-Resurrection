@@ -157,7 +157,6 @@ class JudgementSystem extends FlxSpriteGroup
 		var daRating = Conductor.judgeNote(ratingsData, noteDiff / playbackRate);
 
 		note.ratingMod = daRating.ratingMod;
-		if (!note.ratingDisabled) daRating.hits++;
 		note.rating = daRating.name;
 
 		if (daRating.noteSplash && (!note.hasCustomSplashData() || !note.noteSplashData.disabled))
@@ -168,6 +167,7 @@ class JudgementSystem extends FlxSpriteGroup
 			songScore += daRating.score;
 			if (!note.ratingDisabled)
 			{
+				daRating.hits++;
 				totalNotesHit += daRating.ratingMod;
 				songHits++;
 				totalPlayed++;
@@ -366,7 +366,7 @@ class JudgementSystem extends FlxSpriteGroup
 		while (i >= 0)
 		{
 			var n = members[i];
-			if (n != null && n != first && !n.isSustainNote && n.noteData == key && n.canBeHit && n.mustPress && !n.tooLate && !n.wasGoodHit && !n.blockHit
+			if (n != null && n != first && !n.isSustainNote && n.noteData == key && n.strumLineID == first.strumLineID && n.canBeHit && n.mustPress && !n.tooLate && !n.wasGoodHit && !n.blockHit
 				&& Math.abs(n.strumTime - first.strumTime) < 1.0 && (canHitNote == null || canHitNote(n)))
 			{
 				onInvalidate(n);

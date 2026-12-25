@@ -10,10 +10,21 @@ class ShaderFunctions
 {
 	#if (!flash && sys)
 	static var _paramCache:ObjectMap<FlxRuntimeShader, Map<String, Dynamic>> = new ObjectMap();
+	static var _paramCacheSize:Int = 0;
 
 	public static function clearCache():Void
 	{
 		_paramCache = new ObjectMap();
+		_paramCacheSize = 0;
+	}
+
+	public static function removeFromCache(sh:FlxRuntimeShader):Void
+	{
+		if (sh != null && _paramCache.exists(sh))
+		{
+			_paramCache.remove(sh);
+			if (_paramCacheSize > 0) _paramCacheSize--;
+		}
 	}
 
 	static function getTargetSprite(obj:String):FlxSprite
@@ -54,11 +65,19 @@ class ShaderFunctions
 		var map = _paramCache.get(sh);
 		if (map == null)
 		{
+			if (_paramCacheSize >= 64)
+			{
+				_paramCache = new ObjectMap();
+				_paramCacheSize = 0;
+			}
 			map = new Map<String, Dynamic>();
 			_paramCache.set(sh, map);
+			_paramCacheSize++;
 		}
 		if (map.exists(prop)) return map.get(prop);
 		var p:Dynamic = Reflect.field(sh.data, prop);
+		if (p != null && !Std.isOfType(p, ShaderParameter))
+			p = null;
 		map.set(prop, p);
 		return p;
 	}
@@ -71,7 +90,7 @@ class ShaderFunctions
 		funk.addLocalCallback("initLuaShader", function(name:String) {
 			if (!ClientPrefs.data.shaders) return false;
 
-			#if (!flash && MODS_ALLOWED && sys)
+			#if (!flash && sys)
 			return funk.initLuaShader(name);
 			#else
 			FunkinLua.luaTrace("initLuaShader: Platform unsupported for Runtime Shaders!", false, false, FlxColor.RED);
@@ -101,7 +120,7 @@ class ShaderFunctions
 			if (target != null && arr != null)
 			{
 				if (target.shader != null && Std.isOfType(target.shader, FlxRuntimeShader))
-					_paramCache.remove(cast target.shader);
+					removeFromCache(cast target.shader);
 				target.shader = new shaders.ErrorHandledShader.ErrorHandledRuntimeShader(shader, arr[0], arr[1]);
 				return true;
 			}
@@ -117,7 +136,7 @@ class ShaderFunctions
 			if (target != null)
 			{
 				if (target.shader != null && Std.isOfType(target.shader, FlxRuntimeShader))
-					_paramCache.remove(cast target.shader);
+					removeFromCache(cast target.shader);
 				target.shader = null;
 				return true;
 			}
@@ -126,7 +145,7 @@ class ShaderFunctions
 		});
 
 		Lua_helper.add_callback(lua, "getShaderBool", function(obj:String, prop:String) {
-			#if (!flash && MODS_ALLOWED && sys)
+			#if (!flash && sys)
 			var p:ShaderParameter<Bool> = cast resolveParam(obj, prop);
 			return (p != null && p.value != null && p.value.length > 0) ? p.value[0] : null;
 			#else
@@ -135,7 +154,7 @@ class ShaderFunctions
 		});
 
 		Lua_helper.add_callback(lua, "getShaderBoolArray", function(obj:String, prop:String) {
-			#if (!flash && MODS_ALLOWED && sys)
+			#if (!flash && sys)
 			var p:ShaderParameter<Bool> = cast resolveParam(obj, prop);
 			return p != null ? p.value : null;
 			#else
@@ -144,7 +163,7 @@ class ShaderFunctions
 		});
 
 		Lua_helper.add_callback(lua, "getShaderInt", function(obj:String, prop:String) {
-			#if (!flash && MODS_ALLOWED && sys)
+			#if (!flash && sys)
 			var p:ShaderParameter<Int> = cast resolveParam(obj, prop);
 			return (p != null && p.value != null && p.value.length > 0) ? p.value[0] : null;
 			#else
@@ -153,7 +172,7 @@ class ShaderFunctions
 		});
 
 		Lua_helper.add_callback(lua, "getShaderIntArray", function(obj:String, prop:String) {
-			#if (!flash && MODS_ALLOWED && sys)
+			#if (!flash && sys)
 			var p:ShaderParameter<Int> = cast resolveParam(obj, prop);
 			return p != null ? p.value : null;
 			#else
@@ -162,7 +181,7 @@ class ShaderFunctions
 		});
 
 		Lua_helper.add_callback(lua, "getShaderFloat", function(obj:String, prop:String) {
-			#if (!flash && MODS_ALLOWED && sys)
+			#if (!flash && sys)
 			var p:ShaderParameter<Float> = cast resolveParam(obj, prop);
 			return (p != null && p.value != null && p.value.length > 0) ? p.value[0] : null;
 			#else
@@ -171,7 +190,7 @@ class ShaderFunctions
 		});
 
 		Lua_helper.add_callback(lua, "getShaderFloatArray", function(obj:String, prop:String) {
-			#if (!flash && MODS_ALLOWED && sys)
+			#if (!flash && sys)
 			var p:ShaderParameter<Float> = cast resolveParam(obj, prop);
 			return p != null ? p.value : null;
 			#else
@@ -180,7 +199,7 @@ class ShaderFunctions
 		});
 
 		Lua_helper.add_callback(lua, "setShaderBool", function(obj:String, prop:String, value:Bool) {
-			#if (!flash && MODS_ALLOWED && sys)
+			#if (!flash && sys)
 			var p:ShaderParameter<Bool> = cast resolveParam(obj, prop);
 			if (p == null) return false;
 			if (p.value == null || p.value.length == 0) p.value = [value];
@@ -192,7 +211,7 @@ class ShaderFunctions
 		});
 
 		Lua_helper.add_callback(lua, "setShaderBoolArray", function(obj:String, prop:String, values:Dynamic) {
-			#if (!flash && MODS_ALLOWED && sys)
+			#if (!flash && sys)
 			if (values == null || !Std.isOfType(values, Array)) return false;
 			var p:ShaderParameter<Bool> = cast resolveParam(obj, prop);
 			if (p == null) return false;
@@ -215,7 +234,7 @@ class ShaderFunctions
 		});
 
 		Lua_helper.add_callback(lua, "setShaderInt", function(obj:String, prop:String, value:Int) {
-			#if (!flash && MODS_ALLOWED && sys)
+			#if (!flash && sys)
 			var p:ShaderParameter<Int> = cast resolveParam(obj, prop);
 			if (p == null) return false;
 			if (p.value == null || p.value.length == 0) p.value = [value];
@@ -227,7 +246,7 @@ class ShaderFunctions
 		});
 
 		Lua_helper.add_callback(lua, "setShaderIntArray", function(obj:String, prop:String, values:Dynamic) {
-			#if (!flash && MODS_ALLOWED && sys)
+			#if (!flash && sys)
 			if (values == null || !Std.isOfType(values, Array)) return false;
 			var p:ShaderParameter<Int> = cast resolveParam(obj, prop);
 			if (p == null) return false;
@@ -250,7 +269,7 @@ class ShaderFunctions
 		});
 
 		Lua_helper.add_callback(lua, "setShaderFloat", function(obj:String, prop:String, value:Float) {
-			#if (!flash && MODS_ALLOWED && sys)
+			#if (!flash && sys)
 			var p:ShaderParameter<Float> = cast resolveParam(obj, prop);
 			if (p == null) return false;
 			if (p.value == null || p.value.length == 0) p.value = [value];
@@ -262,7 +281,7 @@ class ShaderFunctions
 		});
 
 		Lua_helper.add_callback(lua, "setShaderFloatArray", function(obj:String, prop:String, values:Dynamic) {
-			#if (!flash && MODS_ALLOWED && sys)
+			#if (!flash && sys)
 			if (values == null || !Std.isOfType(values, Array)) return false;
 			var p:ShaderParameter<Float> = cast resolveParam(obj, prop);
 			if (p == null) return false;
@@ -285,7 +304,7 @@ class ShaderFunctions
 		});
 
 		Lua_helper.add_callback(lua, "setShaderSampler2D", function(obj:String, prop:String, bitmapdataPath:String) {
-			#if (!flash && MODS_ALLOWED && sys)
+			#if (!flash && sys)
 			var sh:FlxRuntimeShader = getShader(obj);
 			if (sh == null) return false;
 			var value = Paths.image(bitmapdataPath);

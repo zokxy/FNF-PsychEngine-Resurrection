@@ -160,6 +160,24 @@ class Bar extends FlxSpriteGroup
 		updateBar();
 	}
 
+	override function set_x(Value:Float):Float
+	{
+		var oldX:Float = x;
+		var res:Float = super.set_x(Value);
+		if (res != oldX && leftBar != null && rightBar != null && bg != null)
+			updateBar();
+		return res;
+	}
+
+	override function set_y(Value:Float):Float
+	{
+		var oldY:Float = y;
+		var res:Float = super.set_y(Value);
+		if (res != oldY && leftBar != null && rightBar != null && bg != null)
+			updateBar();
+		return res;
+	}
+
 	private function set_percent(value:Float)
 	{
 		value = Math.isNaN(value) ? 0 : FlxMath.bound(value, 0, 100);

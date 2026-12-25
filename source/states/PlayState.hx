@@ -2751,6 +2751,7 @@ class PlayState extends MusicBeatState
 		Note.globalRgbShaders = [];
 		Note.clearTiledHoldCache();
 		#if (LUA_ALLOWED && !flash && sys) psychlua.ShaderFunctions.clearCache(); #end
+		#if LUA_ALLOWED psychlua.FunkinLua.clearPixelCache(); #end
 		objects.NoteSplash.PixelSplashShaderRef.clearCache();
 		backend.NoteTypesConfig.clearNoteTypesData();
 
@@ -2953,7 +2954,8 @@ class PlayState extends MusicBeatState
 		return result;
 	}
 
-	public function callOnScripts(funcToCall:String, args:Array<Dynamic> = null, ignoreStops = false, exclusions:Array<String> = null, excludeValues:Array<Dynamic> = null):Dynamic {
+	public function callOnScripts(funcToCall:String, args:Array<Dynamic> = null, ignoreStops = false, exclusions:Array<String> = null, excludeValues:Array<Dynamic> = null):Dynamic
+	{
 		if (args == null) args = _emptyArgs;
 		var exVals:Array<Dynamic> = (excludeValues != null) ? excludeValues : _defaultExcludeValues;
 
@@ -2962,10 +2964,19 @@ class PlayState extends MusicBeatState
 			return result;
 
 		var hscriptResult:Dynamic = callOnHScript(funcToCall, args, ignoreStops, exclusions, exVals);
+		if (hscriptResult == LuaUtils.Function_StopHScript)
+			hscriptResult = LuaUtils.Function_Continue;
+		if (result == LuaUtils.Function_StopLua)
+			result = LuaUtils.Function_Continue;
+
+		if (hscriptResult == LuaUtils.Function_StopAll || hscriptResult == LuaUtils.Function_Stop)
+			return hscriptResult;
+		if (result == LuaUtils.Function_StopAll || result == LuaUtils.Function_Stop)
+			return result;
 		if (hscriptResult != null && !exVals.contains(hscriptResult))
 			return hscriptResult;
 
-		return (result == LuaUtils.Function_StopLua) ? LuaUtils.Function_Continue : result;
+		return result;
 	}
 
 	public function callOnLuas(funcToCall:String, args:Array<Dynamic> = null, ignoreStops = false, exclusions:Array<String> = null, excludeValues:Array<Dynamic> = null):Dynamic {

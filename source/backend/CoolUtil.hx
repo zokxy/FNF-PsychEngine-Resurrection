@@ -8,32 +8,45 @@ class CoolUtil
 {
 	#if target.threaded
 	static var _updateMutex:sys.thread.Mutex = new sys.thread.Mutex();
+	static var _updateToken:Int = 0;
+	static var _pendingToken:Int = -1;
 	static var _pendingUpdateVer:String = null;
 	static var _pendingUpdateCb:String->Void = null;
+	static var _pendingOriginState:flixel.FlxState = null;
 	static var _updatePollBound:Bool = false;
 
 	static function pollUpdateResult():Void
 	{
 		var ver:String = null;
 		var cb:String->Void = null;
+		var origin:flixel.FlxState = null;
+		var latest:Bool = false;
+
 		_updateMutex.acquire();
-		ver = _pendingUpdateVer;
-		if (ver != null)
+		if (_pendingUpdateVer != null)
 		{
+			ver = _pendingUpdateVer;
 			cb = _pendingUpdateCb;
+			origin = _pendingOriginState;
+			latest = (_pendingToken == _updateToken);
 			_pendingUpdateVer = null;
 			_pendingUpdateCb = null;
+			_pendingOriginState = null;
 		}
 		_updateMutex.release();
 
 		if (ver != null)
 		{
-			_updatePollBound = false;
-			FlxG.signals.preUpdate.remove(pollUpdateResult);
+			if (latest)
+			{
+				_updatePollBound = false;
+				FlxG.signals.preUpdate.remove(pollUpdateResult);
+			}
 			if (ver.length > 0)
 			{
 				substates.OutdatedSubState.updateVersion = ver;
-				if (cb != null) cb(ver);
+				if (cb != null && FlxG.state == origin)
+					cb(ver);
 			}
 		}
 	}
@@ -49,9 +62,12 @@ class CoolUtil
 			return version;
 
 		#if target.threaded
+		var originState:flixel.FlxState = FlxG.state;
 		_updateMutex.acquire();
+		final token:Int = ++_updateToken;
 		_pendingUpdateVer = null;
 		_pendingUpdateCb = onResult;
+		_pendingOriginState = originState;
 		_updateMutex.release();
 
 		if (!_updatePollBound)
@@ -74,7 +90,11 @@ class CoolUtil
 			try { http.request(); } catch (e:Dynamic) { trace('Update check failed: $e'); }
 
 			_updateMutex.acquire();
-			_pendingUpdateVer = found;
+			if (token == _updateToken)
+			{
+				_pendingToken = token;
+				_pendingUpdateVer = found;
+			}
 			_updateMutex.release();
 		});
 		#else

@@ -59,6 +59,16 @@ class FunkinLua {
 	public var callbacks:Map<String, Dynamic> = new Map<String, Dynamic>();
 	public static var customFunctions:Map<String, Dynamic> = new Map<String, Dynamic>();
 	static var _tmpPoint:FlxPoint = new FlxPoint();
+	static var _pixelCache:Map<String, BitmapData> = new Map();
+	static var _pixelCacheKeys:Array<String> = [];
+
+	public static function clearPixelCache():Void
+	{
+		for (bmp in _pixelCache)
+			if (bmp != null) bmp.dispose();
+		_pixelCache.clear();
+		_pixelCacheKeys.resize(0);
+	}
 
 	public function new(scriptName:String) {
 		lua = LuaL.newstate();
@@ -1060,6 +1070,10 @@ class FunkinLua {
 			groupObj.remove(obj, true);
 			if (destroy)
 			{
+				#if (!flash && sys)
+				if (obj.shader != null && Std.isOfType(obj.shader, FlxRuntimeShader))
+					ShaderFunctions.removeFromCache(cast obj.shader);
+				#end
 				MusicBeatState.getVariables().remove(tag);
 				obj.destroy();
 			}
@@ -1171,18 +1185,36 @@ class FunkinLua {
 			{
 				if (spr.pixels.readable)
 					return spr.pixels.getPixel32(x, y);
-				#if sys
-				if (spr.graphic != null && spr.graphic.key != null && FileSystem.exists(spr.graphic.key))
+				var key:String = (spr.graphic != null) ? spr.graphic.key : null;
+				if (key != null)
 				{
-					var tmp:BitmapData = BitmapData.fromFile(spr.graphic.key);
-					if (tmp != null)
+					var cached:BitmapData = _pixelCache.get(key);
+					if (cached == null)
 					{
-						var col:Int = tmp.getPixel32(x, y);
-						tmp.dispose();
-						return col;
+						#if sys
+						if (FileSystem.exists(key))
+							cached = BitmapData.fromFile(key);
+						else
+						#end
+						if (openfl.utils.Assets.exists(key, openfl.utils.AssetType.IMAGE))
+							cached = openfl.utils.Assets.getBitmapData(key, false);
+
+						if (cached != null)
+						{
+							if (_pixelCacheKeys.length >= 8)
+							{
+								var oldKey:String = _pixelCacheKeys.shift();
+								var oldBmp:BitmapData = _pixelCache.get(oldKey);
+								_pixelCache.remove(oldKey);
+								if (oldBmp != null) oldBmp.dispose();
+							}
+							_pixelCache.set(key, cached);
+							_pixelCacheKeys.push(key);
+						}
 					}
+					if (cached != null)
+						return cached.getPixel32(x, y);
 				}
-				#end
 			}
 			return FlxColor.BLACK;
 		});
@@ -1761,6 +1793,9 @@ class FunkinLua {
 			foldersToCheck.push(Paths.mods(mod + '/shaders/'));
 		foldersToCheck.push(Paths.mods('shaders/'));
 		#end
+		
+		if (Paths.currentLevel != null && Paths.currentLevel != 'shared')
+			foldersToCheck.push(Paths.getFolderPath('shaders/', Paths.currentLevel));
 		foldersToCheck.push(Paths.getSharedPath('shaders/'));
 
 		for (folder in foldersToCheck)

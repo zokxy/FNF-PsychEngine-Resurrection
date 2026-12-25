@@ -265,7 +265,10 @@ class Alphabet extends FlxSpriteGroup
 
 		var invScaleX:Float = scale.x != 0 ? (1.0 / scale.x) : 1.0;
 		for (letter in letters)
-			letter.rowWidth = rowData[letter.row] * invScaleX;
+		{
+			var rw:Null<Float> = rowData[letter.row];
+			letter.rowWidth = (rw != null ? rw : 0) * invScaleX;
+		}
 
 		if (letters.length > 0) rows++;
 	}
@@ -420,16 +423,19 @@ class AlphaCharacter extends FlxSprite
 
 	private function set_image(name:String)
 	{
+		var loaded = Paths.getSparrowAtlas(name);
+		if (loaded == null) return image;
+
 		if (frames == null)
 		{
 			image = name;
-			frames = Paths.getSparrowAtlas(name);
+			frames = loaded;
 			return name;
 		}
 
 		var lastAnim:String = (animation != null) ? animation.name : null;
 		image = name;
-		frames = Paths.getSparrowAtlas(name);
+		frames = loaded;
 		if (parent != null)
 			this.scale.set(parent.scaleX, parent.scaleY);
 		alignOffset = 0;

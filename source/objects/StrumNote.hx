@@ -39,6 +39,7 @@ class StrumNote extends FlxSprite
 	}
 
 	public var useRGBShader:Bool = true;
+	public var lineScale:Float = 1;
 	public function new(x:Float, y:Float, leData:Int, player:Int) {
 		animation = new PsychAnimationController(this);
 
@@ -119,6 +120,8 @@ class StrumNote extends FlxSprite
 		else
 		{
 			frames = Paths.getSparrowAtlas(texture);
+			if (frames == null)
+				frames = Paths.getSparrowAtlas(Note.defaultNoteSkin);
 			animation.addByPrefix('green', 'arrowUP');
 			animation.addByPrefix('blue', 'arrowDOWN');
 			animation.addByPrefix('purple', 'arrowLEFT');
@@ -147,6 +150,8 @@ class StrumNote extends FlxSprite
 					animation.addByPrefix('confirm', 'right confirm', 24, false);
 			}
 		}
+		if (lineScale != 1)
+			scale.set(scale.x * lineScale, scale.y * lineScale);
 		updateHitbox();
 
 		if(lastAnim != null)

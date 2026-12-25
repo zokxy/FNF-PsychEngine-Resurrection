@@ -475,8 +475,9 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 			if (line != null && line.scrollSpeed != null && line.scrollSpeed > 0 && line.scrollSpeed < minLineSpeed)
 				minLineSpeed = line.scrollSpeed;
 
+		var minEffective:Float = Math.min(minLineSpeed, Note.minMultSpeed);
 		var baseTime:Float = spawnTime * playbackRate;
-		var maxScanTime:Float = (minLineSpeed < 1.0) ? (baseTime / minLineSpeed) : baseTime;
+		var maxScanTime:Float = (minEffective < 1.0) ? (baseTime / minEffective) : baseTime;
 
 		var i:Int = 0;
 		var writeIdx:Int = 0;
@@ -503,7 +504,7 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 			else
 			{
 				unspawnNotes[writeIdx++] = dunceNote;
-				if (diff >= maxScanTime && dunceNote.multSpeed >= 1.0)
+				if (diff >= maxScanTime)
 				{
 					i++;
 					if (writeIdx != i)
@@ -613,7 +614,12 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 			else if (daNote.wasGoodHit && !daNote.hitByOpponent && !daNote.ignoreNote)
 				onOppHit(daNote);
 
-			if (i >= mems.length || mems[i] != daNote) continue;
+			if (i >= mems.length || mems[i] != daNote)
+			{
+				var relocated:Int = mems.indexOf(daNote);
+				if (relocated < 0) continue;
+				i = relocated;
+			}
 			if (!daNote.exists)
 			{
 				i++;
@@ -641,12 +647,18 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 			if (Conductor.songPosition - daNote.strumTime > killDelay)
 			{
 				if (line.isPlayer && !isBot && !daNote.ignoreNote && !endingSong && (daNote.tooLate || !daNote.wasGoodHit))
+				{
 					onMiss(daNote);
+					var relocated:Int = mems.indexOf(daNote);
+					if (relocated < 0) continue;
+					i = relocated;
+				}
 
 				daNote.active = daNote.visible = false;
 				invalidate(daNote);
+				continue;
 			}
-			if (i < mems.length && mems[i] == daNote) i++;
+			i++;
 		}
 	}
 
@@ -752,6 +764,11 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 
 	public function spawnSplash(x:Float = 0, y:Float = 0, ?data:Int = 0, ?note:Note, ?strum:StrumNote, lineScale:Float = 1):Void
 	{
+		var splashData = (note != null && note.hasCustomSplashData()) ? note.noteSplashData : null;
+		if (splashData != null && splashData.disabled) return;
+		var targetAlpha:Float = (splashData != null) ? splashData.a : ClientPrefs.data.splashAlpha;
+		if (targetAlpha <= 0) return;
+
 		var splash = grpNoteSplashes.recycle(NoteSplash);
 		splash.lineScale = lineScale;
 		splash.babyArrow = strum;

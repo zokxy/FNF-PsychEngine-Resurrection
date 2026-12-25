@@ -17,6 +17,7 @@ class MemoryManager
 	public static var gcPausedInGameplay:Bool = false;
 
 	static var _gameplayBaselineBytes:Float = 0;
+	static var _minorBaselineBytes:Float = 0;
 	static var _inGameplaySession:Bool = false;
 	static var _cpuProtectedPrefixes:Array<String> = ['icons/', 'fonts/', 'editors/'];
 	static var _cpuProtectedKeys:Map<String, Bool> = new Map();
@@ -192,6 +193,7 @@ class MemoryManager
 			_inGameplaySession = true;
 			Gc.run(true);
 			_gameplayBaselineBytes = Gc.memInfo64(Gc.MEM_INFO_USAGE);
+			_minorBaselineBytes = _gameplayBaselineBytes;
 		}
 		#if !HXCPP_GC_GENERATIONAL
 		if (!gcPausedInGameplay)
@@ -230,16 +232,17 @@ class MemoryManager
 		#if HXCPP_GC_GENERATIONAL
 		var cap:Float = gameplayMemoryCapMB * 1048576.0;
 		var usage:Float = Gc.memInfo64(Gc.MEM_INFO_USAGE);
-		if (usage - _gameplayBaselineBytes > cap)
+		if (usage - _gameplayBaselineBytes > cap * 1.5)
+		{
+			Gc.run(true);
+			usage = Gc.memInfo64(Gc.MEM_INFO_USAGE);
+			_gameplayBaselineBytes = usage;
+			_minorBaselineBytes = usage;
+		}
+		else if (usage - _minorBaselineBytes > cap)
 		{
 			Gc.run(false);
-			usage = Gc.memInfo64(Gc.MEM_INFO_USAGE);
-			if (usage - _gameplayBaselineBytes > cap * 1.5)
-			{
-				Gc.run(true);
-				usage = Gc.memInfo64(Gc.MEM_INFO_USAGE);
-				_gameplayBaselineBytes = usage;
-			}
+			_minorBaselineBytes = Gc.memInfo64(Gc.MEM_INFO_USAGE);
 		}
 		#else
 		if (!gcPausedInGameplay) return;

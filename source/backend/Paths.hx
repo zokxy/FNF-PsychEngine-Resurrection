@@ -36,8 +36,14 @@ class Paths
 	static var _songPathCache:Map<String, String> = new Map();
 	static var _songPathCacheSize:Int = 0;
 
+	#if target.threaded
+	static var _songPathMutex:Mutex = new Mutex();
+	static var _mainThread:sys.thread.Thread = sys.thread.Thread.current();
+	#end
+
 	#if MODS_ALLOWED
 	static var _modFileIndex:Map<String, String> = new Map();
+	static var _unindexedModRoots:Map<String, Bool> = new Map();
 	static var _modIndexBuilt:Bool = false;
 	static var _indexedModDir:String = null;
 	static var _indexedGlobals:Array<String> = null;
@@ -187,12 +193,14 @@ class Paths
 			for (ch in ps.dadMap) checkForGraphics(ch);
 			for (ch in ps.gfMap) checkForGraphics(ch);
 			for (ch in ps.extraCharacters) checkForGraphics(ch);
+			if (ps.unspawnNotes != null)
+				for (n in ps.unspawnNotes) checkForGraphics(n);
 		}
 
 		var toRemove:Array<String> = [];
 		for (key in currentTrackedAssets.keys())
 		{
-			if (!dumpExclusions.contains(key))
+			if (!dumpExclusions.contains(key) && key.indexOf('/achievements/') == -1)
 			{
 				var graphic:FlxGraphic = currentTrackedAssets.get(key);
 				if (graphic == null || !protectedGfx.exists(graphic))
@@ -273,7 +281,12 @@ class Paths
 		var result:Map<String, String> = null;
 		try
 		{
-			if (FlxG.state != _cachedState)
+			#if target.threaded
+			var isMain:Bool = (sys.thread.Thread.current() == _mainThread);
+			#else
+			var isMain:Bool = true;
+			#end
+			if (isMain && FlxG.state != _cachedState)
 			{
 				_cachedState = FlxG.state;
 				if (_cachedState != null)
@@ -292,6 +305,7 @@ class Paths
 				{
 					var newIndex:Map<String, String> = new Map();
 
+					var unindexedRoots:Map<String, Bool> = new Map();
 					if (FileSystem.exists('mods') && FileSystem.isDirectory('mods'))
 					{
 						var rootEntries:Array<String> = null;
@@ -304,6 +318,8 @@ class Paths
 								var mapKey:String = #if windows entry.toLowerCase() #else entry #end;
 								if (!FileSystem.isDirectory(full))
 									newIndex.set(mapKey, full);
+								else if (Mods.ignoreModFolders == null || !Mods.ignoreModFolders.contains(entry))
+									unindexedRoots.set(mapKey, true);
 							}
 						}
 						if (Mods.ignoreModFolders != null)
@@ -335,6 +351,7 @@ class Paths
 					_modFileIndex = newIndex;
 					_indexedModDir = curDir;
 					_indexedGlobals = globals.copy();
+					_unindexedModRoots = unindexedRoots;
 					_modIndexBuilt = true;
 				}
 				result = _modFileIndex;
@@ -365,8 +382,13 @@ class Paths
 				var hit:String = indexRef.get(norm);
 				if (hit != null) return hit;
 
-				var loose:String = 'mods/' + key;
-				if (FileSystem.exists(loose)) return loose;
+				var slash:Int = norm.indexOf('/');
+				var topDir:String = (slash > 0) ? norm.substr(0, slash) : norm;
+				if (_unindexedModRoots.exists(topDir))
+				{
+					var loose:String = 'mods/' + key;
+					if (FileSystem.exists(loose)) return loose;
+				}
 				return null;
 			}
 		}
@@ -502,15 +524,18 @@ class Paths
 				return cpuCached;
 			}
 		}
-		return cacheBitmap(file, parentFolder, null, allowGPU);
+		return cacheBitmap(file, parentFolder, null, allowGPU, true);
 	}
 
-	public static function cacheBitmap(key:String, ?parentFolder:String = null, ?bitmap:BitmapData, ?allowGPU:Bool = true):FlxGraphic
+	public static function cacheBitmap(key:String, ?parentFolder:String = null, ?bitmap:BitmapData, ?allowGPU:Bool = true, ?isResolvedPath:Bool = false):FlxGraphic
 	{
 		var file:String = key;
-		var isDirectPath:Bool = (#if MODS_ALLOWED FileSystem.exists(key) || #end OpenFlAssets.exists(key, IMAGE));
-		if (!isDirectPath && bitmap == null)
-			file = getPath(key, IMAGE, parentFolder, true);
+		if (!isResolvedPath && bitmap == null)
+		{
+			var isDirectPath:Bool = (#if MODS_ALLOWED FileSystem.exists(key) || #end OpenFlAssets.exists(key, IMAGE));
+			if (!isDirectPath)
+				file = getPath(key, IMAGE, parentFolder, true);
+		}
 
 		var cacheKey:String = file;
 		var existing:FlxGraphic = FlxG.bitmap.get(cacheKey);
@@ -868,14 +893,10 @@ class Paths
 	static public function formatToSongPath(path:String):String
 	{
 		if (path == null) return '';
+		#if target.threaded _songPathMutex.acquire(); #end
 		var cached:String = _songPathCache.get(path);
+		#if target.threaded _songPathMutex.release(); #end
 		if (cached != null) return cached;
-
-		if (_songPathCacheSize > 512)
-		{
-			_songPathCache.clear();
-			_songPathCacheSize = 0;
-		}
 
 		var buf = new StringBuf();
 		for (i in 0...path.length)
@@ -892,8 +913,19 @@ class Paths
 			}
 		}
 		var res:String = buf.toString().trim();
-		_songPathCache.set(path, res);
-		_songPathCacheSize++;
+
+		#if target.threaded _songPathMutex.acquire(); #end
+		if (_songPathCacheSize > 512)
+		{
+			_songPathCache.clear();
+			_songPathCacheSize = 0;
+		}
+		if (!_songPathCache.exists(path))
+		{
+			_songPathCache.set(path, res);
+			_songPathCacheSize++;
+		}
+		#if target.threaded _songPathMutex.release(); #end
 		return res;
 	}
 

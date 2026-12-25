@@ -10,7 +10,7 @@ class PsychCamera extends FlxCamera
 		var wanted = filtersEnabled ? filters : null;
 		var wantedLen:Int = wanted == null ? 0 : wanted.length;
 		var curLen:Int = _appliedFilters == null ? 0 : _appliedFilters.length;
-		var live = flashSprite.filters;
+		@:privateAccess var live = flashSprite.__filters;
 		var liveLen:Int = live == null ? 0 : live.length;
 		var changed:Bool = (wantedLen != curLen) || (liveLen != wantedLen);
 		if (!changed && wantedLen > 0)

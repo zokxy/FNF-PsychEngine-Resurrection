@@ -76,7 +76,7 @@ class AudioSync
 		return songPosition;
 	}
 
-	public function checkVocals(music:FlxSound, voiceTracks:Array<FlxSound>, playbackRate:Float, now:Float, force:Bool = false):Bool
+	public function checkVocals(music:FlxSound, voiceTracks:Array<FlxSound>, playbackRate:Float, now:Float, force:Bool = false, restartStopped:Bool = false):Bool
 	{
 		if (voiceTracks == null || voiceTracks.length == 0)
 			return false;
@@ -90,7 +90,11 @@ class AudioSync
 		{
 			if (track != null && track.length > 0 && musicTime < track.length - 50)
 			{
-				if (force || (track.playing && Math.abs(track.time - musicTime) > vocalsDriftMs))
+				var shouldSync:Bool = track.playing
+					? (force || Math.abs(track.time - musicTime) > vocalsDriftMs)
+					: restartStopped;
+
+				if (shouldSync)
 				{
 					syncTrack(track, musicTime, playbackRate);
 					synced = true;
