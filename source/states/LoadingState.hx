@@ -348,25 +348,30 @@ class LoadingState extends MusicBeatState
 
 	static function _loaded()
 	{
-		mutex.acquire();
-		_loadGeneration++;
-		loaded = 0;
-		loadMax = 0;
-		initialThreadCompleted = true;
-		isIntrusive = false;
-		_dirPrepared = false;
-		for (bmp in requestedBitmaps)
-			if (bmp != null) bmp.dispose();
-		requestedBitmaps.clear();
-		for (snd in requestedSounds)
-			if (snd != null) MemoryManager.disposeSound(snd);
-		requestedSounds.clear();
-		reusedAssets.resize(0);
-		mutex.release();
+	    mutex.acquire();
+	    _loadGeneration++;
+	    loaded = 0;
+	    loadMax = 0;
+	    initialThreadCompleted = true;
+	    isIntrusive = false;
+	    _dirPrepared = false;
+	    for (bmp in requestedBitmaps)
+	        if (bmp != null) bmp.dispose();
+	    requestedBitmaps.clear();
+	    for (snd in requestedSounds)
+	        if (snd != null) MemoryManager.disposeSound(snd);
+	    requestedSounds.clear();
+	    reusedAssets.resize(0);
+	    if (threadPool != null)
+	    {
+	        var pool:FixedThreadPool = threadPool;
+	        threadPool = null;
+	        try { pool.shutdown(); }
+	        catch (e:Dynamic) { trace('LoadingState: pool shutdown error: $e'); }
+	    }
+	    mutex.release();
 
-		FlxTransitionableState.skipNextTransIn = true;
-		if (threadPool != null) threadPool.shutdown();
-		threadPool = null;
+	    FlxTransitionableState.skipNextTransIn = true;
 	}
 
 	public static function checkLoaded(maxGpuUploads:Int = 0):Bool
@@ -525,14 +530,18 @@ class LoadingState extends MusicBeatState
 	static var dontPreloadDefaultVoices:Bool = false;
 	static function _startPool()
 	{
-		if (threadPool != null) return;
-		#if MULTITHREADED_LOADING
-		var maxThreads:Int = Std.int(Math.max(1, getCPUThreadsCount() - #if DISCORD_ALLOWED 2 #else 1 #end));
-		var threadCount:Int = maxThreads > 4 ? 4 : maxThreads;
-		#else
-		var threadCount:Int = 1;
-		#end
-		threadPool = new FixedThreadPool(threadCount);
+	    mutex.acquire();
+	    if (threadPool == null)
+	    {
+	        #if MULTITHREADED_LOADING
+	        var maxThreads:Int = Std.int(Math.max(1, getCPUThreadsCount() - #if DISCORD_ALLOWED 2 #else 1 #end));
+	        var threadCount:Int = maxThreads > 4 ? 4 : maxThreads;
+	        #else
+	        var threadCount:Int = 1;
+	        #end
+	        threadPool = new FixedThreadPool(threadCount);
+	    }
+	    mutex.release();
 	}
 
 	public static function prepareToSong()
@@ -851,21 +860,29 @@ class LoadingState extends MusicBeatState
 	}
 
 	static function initThread(func:Void->Dynamic, traceData:String, gen:Int)
-	{
-		threadPool.run(() -> {
-			mutex.acquire();
-			var cancelled:Bool = (gen != _loadGeneration);
-			mutex.release();
-			if (cancelled) return;
+{
+    mutex.acquire();
+    if (gen != _loadGeneration || threadPool == null)
+    {
+        mutex.release();
+        return;
+    }
+    var pool:FixedThreadPool = threadPool;
+    pool.run(() -> {
+        mutex.acquire();
+        var cancelled:Bool = (gen != _loadGeneration);
+        mutex.release();
+        if (cancelled) return;
 
-			try { func(); }
-			catch (e:Dynamic) { trace('ERROR! fail on preloading $traceData: $e'); }
+        try { func(); }
+        catch (e:Dynamic) { trace('ERROR! fail on preloading $traceData: $e'); }
 
-			mutex.acquire();
-			if (gen == _loadGeneration) loaded++;
-			mutex.release();
-		});
-	}
+        mutex.acquire();
+        if (gen == _loadGeneration) loaded++;
+        mutex.release();
+    });
+    mutex.release();
+}
 
 	inline private static function preloadCharacter(char:String, ?prefixVocals:String, isPlayer1:Bool = false)
 	{

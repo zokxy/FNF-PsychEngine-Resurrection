@@ -59,8 +59,9 @@ class ShaderFunctions
 
 	static function resolveParam(obj:String, prop:String):Dynamic
 	{
+		if (prop == null || prop.length == 0) return null;
 		var sh:FlxRuntimeShader = getShader(obj);
-		if (sh == null) return null;
+		if (sh == null || sh.data == null) return null;
 
 		var map = _paramCache.get(sh);
 		if (map == null)
@@ -76,8 +77,8 @@ class ShaderFunctions
 		}
 		if (map.exists(prop)) return map.get(prop);
 		var p:Dynamic = Reflect.field(sh.data, prop);
-		if (p != null && !Std.isOfType(p, ShaderParameter))
-			p = null;
+		// if (p != null && !Std.isOfType(p, ShaderParameter))
+		// 	p = null;
 		map.set(prop, p);
 		return p;
 	}

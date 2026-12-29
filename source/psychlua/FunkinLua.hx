@@ -1072,7 +1072,7 @@ class FunkinLua {
 			{
 				#if (!flash && sys)
 				if (obj.shader != null && Std.isOfType(obj.shader, FlxRuntimeShader))
-					ShaderFunctions.removeFromCache(cast obj.shader);
+				 	ShaderFunctions.removeFromCache(cast obj.shader);
 				#end
 				MusicBeatState.getVariables().remove(tag);
 				obj.destroy();
@@ -1794,8 +1794,8 @@ class FunkinLua {
 		foldersToCheck.push(Paths.mods('shaders/'));
 		#end
 		
-		if (Paths.currentLevel != null && Paths.currentLevel != 'shared')
-			foldersToCheck.push(Paths.getFolderPath('shaders/', Paths.currentLevel));
+		// if (Paths.currentLevel != null && Paths.currentLevel != 'shared')
+		// 	foldersToCheck.push(Paths.getFolderPath('shaders/', Paths.currentLevel));
 		foldersToCheck.push(Paths.getSharedPath('shaders/'));
 
 		for (folder in foldersToCheck)

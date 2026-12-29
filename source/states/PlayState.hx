@@ -2751,7 +2751,7 @@ class PlayState extends MusicBeatState
 		Note.globalRgbShaders = [];
 		Note.clearTiledHoldCache();
 		#if (LUA_ALLOWED && !flash && sys) psychlua.ShaderFunctions.clearCache(); #end
-		#if LUA_ALLOWED psychlua.FunkinLua.clearPixelCache(); #end
+		//#if LUA_ALLOWED psychlua.FunkinLua.clearPixelCache(); #end
 		objects.NoteSplash.PixelSplashShaderRef.clearCache();
 		backend.NoteTypesConfig.clearNoteTypesData();
 

@@ -683,11 +683,51 @@ class Note extends FlxSprite
 			prevNote.nextNote = null;
 		if (nextNote != null && nextNote != this && nextNote.prevNote == this && !nextNote.isSustainNote)
 			nextNote.prevNote = null;
+
+		if (isSustainNote)
+		{
+			var p:Note = parent;
+			if (p != null && p.tail != null && p.tail != _emptyTail)
+			{
+				var anyAlive:Bool = false;
+				for (seg in p.tail)
+				{
+					if (seg != null && seg != this && seg.exists && seg.alive && seg.parent != null)
+					{
+						anyAlive = true;
+						break;
+					}
+				}
+				if (!anyAlive)
+				{
+					p.tail.resize(0);
+					p.tail = _emptyTail;
+					p._meshLeader = null;
+				}
+			}
+			tail = null;
+		}
+		else if (tail != null && tail != _emptyTail)
+		{
+			var anyAlive:Bool = false;
+			for (seg in tail)
+			{
+				if (seg != null && seg.exists && seg.alive && seg.parent != null)
+				{
+					anyAlive = true;
+					break;
+				}
+			}
+			if (!anyAlive)
+			{
+				tail.resize(0);
+				tail = _emptyTail;
+			}
+		}
+
 		prevNote = null;
 		nextNote = null;
 		parent = null;
-		if (tail != null && tail != _emptyTail) tail.resize(0);
-		tail = null;
 		if (_extraData != null)
 		{
 			_extraData.clear();
