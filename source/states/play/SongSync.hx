@@ -106,7 +106,7 @@ class SongSync
 	{
 		if (lineID >= 0 && lineID < lineVoices.length && lineVoices[lineID] != null)
 			return lineVoices[lineID];
-		if (vocals.length > 0 && opponentVocals.length <= 0)
+		if (vocals != null && vocals.length > 0 && (opponentVocals == null || opponentVocals.length <= 0))
 			return vocals;
 		return null;
 	}
@@ -120,13 +120,20 @@ class SongSync
 	public function start(rate:Float, onComplete:Void->Void, startOnTime:Float, paused:Bool):Void
 	{
 		@:privateAccess
+		if (inst == null || inst._sound == null) return;
+		var audioTime:Float = Math.max(0, startOnTime - 500);
+		@:privateAccess
 		FlxG.sound.playMusic(inst._sound, 1, false);
-		#if FLX_PITCH FlxG.sound.music.pitch = rate; #end
 		FlxG.sound.music.onComplete = onComplete;
 		length = FlxG.sound.music.length;
+		if (audioTime > 0)
+			FlxG.sound.music.time = audioTime;
+		#if FLX_PITCH FlxG.sound.music.pitch = rate; #end
 
-		setTime(Math.max(0, startOnTime - 500) + Conductor.offset, rate);
+		for (track in voiceTracks)
+			AudioSync.syncTrack(track, audioTime, rate);
 
+		Conductor.songPosition = audioTime + Conductor.offset;
 		if (paused) pause();
 		audioSync.resetClock(FlxG.sound.music);
 	}
@@ -150,11 +157,14 @@ class SongSync
 
 	public function setTime(time:Float, rate:Float):Void
 	{
-		var audioTime = time - Conductor.offset;
+		var audioTime:Float = Math.max(0, time - Conductor.offset);
 		pause();
 
-		FlxG.sound.music.play(true, audioTime);
-		#if FLX_PITCH FlxG.sound.music.pitch = rate; #end
+		if (FlxG.sound.music != null)
+		{
+			FlxG.sound.music.play(true, audioTime);
+			#if FLX_PITCH FlxG.sound.music.pitch = rate; #end
+		}
 
 		for (track in voiceTracks)
 			AudioSync.syncTrack(track, audioTime, rate);

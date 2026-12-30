@@ -452,6 +452,7 @@ class RainShader extends FlxShader
 		this.uPuddleScaleY.value = [0.0];
 		this.numLights.value = [0];
 		this.uScreenResolution.value = [FlxG.width, FlxG.height];
+		this.uCameraBounds.value=[0.0,0.0,0.0,0.0];
 	}
 
 	public function update(elapsed:Float):Void
@@ -475,10 +476,14 @@ class RainShader extends FlxShader
 		}
 	}*/
 
-	public function updateViewInfo(screenWidth:Float, screenHeight:Float, camera:FlxCamera):Void
+	public function updateViewInfo(screenWidth:Float,screenHeight:Float,camera:FlxCamera):Void
 	{
-		uScreenResolution.value = [screenWidth, screenHeight];
-		uCameraBounds.value = [camera.viewLeft, camera.viewTop, camera.viewRight, camera.viewBottom];
+		uScreenResolution.value[0]=screenWidth;
+		uScreenResolution.value[1]=screenHeight;
+		uCameraBounds.value[0]=camera.viewLeft;
+		uCameraBounds.value[1]=camera.viewTop;
+		uCameraBounds.value[2]=camera.viewRight;
+		uCameraBounds.value[3]=camera.viewBottom;
 	}
   
 	/*override function __createGLProgram(vertexSource:String, fragmentSource:String):GLProgram

@@ -63,7 +63,8 @@ class PauseSubState extends MusicBeatSubstate
 		}
 		catch(e:Dynamic) {}
 		pauseMusic.volume = 0;
-		pauseMusic.play(false, FlxG.random.int(0, Std.int(pauseMusic.length / 2)));
+		if(pauseMusic.length>0)
+			pauseMusic.play(false, FlxG.random.int(0, Std.int(pauseMusic.length/2)));
 
 		FlxG.sound.list.add(pauseMusic);
 
@@ -212,8 +213,13 @@ class PauseSubState extends MusicBeatSubstate
 						curTime += 45000 * elapsed * (controls.UI_LEFT ? -1 : 1);
 					}
 
-					if(curTime >= FlxG.sound.music.length) curTime -= FlxG.sound.music.length;
-					else if(curTime < 0) curTime += FlxG.sound.music.length;
+					var mLen:Float = FlxG.sound.music!=null ? FlxG.sound.music.length : 0;
+					if(mLen>0)
+					{
+						if(curTime>=mLen) curTime-=mLen;
+						else if(curTime<0) curTime+=mLen;
+					}
+					else curTime=0;
 					updateSkipTimeText();
 				}
 		}
@@ -294,8 +300,7 @@ class PauseSubState extends MusicBeatSubstate
 					}
 				case 'End Song':
 					close();
-					PlayState.instance.notes.clear();
-					PlayState.instance.unspawnNotes = [];
+					PlayState.instance.clearNotesBefore(Math.POSITIVE_INFINITY);
 					PlayState.instance.finishSong(true);
 				case 'Toggle Botplay':
 					PlayState.instance.cpuControlled = !PlayState.instance.cpuControlled;
@@ -305,7 +310,8 @@ class PauseSubState extends MusicBeatSubstate
 					PlayState.instance.botplaySine = 0;
 				case 'Options':
 					PlayState.instance.paused = true; // For lua
-					PlayState.instance.vocals.volume = 0;
+					if(PlayState.instance.songSync!=null) PlayState.instance.songSync.muteAndPause();
+					else PlayState.instance.vocals.volume = 0;
 					PlayState.instance.canResync = false;
 					MusicBeatState.switchState(new OptionsState());
 					if(ClientPrefs.data.pauseMusic != 'None')
@@ -349,9 +355,13 @@ class PauseSubState extends MusicBeatSubstate
 
 	public static function restartSong(noTrans:Bool = false)
 	{
-		PlayState.instance.paused = true; // For lua
-		FlxG.sound.music.volume = 0;
-		PlayState.instance.vocals.volume = 0;
+		PlayState.instance.paused = true; //for lua
+		if(PlayState.instance.songSync!=null) PlayState.instance.songSync.muteAndPause();
+		else
+		{
+			if(FlxG.sound.music!=null) FlxG.sound.music.volume = 0;
+			if(PlayState.instance.vocals!=null) PlayState.instance.vocals.volume = 0;
+		}
 
 		if(noTrans)
 		{
@@ -363,7 +373,13 @@ class PauseSubState extends MusicBeatSubstate
 
 	override function destroy()
 	{
-		pauseMusic.destroy();
+		if(pauseMusic!=null)
+		{
+			pauseMusic.stop();
+			FlxG.sound.list.remove(pauseMusic, true);
+			pauseMusic.destroy();
+			pauseMusic = null;
+		}
 		super.destroy();
 	}
 
@@ -431,5 +447,8 @@ class PauseSubState extends MusicBeatSubstate
 	}
 
 	function updateSkipTimeText()
-		skipTimeText.text = FlxStringUtil.formatTime(Math.max(0, Math.floor(curTime / 1000)), false) + ' / ' + FlxStringUtil.formatTime(Math.max(0, Math.floor(FlxG.sound.music.length / 1000)), false);
+	{
+		var len:Float = FlxG.sound.music!=null ? FlxG.sound.music.length : 0;
+		skipTimeText.text = FlxStringUtil.formatTime(Math.max(0, Math.floor(curTime/1000)), false)+' / '+FlxStringUtil.formatTime(Math.max(0, Math.floor(len/1000)), false);
+	}
 }

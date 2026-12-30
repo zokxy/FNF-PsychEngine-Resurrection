@@ -195,6 +195,7 @@ class MusicBeatState extends FlxState
 	private function updateCurStep():Void
 	{
 		var lastChange = Conductor.getBPMFromSeconds(Conductor.songPosition);
+		if (lastChange.stepCrochet <= 0) return;
 
 		var shit = ((Conductor.songPosition - ClientPrefs.data.noteOffset) - lastChange.songTime) / lastChange.stepCrochet;
 		curDecStep = lastChange.stepTime + shit;
@@ -352,6 +353,7 @@ class MusicBeatState extends FlxState
 			{
 				var snd:flixel.sound.FlxSound = cast val;
 				snd.stop();
+				FlxG.sound.list.remove(snd, true);
 				snd.destroy();
 			}
 		}

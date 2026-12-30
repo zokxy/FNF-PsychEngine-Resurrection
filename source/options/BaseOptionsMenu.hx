@@ -69,6 +69,11 @@ class BaseOptionsMenu extends MusicBeatSubstate
 		descText.borderSize = 2.4;
 		add(descText);
 
+		bg.active=false;
+		descBox.active=false;
+		titleText.active=false;
+		descText.active=false;
+
 		for (i in 0...optionsArray.length)
 		{
 			var optionText:Alphabet = new Alphabet(220, 260, optionsArray[i].name, false);
@@ -241,10 +246,8 @@ class BaseOptionsMenu extends MusicBeatSubstate
 								{
 									case INT:
 										curOption.setValue(Math.round(holdValue));
-									
-									case PERCENT:
-										curOption.setValue(FlxMath.roundDecimal(holdValue, curOption.decimals));
-
+									case FLOAT,PERCENT:
+										curOption.setValue(FlxMath.roundDecimal(holdValue,curOption.decimals));
 									default:
 								}
 								updateTextFrom(curOption);
@@ -277,7 +280,7 @@ class BaseOptionsMenu extends MusicBeatSubstate
 				else
 				{
 					leOption.setValue(!Controls.instance.controllerMode ? leOption.defaultKeys.keyboard : leOption.defaultKeys.gamepad);
-					updateBind(leOption);
+					updateBind(null,leOption);
 				}
 				leOption.change();
 				FlxG.sound.play(Paths.sound('cancelMenu'));
@@ -429,6 +432,7 @@ class BaseOptionsMenu extends MusicBeatSubstate
 
 		var gamepad:FlxGamepad = FlxG.gamepads.firstActive;
 		var model:FlxGamepadModel = gamepad != null ? gamepad.detectedModel : UNKNOWN;
+		if(alpha.letters==null || alpha.letters.length==0) return;
 		var letter = alpha.letters[0];
 		if(model == PS4)
 		{
@@ -446,22 +450,40 @@ class BaseOptionsMenu extends MusicBeatSubstate
 
 	function closeBinding()
 	{
-		bindingKey = false;
-		bindingBlack.destroy();
-		remove(bindingBlack);
-
-		bindingText.destroy();
-		remove(bindingText);
-
-		bindingText2.destroy();
-		remove(bindingText2);
+		bindingKey=false;
+		if(bindingBlack!=null)
+		{
+			FlxTween.cancelTweensOf(bindingBlack);
+			remove(bindingBlack,true);
+			bindingBlack.destroy();
+			bindingBlack=null;
+		}
+		if(bindingText!=null)
+		{
+			remove(bindingText,true);
+			bindingText.destroy();
+			bindingText=null;
+		}
+		if(bindingText2!=null)
+		{
+			remove(bindingText2,true);
+			bindingText2.destroy();
+			bindingText2=null;
+		}
 		ClientPrefs.toggleVolumeKeys(true);
+	}
+
+	override function destroy()
+	{
+		if(bindingKey) ClientPrefs.toggleVolumeKeys(true);//restore vol keys on sudden exit
+		if(bindingBlack!=null) FlxTween.cancelTweensOf(bindingBlack);
+		super.destroy();
 	}
 
 	function updateTextFrom(option:Option) {
 		if(option.type == KEYBIND)
 		{
-			updateBind(option);
+			updateBind(null,option);
 			return;
 		}
 

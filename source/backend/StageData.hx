@@ -64,7 +64,7 @@ class StageData {
 	public static var forceNextDirectory:String = null;
 	public static function loadDirectory(SONG:SwagSong) {
 		var stage:String = '';
-		if(SONG.stage != null)
+		if(SONG!=null && SONG.stage!=null)
 			stage = SONG.stage;
 		else if(Song.loadedSongName != null)
 			stage = vanillaSongStage(Paths.formatToSongPath(Song.loadedSongName));
@@ -118,9 +118,9 @@ class StageData {
 	public static function addObjectsToState(objectList:Array<Dynamic>, gf:FlxSprite, dad:FlxSprite, boyfriend:FlxSprite, ?group:Dynamic = null, ?ignoreFilters:Bool = false)
 	{
 		var addedObjects:Map<String, FlxSprite> = [];
-		for (num => data in objectList)
+		for(num=>data in objectList)
 		{
-			if (addedObjects.exists(data)) continue;
+			if(data==null || (data.name!=null && addedObjects.exists(data.name))) continue;
 
 			switch(data.type)
 			{
@@ -216,10 +216,14 @@ class StageData {
 
 	public static function validateVisibility(filters:LoadFilters)
 	{
-		if((filters & STORY_MODE) == STORY_MODE)
+		if((filters&STORY_MODE)==STORY_MODE)
+		{
 			if(!PlayState.isStoryMode) return false;
-		else if((filters & FREEPLAY) == FREEPLAY)
+		}
+		else if((filters&FREEPLAY)==FREEPLAY)
+		{
 			if(PlayState.isStoryMode) return false;
+		}
 
 		return ((ClientPrefs.data.lowQuality && (filters & LOW_QUALITY) == LOW_QUALITY) ||
 			(!ClientPrefs.data.lowQuality && (filters & HIGH_QUALITY) == HIGH_QUALITY));

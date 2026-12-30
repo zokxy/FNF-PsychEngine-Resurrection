@@ -19,7 +19,7 @@ class ExtraFunctions
 		Lua_helper.add_callback(lua, "keyboardReleased", function(name:String) return Reflect.getProperty(FlxG.keys.justReleased, name));
 
 		Lua_helper.add_callback(lua, "anyGamepadJustPressed", function(name:String) return FlxG.gamepads.anyJustPressed(name));
-		Lua_helper.add_callback(lua, "anyGamepadPressed", function(name:String) FlxG.gamepads.anyPressed(name));
+		Lua_helper.add_callback(lua, "anyGamepadPressed", function(name:String) return FlxG.gamepads.anyPressed(name));
 		Lua_helper.add_callback(lua, "anyGamepadReleased", function(name:String) return FlxG.gamepads.anyJustReleased(name));
 
 		Lua_helper.add_callback(lua, "gamepadAnalogX", function(id:Int, ?leftStick:Bool = true)
@@ -199,7 +199,7 @@ class ExtraFunctions
 		Lua_helper.add_callback(lua, "directoryFileList", function(folder:String) {
 			var list:Array<String> = [];
 			#if sys
-			if(FileSystem.exists(folder)) {
+			if(folder!=null && FileSystem.exists(folder) && FileSystem.isDirectory(folder)) {
 				for (folder in FileSystem.readDirectory(folder)) {
 					if (!list.contains(folder)) {
 						list.push(folder);
@@ -212,36 +212,37 @@ class ExtraFunctions
 
 		// String tools
 		Lua_helper.add_callback(lua, "stringStartsWith", function(str:String, start:String) {
-			return str.startsWith(start);
+		return str!=null && start!=null && str.startsWith(start);
 		});
 		Lua_helper.add_callback(lua, "stringEndsWith", function(str:String, end:String) {
-			return str.endsWith(end);
+			return str!=null && end!=null && str.endsWith(end);
 		});
 		Lua_helper.add_callback(lua, "stringSplit", function(str:String, split:String) {
-			return str.split(split);
+			return (str!=null && split!=null) ? str.split(split) : [];
 		});
 		Lua_helper.add_callback(lua, "stringTrim", function(str:String) {
-			return str.trim();
+			return str!=null ? str.trim() : '';
 		});
 
-		// Randomization
 		Lua_helper.add_callback(lua, "getRandomInt", function(min:Int, max:Int = FlxMath.MAX_VALUE_INT, exclude:String = '') {
+			if(exclude==null || exclude=='') return FlxG.random.int(min, max);
 			var excludeArray:Array<String> = exclude.split(',');
 			var toExclude:Array<Int> = [];
-			for (i in 0...excludeArray.length)
+			for(i in 0...excludeArray.length)
 			{
-				if (exclude == '') break;
-				toExclude.push(Std.parseInt(excludeArray[i].trim()));
+				var v:Null<Int> = Std.parseInt(excludeArray[i].trim());
+				if(v!=null) toExclude.push(v);
 			}
 			return FlxG.random.int(min, max, toExclude);
 		});
 		Lua_helper.add_callback(lua, "getRandomFloat", function(min:Float, max:Float = 1, exclude:String = '') {
+			if(exclude==null || exclude=='') return FlxG.random.float(min, max);
 			var excludeArray:Array<String> = exclude.split(',');
 			var toExclude:Array<Float> = [];
-			for (i in 0...excludeArray.length)
+			for(i in 0...excludeArray.length)
 			{
-				if (exclude == '') break;
-				toExclude.push(Std.parseFloat(excludeArray[i].trim()));
+				var v:Float = Std.parseFloat(excludeArray[i].trim());
+				if(!Math.isNaN(v)) toExclude.push(v);
 			}
 			return FlxG.random.float(min, max, toExclude);
 		});

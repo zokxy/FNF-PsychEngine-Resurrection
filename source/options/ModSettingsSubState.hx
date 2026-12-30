@@ -92,7 +92,7 @@ class ModSettingsSubState extends BaseOptionsMenu
 						}
 				}
 
-				if(option.type != KEYBIND)
+				if(newOption.type!=KEYBIND)
 				{
 					if(option.format != null) newOption.displayFormat = option.format;
 					if(option.min != null) newOption.minValue = option.min;
@@ -118,8 +118,8 @@ class ModSettingsSubState extends BaseOptionsMenu
 					switch(newOption.type)
 					{
 						case STRING:
-							var num:Int = newOption.options.indexOf(myValue);
-							if(num > -1) newOption.curOption = num;
+							var num:Int=newOption.options!=null ? newOption.options.indexOf(myValue) : -1;
+							if(num>-1) newOption.curOption=num;
 
 						default:
 					}
@@ -153,6 +153,7 @@ class ModSettingsSubState extends BaseOptionsMenu
 
 	private function convertType(str:String):OptionType
 	{
+		if(str==null) return BOOL;
 		switch(str.toLowerCase().trim())
 		{
 			case 'bool':
@@ -184,8 +185,11 @@ class ModSettingsSubState extends BaseOptionsMenu
 
 	override public function close()
 	{
-		FlxG.save.data.modSettings.set(folder, save);
-		FlxG.save.flush();
+		if(!_crashed && FlxG.save.data.modSettings!=null)
+		{
+			FlxG.save.data.modSettings.set(folder,save);
+			FlxG.save.flush();
+		}
 		super.close();
 	}
 }

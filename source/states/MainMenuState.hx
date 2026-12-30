@@ -368,6 +368,8 @@ class MainMenuState extends MusicBeatState
 							CoolUtil.browserLoad('https://ninja-muffin24.itch.io/funkin');
 							selectedSomethin = false;
 							item.visible = true;
+							FlxFlicker.stopFlickering(magenta);
+							magenta.visible=false;
 							for (memb in menuItems)
 							{
 								FlxTween.cancelTweensOf(memb);
@@ -376,6 +378,8 @@ class MainMenuState extends MusicBeatState
 						default:
 							selectedSomethin = false;
 							item.visible = true;
+							FlxFlicker.stopFlickering(magenta);
+							magenta.visible=false;
 							for (memb in menuItems)
 							{
 								FlxTween.cancelTweensOf(memb);
@@ -422,10 +426,13 @@ class MainMenuState extends MusicBeatState
 		curSelected = FlxMath.wrap(curSelected + change, 0, optionShit.length - 1);
 		if (playSound) FlxG.sound.play(Paths.sound('scrollMenu'));
 
-		for (item in menuItems)
+		for(item in menuItems)
 		{
-			item.animation.play('idle');
-			item.centerOffsets();
+			if(item.animation.curAnim==null || item.animation.curAnim.name!='idle')
+			{
+				item.animation.play('idle');
+				item.centerOffsets();
+			}
 		}
 
 		var selectedItem:FlxSprite = switch (curColumn)

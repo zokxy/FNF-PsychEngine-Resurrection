@@ -76,8 +76,7 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 		for(i in optionsArray)
 		{
 			var opt:GameplayOption = i;
-			if (opt.name == name)
-				return opt;
+			if(opt._name==name || opt.name==name) return opt;
 		}
 		return null;
 	}
@@ -86,8 +85,11 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 	{
 		super();
 		
-		var bg:FlxSprite = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, FlxColor.BLACK);
-		bg.alpha = 0.6;
+		var bg=new FlxSprite().makeGraphic(1,1,FlxColor.BLACK);
+		bg.scale.set(FlxG.width,FlxG.height);
+		bg.updateHitbox();
+		bg.alpha=0.6;
+		bg.active=false;
 		add(bg);
 
 		// avoids lagspikes while scrolling through menus!
@@ -216,7 +218,7 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 									curOption.curOption = num;
 									curOption.setValue(curOption.options[num]); //lol
 									
-									if (curOption.name == "Scroll Type")
+									if(curOption._name=="Scroll Type")
 									{
 										var oOption:GameplayOption = getOptionByName("Scroll Speed");
 										if (oOption != null)
@@ -252,9 +254,11 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 								case INT:
 									curOption.setValue(Math.round(holdValue));
 								
-								case FLOAT, PERCENT:
-									var blah:Float = Math.max(curOption.minValue, Math.min(curOption.maxValue, holdValue + curOption.changeValue - (holdValue % curOption.changeValue)));
-									curOption.setValue(FlxMath.roundDecimal(blah, curOption.decimals));
+								case FLOAT,PERCENT:
+									var step:Float=curOption.changeValue;
+									var val:Float=step>0 ? Math.round(holdValue/step)*step : holdValue;
+									val=Math.max(curOption.minValue,Math.min(curOption.maxValue,val));
+									curOption.setValue(FlxMath.roundDecimal(val,curOption.decimals));
 
 								default:
 							}
@@ -284,7 +288,7 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 						updateTextFrom(leOption);
 					}
 
-					if(leOption.name == 'Scroll Speed')
+					if(leOption._name=='Scroll Speed')
 					{
 						leOption.displayFormat = "%vX";
 						leOption.maxValue = 3;
@@ -296,6 +300,7 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 					leOption.change();
 				}
 				FlxG.sound.play(Paths.sound('cancelMenu'));
+				return;
 				reloadCheckboxes();
 			}
 		}
@@ -437,7 +442,7 @@ class GameplayOption
 	public function setChild(child:Alphabet)
 		this.child = child;
 
-	var _name:String = null;
+	public var _name:String=null;
 	var _text:String = null;
 	private function get_text()
 		return _text;

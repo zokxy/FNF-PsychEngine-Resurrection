@@ -85,8 +85,8 @@ class LoadingState extends MusicBeatState
 	var loadingText:FlxText;
 	var _lastDotStep:Int = -1;
 
-	var timePassed:Float;
-	var shakeFl:Float;
+	var timePassed:Float = 0;
+	var shakeFl:Float = 0;
 	var shakeMult:Float = 0;
 
 	var isSpinning:Bool = false;
@@ -318,6 +318,8 @@ class LoadingState extends MusicBeatState
 			_pessyTimer.cancel();
 			_pessyTimer = null;
 		}
+		if (pessy != null)
+			FlxTween.cancelTweensOf(pessy);
 		#end
 		#if HSCRIPT_ALLOWED
 		if (hscript != null)
@@ -612,8 +614,9 @@ class LoadingState extends MusicBeatState
 		var runAsync:Bool = #if (SHOW_LOADING_SCREEN && MULTITHREADED_LOADING) ClientPrefs.data.loadingScreen #else false #end;
 
 		new Future<Bool>(() -> {
-			if (song.stage == null || song.stage.length < 1)
-				song.stage = StageData.vanillaSongStage(folder);
+			try{
+				if(song.stage==null || song.stage.length<1)
+					song.stage=StageData.vanillaSongStage(folder);
 
 			var stageData:StageFile = StageData.getStageFile(song.stage);
 			var isPixel:Bool = false;
@@ -756,6 +759,12 @@ class LoadingState extends MusicBeatState
 						completedThread();
 					});
 				}
+			}
+			}catch(e:Dynamic){
+				trace('LoadingState: prepareToSong error: $e');
+				mutex.acquire();
+				if(gen==_loadGeneration) initialThreadCompleted=true;
+				mutex.release();
 			}
 			return true;
 		}, runAsync)

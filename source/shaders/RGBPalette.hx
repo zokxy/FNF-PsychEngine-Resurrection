@@ -150,7 +150,7 @@ class RGBShaderReference
 			parent.g = _original.g;
 			parent.b = _original.b;
 			parent.mult = _original.mult;
-			_owner.shader = parent.shader;
+			if(enabled) _owner.shader=parent.shader; //dont on pls
 			//trace('created new shader');
 		}
 	}

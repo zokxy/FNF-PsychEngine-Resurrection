@@ -34,7 +34,9 @@ class ResetScoreSubState extends MusicBeatSubstate
 		}
 		name += ' (' + Difficulty.getString(difficulty) + ')?';
 
-		bg = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, FlxColor.BLACK);
+		bg=new FlxSprite().makeGraphic(1,1,FlxColor.BLACK);
+		bg.scale.set(FlxG.width,FlxG.height);
+		bg.updateHitbox();
 		bg.alpha = 0;
 		bg.scrollFactor.set();
 		add(bg);
@@ -76,14 +78,14 @@ class ResetScoreSubState extends MusicBeatSubstate
 
 	override function update(elapsed:Float)
 	{
-		bg.alpha += elapsed * 1.5;
-		if(bg.alpha > 0.6) bg.alpha = 0.6;
+		if(bg.alpha<0.6) bg.alpha=Math.min(0.6,bg.alpha+elapsed*1.5);
 
-		for (i in 0...alphabetArray.length) {
-			var spr = alphabetArray[i];
-			spr.alpha += elapsed * 2.5;
+		for(i in 0...alphabetArray.length)
+		{
+			var spr=alphabetArray[i];
+			if(spr.alpha<1) spr.alpha=Math.min(1,spr.alpha+elapsed*2.5);
 		}
-		if(week == -1) icon.alpha += elapsed * 2.5;
+		if(week==-1 && icon.alpha<1) icon.alpha=Math.min(1,icon.alpha+elapsed*2.5);
 
 		if(controls.UI_LEFT_P || controls.UI_RIGHT_P) {
 			FlxG.sound.play(Paths.sound('scrollMenu'), 1);
@@ -116,6 +118,6 @@ class ResetScoreSubState extends MusicBeatSubstate
 		yesText.scale.set(scales[confirmInt], scales[confirmInt]);
 		noText.alpha = alphas[1 - confirmInt];
 		noText.scale.set(scales[1 - confirmInt], scales[1 - confirmInt]);
-		if(week == -1) icon.animation.curAnim.curFrame = confirmInt;
+		if(week==-1 && icon.animation.curAnim!=null) icon.animation.curAnim.curFrame=confirmInt;
 	}
 }

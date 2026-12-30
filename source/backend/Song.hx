@@ -104,26 +104,27 @@ class Song
 			if(Reflect.hasField(songJson, 'player3')) Reflect.deleteField(songJson, 'player3');
 		}
 
-		if(songJson.events == null)
+		if(songJson.events==null)
 		{
 			songJson.events = [];
-			for (secNum in 0...songJson.notes.length)
+			if(songJson.notes!=null)
 			{
-				var sec:SwagSection = songJson.notes[secNum];
-
-				var i:Int = 0;
-				var notes:Array<Dynamic> = sec.sectionNotes;
-				var len:Int = notes.length;
-				while(i < len)
+				for(secNum in 0...songJson.notes.length)
 				{
-					var note:Array<Dynamic> = notes[i];
-					if(note[1] < 0)
+					var sec:SwagSection = songJson.notes[secNum];
+					if(sec==null || sec.sectionNotes==null) continue;
+					var notes:Array<Dynamic> = sec.sectionNotes;
+					var i:Int = 0;
+					while(i<notes.length)
 					{
-						songJson.events.push([note[0], [[note[2], note[3], note[4]]]]);
-						notes.remove(note);
-						len = notes.length;
+						var note:Array<Dynamic> = notes[i];
+						if(note[1]<0)
+						{
+							songJson.events.push([note[0], [[note[2], note[3], note[4]]]]);
+							notes.splice(i, 1);
+						}
+						else i++;
 					}
-					else i++;
 				}
 			}
 		}
@@ -145,8 +146,11 @@ class Song
 				var gottaHitNote:Bool = (note[1] < 4) ? section.mustHitSection : !section.mustHitSection;
 				note[1] = (note[1] % 4) + (gottaHitNote ? 0 : 4);
 
-				if(!Std.isOfType(note[3], String))
-					note[3] = Note.defaultNoteTypes[note[3]];
+				if(note.length>3 && note[3]!=null && !Std.isOfType(note[3], String))
+				{
+					var idx:Int = Std.int(note[3]);
+					note[3] = (idx>=0 && idx<Note.defaultNoteTypes.length) ? Note.defaultNoteTypes[idx] : '';
+				}
 			}
 		}
 	}
@@ -160,9 +164,9 @@ class Song
 		loadedSongName = folder;
 		chartPath = _lastPath;
 		#if windows
-		chartPath = chartPath.replace('/', '\\');
+		if(chartPath!=null) chartPath = chartPath.replace('/', '\\');
 		#end
-		StageData.loadDirectory(PlayState.SONG);
+		if(PlayState.SONG!=null) StageData.loadDirectory(PlayState.SONG);
 		return PlayState.SONG;
 	}
 

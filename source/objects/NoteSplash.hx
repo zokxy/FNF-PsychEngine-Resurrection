@@ -121,7 +121,8 @@ class NoteSplash extends FlxSprite
 		}
 		else if (Paths.fileExists('$path.json', TEXT))
 		{
-			var parsed:Dynamic = haxe.Json.parse(Paths.getTextFromFile('$path.json'));
+			var parsed:Dynamic = null;
+			try { parsed = haxe.Json.parse(Paths.getTextFromFile('$path.json')); } catch (_:Dynamic) {}
 			if (parsed != null)
 			{
 				var tempConfig:NoteSplashConfig = {
@@ -293,7 +294,8 @@ class NoteSplash extends FlxSprite
 					var colors = config.rgb;
 					if (colors != null)
 					{
-						var arr:Array<FlxColor> = PlayState.isPixelStage ? ClientPrefs.data.arrowRGBPixel[colIdx] : ClientPrefs.data.arrowRGB[colIdx];
+						var rgbList:Array<Array<FlxColor>> = PlayState.isPixelStage ? ClientPrefs.data.arrowRGBPixel : ClientPrefs.data.arrowRGB;
+						var arr:Array<FlxColor> = (rgbList != null && rgbList.length > 0) ? rgbList[colIdx % rgbList.length] : null;
 						sr = 0xFFFF0000;
 						sg = 0xFF00FF00;
 						sb = 0xFF0000FF;
@@ -303,20 +305,19 @@ class NoteSplash extends FlxSprite
 						{
 							if (i > 2) break;
 
+							var fallback:FlxColor = (arr != null && i < arr.length) ? arr[i] : (i == 0 ? 0xFFFF0000 : (i == 1 ? 0xFF00FF00 : 0xFF0000FF));
 							var rgb = colors[i];
 							if (rgb == null)
 							{
-								if (i == 0) sr = arr[0];
-								else if (i == 1) sg = arr[1];
-								else if (i == 2) sb = arr[2];
+								if (i == 0) sr = fallback;
+								else if (i == 1) sg = fallback;
+								else if (i == 2) sb = fallback;
 								continue;
 							}
 
 							var r:Null<Int> = rgb.r;
 							var g:Null<Int> = rgb.g;
 							var b:Null<Int> = rgb.b;
-
-							var fallback:FlxColor = arr[i];
 							if (r == null || Math.isNaN(r) || r < 0) r = fallback.red;
 							if (g == null || Math.isNaN(g) || g < 0) g = fallback.green;
 							if (b == null || Math.isNaN(b) || b < 0) b = fallback.blue;
@@ -342,7 +343,7 @@ class NoteSplash extends FlxSprite
 		if (useRGBShader)
 			rgbShader.setRGBValues(sr, sg, sb, sm, rgbShader.pixelAmount);
 		else
-			rgbShader.shader = null;
+			rgbShader.reset();
 		rgbShader.enabled = useRGBShader;
 
 		offset.set(10, 10);
@@ -502,15 +503,23 @@ class NoteSplash extends FlxSprite
 
 	function set_maxAnims(value:Int)
 	{
-		if (value > 0)
-			noteData = Std.int(FlxMath.wrap(noteData, 0, (value * Note.colArray.length) - 1));
+		if(value>0)
+			noteData=Std.int(FlxMath.wrap(noteData,0,(value*Note.colArray.length)-1));
 		else
-			noteData = 0;
+			noteData=0;
 
-		return maxAnims = value;
+		return maxAnims=value;
+	}
+
+	override public function destroy()
+	{
+		babyArrow=null;
+		if(noteDataMap!=null) noteDataMap.clear();
+		if(rgbShader!=null) rgbShader.reset();
+		rgbShader=null;
+		super.destroy();
 	}
 }
-
 class PixelSplashShaderRef
 {
 	static inline var MAX_CACHED_SHADERS:Int = 32;
@@ -678,6 +687,8 @@ class PixelSplashShaderRef
 			_owner.shader = enabled ? shader : null;
 		return value;
 	}
+
+	
 
 	public function reset():Void
 	{

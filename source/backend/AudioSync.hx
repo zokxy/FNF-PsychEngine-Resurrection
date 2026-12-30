@@ -112,7 +112,7 @@ class AudioSync
 		if (music == null) return 0;
 
 		var savedTime:Float = Math.max(0, music.time);
-		if (!music.playing)
+		if (!music.playing && (music.length <= 0 || savedTime < music.length))
 			music.play(false, savedTime);
 		#if FLX_PITCH
 		music.pitch = playbackRate;

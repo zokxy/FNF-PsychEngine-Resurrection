@@ -94,6 +94,16 @@ class FreeplayState extends MusicBeatState
 		}
 		Mods.loadTopMod();
 
+		if (songs.length < 1)
+		{
+			FlxTransitionableState.skipNextTransIn = true;
+			persistentUpdate = false;
+			MusicBeatState.switchState(new states.ErrorState("NO UNLOCKED SONGS IN FREEPLAY\n\nPress ACCEPT to go to Story Mode.\nPress BACK to return to Main Menu.",
+				function() MusicBeatState.switchState(new states.StoryMenuState()),
+				function() MusicBeatState.switchState(new states.MainMenuState())));
+			return;
+		}
+
 		bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
 		bg.antialiasing = ClientPrefs.data.antialiasing;
 		bg.active = false;
@@ -112,17 +122,9 @@ class FreeplayState extends MusicBeatState
 
 			songText.scaleX = Math.min(1, 980 / songText.width);
 			songText.snapToPosition();
-
-			Mods.currentModDirectory = songs[i].folder;
-			var icon:HealthIcon = new HealthIcon(songs[i].songCharacter);
-			icon.sprTracker = songText;
-			icon.alpha = 0.6;
-
 			songText.visible = songText.active = songText.isMenuItem = false;
-			icon.visible = icon.active = false;
 
-			iconArray.push(icon);
-			add(icon);
+			iconArray.push(null);
 		}
 		WeekData.setDirectoryFromWeek();
 
@@ -261,7 +263,7 @@ class FreeplayState extends MusicBeatState
 
 	override function update(elapsed:Float)
 	{
-		if (WeekData.weeksList.length < 1)
+		if (songs.length < 1)
 			return;
 
 		if (FlxG.sound.music != null && FlxG.sound.music.volume < 0.7)
@@ -557,10 +559,18 @@ class FreeplayState extends MusicBeatState
 
 	public static function destroyFreeplayVocals()
 	{
-		if (vocals != null) vocals.stop();
+		if (vocals != null)
+		{
+			vocals.stop();
+			FlxG.sound.list.remove(vocals, true);
+		}
 		vocals = FlxDestroyUtil.destroy(vocals);
 
-		if (opponentVocals != null) opponentVocals.stop();
+		if (opponentVocals != null)
+		{
+			opponentVocals.stop();
+			FlxG.sound.list.remove(opponentVocals, true);
+		}
 		opponentVocals = FlxDestroyUtil.destroy(opponentVocals);
 	}
 
@@ -604,10 +614,10 @@ class FreeplayState extends MusicBeatState
 		if (_lastSelected >= 0 && _lastSelected < grpSongs.members.length)
 		{
 			grpSongs.members[_lastSelected].alpha = 0.6;
-			iconArray[_lastSelected].alpha = 0.6;
+			if (iconArray[_lastSelected] != null) iconArray[_lastSelected].alpha = 0.6;
 		}
 		grpSongs.members[curSelected].alpha = 1;
-		iconArray[curSelected].alpha = 1;
+		if (iconArray[curSelected] != null) iconArray[curSelected].alpha = 1;
 		_lastSelected = curSelected;
 
 		Mods.currentModDirectory = songs[curSelected].folder;
@@ -621,7 +631,7 @@ class FreeplayState extends MusicBeatState
 		else if (lastDiff > -1)
 			curDifficulty = lastDiff;
 		else if (Difficulty.list.contains(Difficulty.getDefault()))
-			curDifficulty = Math.round(Math.max(0, Difficulty.defaultList.indexOf(Difficulty.getDefault())));
+			curDifficulty = Math.round(Math.max(0, Difficulty.list.indexOf(Difficulty.getDefault())));
 		else
 			curDifficulty = 0;
 
@@ -658,12 +668,13 @@ class FreeplayState extends MusicBeatState
 		for (i in _lastVisibles)
 		{
 			grpSongs.members[i].visible = grpSongs.members[i].active = false;
-			iconArray[i].visible = iconArray[i].active = false;
+			if (iconArray[i] != null) iconArray[i].visible = iconArray[i].active = false;
 		}
 		_lastVisibles.resize(0);
 
 		var min:Int = Std.int(Math.max(0, Math.floor(lerpSelected - _drawDistance)));
 		var max:Int = Std.int(Math.min(songs.length, Math.ceil(lerpSelected + _drawDistance)));
+		var insertPos:Int = members.indexOf(grpSongs) + 1;
 		for (i in min...max)
 		{
 			var item:Alphabet = grpSongs.members[i];
@@ -672,6 +683,18 @@ class FreeplayState extends MusicBeatState
 			item.y = ((item.targetY - lerpSelected) * 1.3 * item.distancePerItem.y) + item.startPosition.y;
 
 			var icon:HealthIcon = iconArray[i];
+			if (icon == null)
+			{
+				var prevMod:String = Mods.currentModDirectory;
+				Mods.currentModDirectory = songs[i].folder;
+				icon = new HealthIcon(songs[i].songCharacter);
+				Mods.currentModDirectory = prevMod;
+				icon.sprTracker = item;
+				icon.setPosition(item.x + item.width + 10, item.y - 30);
+				iconArray[i] = icon;
+				insert(insertPos, icon);
+			}
+			icon.alpha = (i == curSelected) ? 1 : 0.6;
 			icon.visible = icon.active = true;
 			_lastVisibles.push(i);
 		}

@@ -48,6 +48,7 @@ class ControlsSubState extends MusicBeatSubstate
 	static var defaultKey:String = 'Reset to Default Keys';
 
 	var bg:FlxSprite;
+	var grid:FlxBackdrop;
 	var grpDisplay:FlxTypedGroup<Alphabet>;
 	var grpBlacks:FlxTypedGroup<AttachedSprite>;
 	var grpOptions:FlxTypedGroup<Alphabet>;
@@ -78,7 +79,7 @@ class ControlsSubState extends MusicBeatSubstate
 		bg.screenCenter();
 		add(bg);
 
-		var grid:FlxBackdrop = new FlxBackdrop(FlxGridOverlay.createGrid(80, 80, 160, 160, true, 0x33FFFFFF, 0x0));
+		grid=new FlxBackdrop(FlxGridOverlay.createGrid(80,80,160,160,true,0x33FFFFFF,0x0));
 		grid.velocity.set(40, 40);
 		grid.alpha = 0;
 		FlxTween.tween(grid, {alpha: 1}, 0.5, {ease: FlxEase.quadOut});
@@ -221,7 +222,7 @@ class ControlsSubState extends MusicBeatSubstate
 
 	function playstationCheck(alpha:Alphabet)
 	{
-		if(onKeyboardMode) return;
+		if(onKeyboardMode || alpha.letters==null || alpha.letters.length==0) return;
 
 		var gamepad:FlxGamepad = FlxG.gamepads.firstActive;
 		var model:FlxGamepadModel = gamepad != null ? gamepad.detectedModel : UNKNOWN;
@@ -391,18 +392,14 @@ class ControlsSubState extends MusicBeatSubstate
 					else if(FlxG.gamepads.anyJustPressed(RIGHT_TRIGGER)) keyPressed = RIGHT_TRIGGER; //it wasnt working for some reason
 					else
 					{
-						for (i in 0...FlxG.gamepads.numActiveGamepads)
+						for(gamepad in FlxG.gamepads.getActiveGamepads())
 						{
-							var gamepad:FlxGamepad = FlxG.gamepads.getByID(i);
-							if(gamepad != null)
-							{
-								keyPressed = gamepad.firstJustPressedID();
-								keyReleased = gamepad.firstJustReleasedID();
-
-								if(keyPressed == null) keyPressed = NONE;
-								if(keyReleased == null) keyReleased = NONE;
-								if(keyPressed != NONE || keyReleased != NONE) break;
-							}
+							if(gamepad==null) continue;
+							keyPressed=gamepad.firstJustPressedID();
+							keyReleased=gamepad.firstJustReleasedID();
+							if(keyPressed==null) keyPressed=NONE;
+							if(keyReleased==null) keyReleased=NONE;
+							if(keyPressed!=NONE || keyReleased!=NONE) break;
 						}
 					}
 
@@ -458,16 +455,36 @@ class ControlsSubState extends MusicBeatSubstate
 
 	function closeBinding()
 	{
-		binding = false;
-		bindingBlack.destroy();
-		remove(bindingBlack);
-
-		bindingText.destroy();
-		remove(bindingText);
-
-		bindingText2.destroy();
-		remove(bindingText2);
+		binding=false;
+		if(bindingBlack!=null)
+		{
+			FlxTween.cancelTweensOf(bindingBlack);
+			remove(bindingBlack,true);
+			bindingBlack.destroy();
+			bindingBlack=null;
+		}
+		if(bindingText!=null)
+		{
+			remove(bindingText,true);
+			bindingText.destroy();
+			bindingText=null;
+		}
+		if(bindingText2!=null)
+		{
+			remove(bindingText2,true);
+			bindingText2.destroy();
+			bindingText2=null;
+		}
 		ClientPrefs.reloadVolumeKeys();
+	}
+
+	override function destroy()
+	{
+		if(bg!=null) FlxTween.cancelTweensOf(bg);
+		if(grid!=null) FlxTween.cancelTweensOf(grid);
+		if(bindingBlack!=null) FlxTween.cancelTweensOf(bindingBlack);
+		if(binding) ClientPrefs.reloadVolumeKeys();
+		super.destroy();
 	}
 
 	function updateText(?change:Int = 0)

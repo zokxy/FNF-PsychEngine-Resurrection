@@ -56,6 +56,8 @@ class OptionsState extends MusicBeatState
 		bg.screenCenter();
 		add(bg);
 
+		bg.active=false;
+
 		grpOptions = new FlxTypedGroup<Alphabet>();
 		add(grpOptions);
 
@@ -73,7 +75,6 @@ class OptionsState extends MusicBeatState
 		add(selectorRight);
 
 		changeSelection();
-		ClientPrefs.saveSettings();
 
 		super.create();
 	}
@@ -102,7 +103,7 @@ class OptionsState extends MusicBeatState
 			{
 				StageData.loadDirectory(PlayState.SONG);
 				LoadingState.loadAndSwitchState(new PlayState());
-				FlxG.sound.music.volume = 0;
+				if(FlxG.sound.music!=null) FlxG.sound.music.volume=0;
 			}
 			else MusicBeatState.switchState(new MainMenuState());
 		}

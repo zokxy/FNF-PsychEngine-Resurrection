@@ -43,14 +43,12 @@ class Alphabet extends FlxSpriteGroup
 
 	public function setAlignmentFromString(align:String)
 	{
-		switch (align.toLowerCase().trim())
+		if(align==null) align='';
+		switch(align.toLowerCase().trim())
 		{
-			case 'right':
-				alignment = RIGHT;
-			case 'center' | 'centered':
-				alignment = CENTERED;
-			default:
-				alignment = LEFT;
+			case 'right': alignment=RIGHT;
+			case 'center' | 'centered': alignment=CENTERED;
+			default: alignment=LEFT;
 		}
 	}
 
@@ -201,6 +199,7 @@ class Alphabet extends FlxSpriteGroup
 
 	private function createLetters(newText:String)
 	{
+		if(AlphaCharacter.allLetters==null) AlphaCharacter.loadAlphabetData();
 		var consecutiveSpaces:Int = 0;
 		var xPos:Float = 0;
 		var rowData:Array<Float> = [];
@@ -230,6 +229,7 @@ class Alphabet extends FlxSpriteGroup
 					consecutiveSpaces = 0;
 
 					var letter:AlphaCharacter = (_letterPool.length > 0) ? _letterPool.pop() : new AlphaCharacter();
+					if(letter.image!='alphabet') letter.image='alphabet';
 					letter.revive();
 					letter.visible = true;
 					letter.alpha = 1;
@@ -316,15 +316,17 @@ class AlphaCharacter extends FlxSprite
 			var data:Dynamic = Json.parse(Assets.getText(path));
 			#end
 
-			if (data.allowed != null && data.allowed.length > 0)
+			if(data!=null)
 			{
-				for (i in 0...data.allowed.length)
+				if (data.allowed != null && data.allowed.length > 0)
 				{
-					var char:String = data.allowed.charAt(i);
-					if (char == ' ') continue;
-					allLetters.set(char.toLowerCase(), null);
+					for (i in 0...data.allowed.length)
+					{
+						var char:String = data.allowed.charAt(i);
+						if (char == ' ') continue;
+						allLetters.set(char.toLowerCase(), null);
+					}
 				}
-			}
 
 			if (data.characters != null)
 			{
@@ -336,12 +338,13 @@ class AlphaCharacter extends FlxSprite
 					{
 						var normal:Array<Float> = letterData.normal;
 						var bold:Array<Float> = letterData.bold;
-						allLetters.set(character, {anim: letterData.animation,offsets: normal != null && normal.length >= 2 ? normal : null,offsetsBold: bold != null && bold.length >= 2 ? bold : null});
+						allLetters.set(character,{anim:letterData.animation,offsets:normal!=null && normal.length>=2 ? normal : null,offsetsBold:bold!=null && bold.length>=2 ? bold : null});
 					}
 				}
 			}
+			}
 		}
-		catch (e:Dynamic)
+		catch(e:Dynamic)
 		{
 			FlxG.log.error('Error on loading alphabet data: $e');
 		}
@@ -423,6 +426,7 @@ class AlphaCharacter extends FlxSprite
 
 	private function set_image(name:String)
 	{
+		if(name==image && frames!=null) return name;
 		var loaded = Paths.getSparrowAtlas(name);
 		if (loaded == null) return image;
 
@@ -479,5 +483,11 @@ class AlphaCharacter extends FlxSprite
 	{
 		super.updateHitbox();
 		updateLetterOffset();
+	}
+	override function destroy()
+	{
+		parent=null;
+		curLetter=null;
+		super.destroy();
 	}
 }

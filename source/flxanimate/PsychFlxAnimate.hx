@@ -61,7 +61,8 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 
 		anim._loadAtlas(animJson);
 		frames = isXml ? FlxAnimateFrames.fromSparrow(cast myData, img) : FlxAnimateFrames.fromSpriteMap(cast myData, img);
-		origin = anim.curInstance.symbol.transformationPoint;
+		if (anim.curInstance != null && anim.curInstance.symbol != null)
+			origin = anim.curInstance.symbol.transformationPoint;
 		resetFlipBounds();
 	}
 
@@ -113,6 +114,7 @@ class PsychFlxAnimate extends OriginalFlxAnimate
 
 	function _removeBOM(str:String)
 	{
+		if (str == null || str.length == 0) return str;
 		if (str.charCodeAt(0) == 0xFEFF) str = str.substr(1);
 		return str;
 	}

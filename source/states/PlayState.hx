@@ -425,6 +425,7 @@ class PlayState extends MusicBeatState
 		curStage = SONG.stage;
 
 		var stageData:StageFile = StageData.getStageFile(curStage);
+		if (stageData == null) stageData = StageData.dummy();
 		defaultCamZoom = stageData.defaultZoom;
 
 		stageUI = "normal";

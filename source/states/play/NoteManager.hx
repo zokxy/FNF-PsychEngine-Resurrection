@@ -284,7 +284,7 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 		var bpmMap = Conductor.bpmChangeMap;
 		var bpmMapLen:Int = (bpmMap != null) ? bpmMap.length : 0;
 
-		var ghostLookup = new Map<String, Array<Note>>();
+		var ghostLookup = [];
 		var removedNotes = new Map<Note, Bool>();
 
 		for (section in songData.notes)
@@ -325,12 +325,21 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 				var line = strumLines[lineID];
 				var gottaHitNote = line.isPlayer;
 
+				var laneIdx:Int = lineID * totalColumns + noteColumn;
+				while (ghostLookup.length <= laneIdx)
+					ghostLookup.push(null);
+				var laneMap = ghostLookup[laneIdx];
+				if (laneMap == null)
+				{
+					laneMap = new Map<Int, Array<Note>>();
+					ghostLookup[laneIdx] = laneMap;
+				}
+
 				var adjTime:Float = noteTime + ClientPrefs.data.noteOffset;
 				var timeBucket:Int = Math.floor(adjTime);
 				for (off in -1...2)
 				{
-					var bKey = '$lineID:$noteColumn:${timeBucket + off}';
-					var bList = ghostLookup.get(bKey);
+					var bList = laneMap.get(timeBucket + off);
 					if (bList == null) continue;
 					var bi = bList.length - 1;
 					while (bi >= 0)
@@ -355,8 +364,7 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 						bi--;
 					}
 				}
-				var bucketKey = '$lineID:$noteColumn:$timeBucket';
-				var bucket = ghostLookup.get(bucketKey);
+				var bucket = laneMap.get(timeBucket);
 
 				var swagNote = new Note(noteTime, noteColumn, oldNote);
 				swagNote.gfNote = (section.gfSection && gottaHitNote == section.mustHitSection);
@@ -371,7 +379,7 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 				if (bucket == null)
 				{
 					bucket = [];
-					ghostLookup.set(bucketKey, bucket);
+					laneMap.set(timeBucket, bucket);
 				}
 				bucket.push(swagNote);
 
@@ -503,24 +511,33 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 			}
 			else
 			{
-				unspawnNotes[writeIdx++] = dunceNote;
 				if (diff >= maxScanTime)
 				{
-					i++;
-					if (writeIdx != i)
+					if (writeIdx == 0)
 					{
-						while (i < len)
-							unspawnNotes[writeIdx++] = unspawnNotes[i++];
+						if (i > 0) unspawnNotes.splice(0, i);
+						writeIdx = unspawnNotes.length;
 					}
 					else
-						writeIdx = len;
+					{
+						unspawnNotes[writeIdx++] = dunceNote;
+						i++;
+						if (writeIdx != i)
+						{
+							while (i < len)
+								unspawnNotes[writeIdx++] = unspawnNotes[i++];
+						}
+						else
+							writeIdx = len;
+					}
 					break;
 				}
+				unspawnNotes[writeIdx++] = dunceNote;
 			}
 			i++;
 		}
 
-		if (writeIdx != len)
+		if (writeIdx != unspawnNotes.length)
 			unspawnNotes.resize(writeIdx);
 
 		var batchLen:Int = _spawnedBatch.length;
@@ -529,9 +546,9 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 			for (b in 0...batchLen)
 			{
 				var dunceNote = _spawnedBatch[b];
-				notes.insert(0, dunceNote);
-				dunceNote._activeIndex = -1;
-				dunceNote.spawned = true;
+				notes.insert(0,dunceNote);
+				dunceNote._activeIndex=0;
+				dunceNote.spawned=true;
 				onSpawn(dunceNote);
 			}
 			_spawnedBatch.resize(0);
@@ -670,23 +687,24 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 
 	public function clearBefore(time:Float):Void
 	{
-		var i = unspawnNotes.length - 1;
-		while (i >= 0)
+		var writeIdx:Int = 0;
+		for (j in 0...unspawnNotes.length)
 		{
-			var daNote = unspawnNotes[i];
+			var daNote = unspawnNotes[j];
 			if (daNote != null && daNote.strumTime - 350 < time)
 			{
 				daNote.active = false;
 				daNote.visible = false;
 				daNote.ignoreNote = true;
 				daNote.kill();
-				unspawnNotes.splice(i, 1);
 				daNote.destroy();
 			}
-			--i;
+			else
+				unspawnNotes[writeIdx++] = daNote;
 		}
+		unspawnNotes.resize(writeIdx);
 
-		i = notes.members.length - 1;
+		var i = notes.members.length - 1;
 		while (i >= 0)
 		{
 			var daNote = notes.members[i];

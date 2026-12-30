@@ -45,6 +45,7 @@ class FlashingState extends MusicBeatState
 	function confirmSelection(back:Bool):Void
 	{
 		leftState = true;
+		FlxTween.cancelTweensOf(texts);
 		FlxG.mouse.visible = false;
 		FlxTransitionableState.skipNextTransIn = true;
 		FlxTransitionableState.skipNextTransOut = true;

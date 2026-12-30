@@ -41,20 +41,14 @@ class CustomSubstate extends MusicBeatSubstate
 		return false;
 	}
 
-	public static function insertToCustomSubstate(tag:String, ?pos:Int = -1)
+	public static function insertToCustomSubstate(tag:String,?pos:Int=-1)
 	{
-		if(instance != null)
-		{
-			var tagObject:FlxObject = cast (MusicBeatState.getVariables().get(tag), FlxObject);
-
-			if(tagObject != null)
-			{
-				if(pos < 0) instance.add(tagObject);
-				else instance.insert(pos, tagObject);
-				return true;
-			}
-		}
-		return false;
+		if(instance==null) return false;
+		var o:Dynamic=MusicBeatState.getVariables().get(tag);
+		if(!Std.isOfType(o,flixel.FlxBasic)) return false;
+		if(pos<0) instance.add(cast o);
+		else instance.insert(pos,cast o);
+		return true;
 	}
 
 	override function create()
@@ -85,12 +79,15 @@ class CustomSubstate extends MusicBeatSubstate
 
 	override function destroy()
 	{
-		PlayState.instance.callOnScripts('onCustomSubstateDestroy', [name]);
-		instance = null;
-		name = 'unnamed';
-
-		PlayState.instance.setOnHScript('customSubstate', null);
-		PlayState.instance.setOnHScript('customSubstateName', name);
+		var ps=PlayState.instance;
+		if(ps!=null) ps.callOnScripts('onCustomSubstateDestroy',[name]);
+		instance=null;
+		name='unnamed';
+		if(ps!=null)
+		{
+			ps.setOnHScript('customSubstate',null);
+			ps.setOnHScript('customSubstateName',name);
+		}
 		super.destroy();
 	}
 }

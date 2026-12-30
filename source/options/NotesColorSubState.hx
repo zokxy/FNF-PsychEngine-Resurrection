@@ -46,6 +46,7 @@ class NotesColorSubState extends MusicBeatSubstate
 	var controllerPointer:FlxSprite;
 	var _lastControllerMode:Bool = false;
 	var tipTxt:FlxText;
+	var grid:FlxBackdrop;
 
 	public function new() {
 		super();
@@ -61,7 +62,7 @@ class NotesColorSubState extends MusicBeatSubstate
 		bg.antialiasing = ClientPrefs.data.antialiasing;
 		add(bg);
 
-		var grid:FlxBackdrop = new FlxBackdrop(FlxGridOverlay.createGrid(80, 80, 160, 160, true, 0x33FFFFFF, 0x0));
+		grid=new FlxBackdrop(FlxGridOverlay.createGrid(80,80,160,160,true,0x33FFFFFF,0x0));
 		grid.velocity.set(40, 40);
 		grid.alpha = 0;
 		FlxTween.tween(grid, {alpha: 1}, 0.5, {ease: FlxEase.quadOut});
@@ -83,12 +84,18 @@ class NotesColorSubState extends MusicBeatSubstate
 		myNotes = new FlxTypedGroup<StrumNote>();
 		add(myNotes);
 
-		var bg:FlxSprite = new FlxSprite(720).makeGraphic(FlxG.width - 720, FlxG.height, FlxColor.BLACK);
-		bg.alpha = 0.25;
-		add(bg);
-		var bg:FlxSprite = new FlxSprite(750, 160).makeGraphic(FlxG.width - 780, 540, FlxColor.BLACK);
-		bg.alpha = 0.25;
-		add(bg);
+		var bg1=new FlxSprite(720).makeGraphic(1,1,FlxColor.BLACK);
+		bg1.scale.set(FlxG.width-720,FlxG.height);
+		bg1.updateHitbox();
+		bg1.alpha=0.25;
+		bg1.active=false;
+		add(bg1);
+		var bg2=new FlxSprite(750,160).makeGraphic(1,1,FlxColor.BLACK);
+		bg2.scale.set(FlxG.width-780,540);
+		bg2.updateHitbox();
+		bg2.alpha=0.25;
+		bg2.active=false;
+		add(bg2);
 		
 		var text:Alphabet = new Alphabet(50, 86, 'CTRL', false);
 		text.alignment = CENTERED;
@@ -129,14 +136,10 @@ class NotesColorSubState extends MusicBeatSubstate
 
 		var txtX = 980;
 		var txtY = 90;
-		alphabetR = makeColorAlphabet(txtX - 100, txtY);
-		add(alphabetR);
-		alphabetG = makeColorAlphabet(txtX, txtY);
-		add(alphabetG);
-		alphabetB = makeColorAlphabet(txtX + 100, txtY);
-		add(alphabetB);
-		alphabetHex = makeColorAlphabet(txtX, txtY - 55);
-		add(alphabetHex);
+		alphabetR=makeColorAlphabet(txtX-100,txtY);
+		alphabetG=makeColorAlphabet(txtX,txtY);
+		alphabetB=makeColorAlphabet(txtX+100,txtY);
+		alphabetHex=makeColorAlphabet(txtX,txtY-55);
 		hexTypeLine = new FlxSprite(0, 20).makeGraphic(5, 62, FlxColor.WHITE);
 		hexTypeLine.visible = false;
 		add(hexTypeLine);
@@ -347,7 +350,8 @@ class NotesColorSubState extends MusicBeatSubstate
 			pasteButton.alpha = 1;
 			if(generalPressed)
 			{
-				var formattedText = Clipboard.text.trim().toUpperCase().replace('#', '').replace('0x', '');
+				var raw=Clipboard.text;
+				var formattedText=raw!=null ? raw.trim().toUpperCase().replace('#','').replace('0X','') : '';
 				var newColor:Null<FlxColor> = FlxColor.fromString('#' + formattedText);
 				//trace('#${Clipboard.text.trim().toUpperCase()}');
 				if(newColor != null && formattedText.length == 6)
@@ -454,15 +458,16 @@ class NotesColorSubState extends MusicBeatSubstate
 						setShaderColor(FlxColor.fromHSB(_storedColor.hue, _storedColor.saturation, newBrightness));
 					updateColors(_storedColor);
 				}
-				else if (holdingOnObj == colorWheel)
+				else if(holdingOnObj==colorWheel)
 				{
-					var center:FlxPoint = new FlxPoint(colorWheel.x + colorWheel.width/2, colorWheel.y + colorWheel.height/2);
-					var mouse:FlxPoint = pointerFlxPoint();
-					var hue:Float = FlxMath.wrap(FlxMath.wrap(Std.int(mouse.degreesTo(center)), 0, 360) - 90, 0, 360);
-					var sat:Float = FlxMath.bound(mouse.dist(center) / colorWheel.width*2, 0, 1);
-					//trace('$hue, $sat');
-					if(sat != 0) setShaderColor(FlxColor.fromHSB(hue, sat, _storedColor.brightness));
-					else setShaderColor(FlxColor.fromRGBFloat(_storedColor.brightness, _storedColor.brightness, _storedColor.brightness));
+					var center=FlxPoint.get(colorWheel.x+colorWheel.width/2,colorWheel.y+colorWheel.height/2);
+					var mouse=pointerFlxPoint();
+					var hue:Float=FlxMath.wrap(FlxMath.wrap(Std.int(mouse.degreesTo(center)),0,360)-90,0,360);
+					var sat:Float=FlxMath.bound(mouse.dist(center)/colorWheel.width*2,0,1);
+					center.put();
+					mouse.put();
+					if(sat!=0) setShaderColor(FlxColor.fromHSB(hue,sat,_storedColor.brightness));
+					else setShaderColor(FlxColor.fromRGBFloat(_storedColor.brightness,_storedColor.brightness,_storedColor.brightness));
 					updateColors();
 				}
 			} 
@@ -518,6 +523,7 @@ class NotesColorSubState extends MusicBeatSubstate
 
 	function centerHexTypeLine()
 	{
+		if(alphabetHex.letters.length==0) return;
 		//trace(hexTypeNum);
 		if(hexTypeNum > 0)
 		{
@@ -577,8 +583,9 @@ class NotesColorSubState extends MusicBeatSubstate
 	var bigNote:Note;
 	public function spawnNotes()
 	{
-		dataArray = !onPixel ? ClientPrefs.data.arrowRGB : ClientPrefs.data.arrowRGBPixel;
-		if (onPixel) PlayState.stageUI = "pixel";
+		var prevUI=PlayState.stageUI;
+		dataArray=!onPixel ? ClientPrefs.data.arrowRGB : ClientPrefs.data.arrowRGBPixel;
+		PlayState.stageUI=onPixel ? "pixel" : "normal";
 
 		// clear groups
 		modeNotes.forEachAlive(function(note:FlxSprite) {
@@ -653,7 +660,7 @@ class NotesColorSubState extends MusicBeatSubstate
 		}
 		insert(members.indexOf(myNotes) + 1, bigNote);
 		_storedColor = getShaderColor();
-		PlayState.stageUI = "normal";
+		PlayState.stageUI=prevUI;
 	}
 
 	function updateNotes(?instant:Bool = false)
@@ -710,7 +717,9 @@ class NotesColorSubState extends MusicBeatSubstate
 
 	override function destroy()
 	{
-		Note.globalRgbShaders = [];
+		if(grid!=null) FlxTween.cancelTweensOf(grid);
+		FlxG.mouse.visible=false;
+		Note.globalRgbShaders=[];
 		super.destroy();
 	}
 }

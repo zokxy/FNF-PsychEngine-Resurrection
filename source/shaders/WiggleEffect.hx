@@ -22,44 +22,48 @@ class WiggleEffect
 
 	public function new():Void
 	{
-		shader.uTime.value = [0];
+		shader.uTime.value=[0];
+		shader.effectType.value=[0];
+		shader.uSpeed.value=[0];
+		shader.uFrequency.value=[0];
+		shader.uWaveAmplitude.value=[0];
 	}
 
 	public function update(elapsed:Float):Void
 	{
-		shader.uTime.value[0] += elapsed;
+		shader.uTime.value[0]+=elapsed;
 	}
 
 	public function setValue(value:Float):Void
 	{
-		shader.uTime.value[0] = value;
+		shader.uTime.value[0]=value;
 	}
 
 	function set_effectType(v:WiggleEffectType):WiggleEffectType
 	{
-		effectType = v;
-		shader.effectType.value = [WiggleEffectType.getConstructors().indexOf(Std.string(v))];
+		effectType=v;
+		shader.effectType.value[0]=v.getIndex();
 		return v;
 	}
 
 	function set_waveSpeed(v:Float):Float
 	{
-		waveSpeed = v;
-		shader.uSpeed.value = [waveSpeed];
+		waveSpeed=v;
+		shader.uSpeed.value[0]=v;
 		return v;
 	}
 
 	function set_waveFrequency(v:Float):Float
 	{
-		waveFrequency = v;
-		shader.uFrequency.value = [waveFrequency];
+		waveFrequency=v;
+		shader.uFrequency.value[0]=v;
 		return v;
 	}
 
 	function set_waveAmplitude(v:Float):Float
 	{
-		waveAmplitude = v;
-		shader.uWaveAmplitude.value = [waveAmplitude];
+		waveAmplitude=v;
+		shader.uWaveAmplitude.value[0]=v;
 		return v;
 	}
 }

@@ -410,8 +410,8 @@ class MusicPlayer extends FlxGroup
 	function updateTimeTxt()
 	{
 		if (FlxG.sound.music == null) return;
-		var curSec:Int = Math.floor(FlxG.sound.music.time / 1000);
-		var lenSec:Int = Math.floor(FlxG.sound.music.length / 1000);
+		var curSec:Int=Math.floor(Math.max(0,FlxG.sound.music.time)/1000);
+		var lenSec:Int=Math.floor(Math.max(0,FlxG.sound.music.length)/1000);
 		if (curSec == _lastTimeSec && lenSec == _lastLenSec) return;
 
 		_lastTimeSec = curSec;
@@ -441,5 +441,13 @@ class MusicPlayer extends FlxGroup
 		if (rounded > 3) rounded = 3;
 		else if (rounded < 0.25) rounded = 0.25;
 		return playbackRate = rounded;
+	}
+	override function destroy()
+	{
+		FlxG.autoPause=ClientPrefs.data.autoPause;
+		if(progressBar!=null) progressBar.setParent(null,"");
+		instance=null;
+		controls=null;
+		super.destroy();
 	}
 }

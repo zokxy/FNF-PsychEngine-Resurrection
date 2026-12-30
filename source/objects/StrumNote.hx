@@ -41,12 +41,13 @@ class StrumNote extends FlxSprite
 	public var useRGBShader:Bool = true;
 	public var lineScale:Float = 1;
 	public function new(x:Float, y:Float, leData:Int, player:Int) {
+		super(x, y);
 		animation = new PsychAnimationController(this);
 
 		rgbShader = new RGBShaderReference(this, Note.initializeGlobalRGBShader(leData));
 		rgbShader.enabled = false;
 		if(PlayState.SONG != null && PlayState.SONG.disableNoteRGB) useRGBShader = false;
-		
+
 		var rgbList:Array<Array<FlxColor>> = PlayState.isPixelStage ? ClientPrefs.data.arrowRGBPixel : ClientPrefs.data.arrowRGB;
 		var arr:Array<FlxColor> = (rgbList != null && rgbList.length > 0 && leData >= 0) ? rgbList[leData % rgbList.length] : null;
 
@@ -63,17 +64,20 @@ class StrumNote extends FlxSprite
 		noteData = leData;
 		this.player = player;
 		this.ID = noteData;
-		super(x, y);
 
 		var skin:String = null;
 		if(PlayState.SONG != null && PlayState.SONG.arrowSkin != null && PlayState.SONG.arrowSkin.length > 1) skin = PlayState.SONG.arrowSkin;
 		else skin = Note.defaultNoteSkin;
 
-		var customSkin:String = skin + Note.getNoteSkinPostfix();
-		var pixelPrefix:String = PlayState.isPixelStage ? 'pixelUI/' : '';
-		if (Paths.fileExists('images/$pixelPrefix$customSkin.png', IMAGE)) skin = customSkin;
+		var postfix:String = Note.getNoteSkinPostfix();
+		if (postfix.length > 0)
+		{
+			var customSkin:String = skin + postfix;
+			var pixelPrefix:String = PlayState.isPixelStage ? 'pixelUI/' : '';
+			if (Paths.fileExists('images/$pixelPrefix$customSkin.png', IMAGE)) skin = customSkin;
+		}
 
-		texture = skin; //Load texture and anims
+		texture = skin;
 		scrollFactor.set();
 		playAnim('static');
 	}
@@ -185,6 +189,6 @@ class StrumNote extends FlxSprite
 			centerOffsets();
 			centerOrigin();
 		}
-		if(useRGBShader) rgbShader.enabled = (animation.curAnim != null && animation.curAnim.name != 'static');
+		rgbShader.enabled = useRGBShader && (animation.curAnim != null && animation.curAnim.name != 'static');
 	}
 }

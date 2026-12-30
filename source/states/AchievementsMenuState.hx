@@ -271,7 +271,7 @@ class AchievementsMenuState extends MusicBeatState
 				openSubState(new ResetAchievementSubstate());
 		}
 
-		if (controls.BACK)
+		if(!goingBack && controls.BACK)
 		{
 			FlxG.mouse.visible = false;
 			FlxG.sound.play(Paths.sound('cancelMenu'));
@@ -301,10 +301,7 @@ class AchievementsMenuState extends MusicBeatState
 			var val2:Float = cur.maxProgress;
 			progressTxt.text = CoolUtil.floorDecimal(val1, cur.decProgress) + ' / ' + CoolUtil.floorDecimal(val2, cur.decProgress);
 
-			barTween = FlxTween.tween(progressBar, {percent: (val1 / val2) * 100}, 0.4, {ease: FlxEase.quadOut,
-				onComplete: function(_) progressBar.updateBar(),
-				onUpdate: function(_) progressBar.updateBar()
-			});
+			barTween=FlxTween.tween(progressBar,{percent:(val1/val2)*100},0.4,{ease:FlxEase.quadOut,onComplete:(_)->barTween=null});
 		}
 		else progressBar.percent = 0;
 
@@ -348,15 +345,16 @@ class AchievementsMenuState extends MusicBeatState
 
 class ResetAchievementSubstate extends MusicBeatSubstate
 {
-	var onYes:Bool = false;
+	var onYes:Bool=false;
 	var yesText:Alphabet;
 	var noText:Alphabet;
+	var bg:FlxSprite;
 
 	public function new()
 	{
 		super();
 
-		var bg:FlxSprite = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
+		bg = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
 		bg.scale.set(FlxG.width, FlxG.height);
 		bg.updateHitbox();
 		bg.alpha = 0;
@@ -430,10 +428,7 @@ class ResetAchievementSubstate extends MusicBeatSubstate
 				if (state.progressBar.visible)
 				{
 					if (state.barTween != null) state.barTween.cancel();
-					state.barTween = FlxTween.tween(state.progressBar, {percent: 0}, 0.4, {ease: FlxEase.quadOut,
-						onComplete: function(_) state.progressBar.updateBar(),
-						onUpdate: function(_) state.progressBar.updateBar()
-					});
+					state.barTween=FlxTween.tween(state.progressBar,{percent:0},0.4,{ease:FlxEase.quadOut,onComplete:(_)->state.barTween=null});
 				}
 				state.updateUnlockedCount();
 				Achievements.save();
@@ -444,6 +439,12 @@ class ResetAchievementSubstate extends MusicBeatSubstate
 			close();
 			return;
 		}
+	}
+
+	override function destroy()
+	{
+		if(bg!=null) FlxTween.cancelTweensOf(bg);
+		super.destroy();
 	}
 
 	function updateOptions(playSound:Bool = true)

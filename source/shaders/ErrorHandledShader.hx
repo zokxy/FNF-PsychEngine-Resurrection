@@ -29,29 +29,31 @@ class ErrorHandledShader extends FlxShader implements IErrorHandler
 		}
 	}
 	
-	public static function crashSave(shaderName:String, error:Dynamic, onError:Dynamic) // prevent the app from dying immediately
+	public static function crashSave(shaderName:String,error:Dynamic,onError:Dynamic)
 	{
-		if(shaderName == null) shaderName = 'unnamed';
-		var alertTitle:String = 'Error on Shader: "$shaderName"';
-
+		if(shaderName==null) shaderName='unnamed';
+		var title='Error on Shader: "$shaderName"';
 		trace(error);
 
 		#if !debug
-		// Save a crash log on Release builds
-		var errMsg:String = "";
-		var dateNow:String = Date.now().toString().replace(" ", "_").replace(":", "'");
-
-		if (!FileSystem.exists('./crash/'))
-			FileSystem.createDirectory('./crash/');
-
-		var crashLogPath:String = './crash/shader_${shaderName}_${dateNow}.txt';
-		File.saveContent(crashLogPath, error);
-		Application.current.window.alert('Error log saved at: $crashLogPath', alertTitle);
+		var safe=shaderName.replace('/','_').replace('\\','_').replace(':','_');
+		var date=Date.now().toString().replace(" ","_").replace(":","'");
+		var path='./crash/shader_${safe}_${date}.txt';
+		try
+		{
+			if(!FileSystem.exists('./crash/')) FileSystem.createDirectory('./crash/');
+			File.saveContent(path,Std.string(error));
+			Application.current.window.alert('Error log saved at: $path',title);
+		}
+		catch(_:Dynamic)
+		{
+			Application.current.window.alert(Std.string(error),title);
+		}
 		#else
-		Application.current.window.alert('Error logs aren\'t created on debug builds, check the trace log instead.', alertTitle);
+		Application.current.window.alert('Error logs aren\'t created on debug builds, check the trace log instead.',title);
 		#end
 
-		onError(error);
+		if(onError!=null) onError(error);
 	}
 }
 

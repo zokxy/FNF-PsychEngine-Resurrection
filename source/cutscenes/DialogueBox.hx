@@ -30,17 +30,19 @@ class DialogueBox extends FlxSpriteGroup
 	{
 		super();
 
-		bgFade = new FlxSprite(-200, -200).makeGraphic(Std.int(FlxG.width * 1.3), Std.int(FlxG.height * 1.3), 0xFFB3DFd8);
+		bgFade=new FlxSprite(-200,-200).makeGraphic(1,1,0xFFB3DFd8);
+		bgFade.scale.set(FlxG.width*1.3,FlxG.height*1.3);
+		bgFade.updateHitbox();
 		bgFade.scrollFactor.set();
-		bgFade.alpha = 0;
+		bgFade.alpha=0;
 		add(bgFade);
 
-		new FlxTimer().start(0.83, function(tmr:FlxTimer)
+		_timers.push(new FlxTimer().start(0.83,function(tmr:FlxTimer)
 		{
-			bgFade.alpha += (1 / 5) * 0.7;
-			if (bgFade.alpha > 0.7)
-				bgFade.alpha = 0.7;
-		}, 5);
+			bgFade.alpha+=(1/5)*0.7;
+			if(bgFade.alpha>0.7)
+				bgFade.alpha=0.7;
+		},5));
 
 		box = new FlxSprite(-20, 45);
 		
@@ -112,6 +114,11 @@ class DialogueBox extends FlxSpriteGroup
 		swagDialogue.borderColor = 0xFFD89494;
 		swagDialogue.shadowOffset.set(2, 2);
 		add(swagDialogue);
+		if(songName=='thorns')
+		{
+			swagDialogue.color=FlxColor.WHITE;
+			swagDialogue.borderStyle=NONE;
+		}
 
 		skipText = new FlxText(FlxG.width - 320, FlxG.height - 30, 300, Language.getPhrase('dialogue_skip', 'Press BACK to Skip'), 16);
 		skipText.setFormat(null, 16, FlxColor.WHITE, RIGHT, OUTLINE_FAST, FlxColor.BLACK);
@@ -127,16 +134,6 @@ class DialogueBox extends FlxSpriteGroup
 	{
 		// HARD CODING CUZ IM STUPDI
 		super.update(elapsed);
-
-		switch(songName)
-		{
-			case 'roses':
-				portraitLeft.visible = false;
-			case 'thorns':
-				portraitLeft.visible = false;
-				swagDialogue.color = FlxColor.WHITE;
-				swagDialogue.borderStyle = NONE;
-		}
 
 		if (box.animation.curAnim != null && box.animation.curAnim.name == 'normalOpen' && box.animation.curAnim.finished)
 		{
@@ -187,31 +184,32 @@ class DialogueBox extends FlxSpriteGroup
 	}
 
 	var isEnding:Bool = false;
+	var _timers:Array<FlxTimer>=[];
 	function dialogueCompleted()
 	{
 		isEnding = true;
 		FlxG.sound.play(Paths.sound('clickText'), 0.8);	
 
-		if (songName == 'senpai' || songName == 'thorns')
-			FlxG.sound.music.fadeOut(1.5, 0, (_) -> FlxG.sound.music.stop());
+		if((songName=='senpai' || songName=='thorns') && FlxG.sound.music!=null)
+			FlxG.sound.music.fadeOut(1.5,0,(_)->FlxG.sound.music.stop());
 
-		new FlxTimer().start(0.2, function(tmr:FlxTimer)
+		_timers.push(new FlxTimer().start(0.2,function(tmr:FlxTimer)
 		{
-			box.alpha -= 1 / 5;
-			bgFade.alpha -= 1 / 5 * 0.7;
-			portraitLeft.visible = false;
-			portraitRight.visible = false;
-			swagDialogue.alpha -= 1 / 5;
-			handSelect.alpha -= 1 / 5;
-		}, 5);
+			box.alpha-=1/5;
+			bgFade.alpha-=1/5*0.7;
+			portraitLeft.visible=false;
+			portraitRight.visible=false;
+			swagDialogue.alpha-=1/5;
+			handSelect.alpha-=1/5;
+		},5));
 
 		swagDialogue.skip();
-		skipText.visible = false;
-		new FlxTimer().start(1.5, function(tmr:FlxTimer)
+		skipText.visible=false;
+		_timers.push(new FlxTimer().start(1.5,function(tmr:FlxTimer)
 		{
-			finishThing();
+			if(finishThing!=null) finishThing();
 			kill();
-		});
+		}));
 	}
 
 	function startDialogue():Void
@@ -254,8 +252,18 @@ class DialogueBox extends FlxSpriteGroup
 
 	function cleanDialog():Void
 	{
-		var splitName:Array<String> = dialogueList[0].split(':');
-		curCharacter = splitName[1];
-		dialogueList[0] = dialogueList[0].substr(splitName[1].length + 2).trim();
+		var splitName=dialogueList[0].split(':');
+		if(splitName.length>1)
+		{
+			curCharacter=splitName[1];
+			dialogueList[0]=dialogueList[0].substr(splitName[1].length+2).trim();
+		}
+		else curCharacter='';
+	}
+	override function destroy()
+	{
+		for(t in _timers) if(t!=null) t.cancel();
+		_timers.resize(0);
+		super.destroy();
 	}
 }

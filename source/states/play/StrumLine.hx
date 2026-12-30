@@ -118,7 +118,7 @@ class StrumLine
 		customX = x;
 		customY = y;
 		if (newSpacing != null) spacing = newSpacing;
-		if (newScale != null && newScale != scaleMult)
+		if (newScale != null && newScale > 0 && scaleMult > 0 && newScale != scaleMult)
 		{
 			var ratio = newScale / scaleMult;
 			scaleMult = newScale;
@@ -180,6 +180,8 @@ class StrumLine
 	{
 		visible = v;
 		strums.visible = v;
+		for (spr in strums.members)
+			if (spr != null) spr.visible = v;
 		return v;
 	}
 }

@@ -16,11 +16,16 @@ class TypedAlphabet extends Alphabet
 
 	override private function set_text(newText:String)
 	{
-		super.set_text(newText);
+		var res=super.set_text(newText);
 		resetDialogue();
-		return newText;
+		return res;
 	}
 
+	override function destroy()
+	{
+		onFinish=null;
+		super.destroy();
+	}
 	private var _curLetter:Int = -1;
 	private var _timeToUpdate:Float = 0;
 

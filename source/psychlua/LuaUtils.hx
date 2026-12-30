@@ -147,6 +147,7 @@ class LuaUtils
 	public static function getModSetting(saveTag:String, ?modName:String = null)
 	{
 		#if MODS_ALLOWED
+		if(modName==null) modName=Mods.currentModDirectory;
 		if(FlxG.save.data.modSettings == null) FlxG.save.data.modSettings = new Map<String, Dynamic>();
 
 		var settings:Map<String, Dynamic> = FlxG.save.data.modSettings.get(modName);
@@ -198,7 +199,8 @@ class LuaUtils
 		{
 			FlxG.save.data.modSettings.remove(modName);
 			#if (LUA_ALLOWED || HSCRIPT_ALLOWED)
-			PlayState.instance.addTextToDebug('getModSetting: $path could not be found!', FlxColor.RED);
+			if(PlayState.instance!=null) PlayState.instance.addTextToDebug('getModSetting: $path could not be found!', FlxColor.RED);
+			else FlxG.log.warn('getModSetting: $path could not be found!');
 			#else
 			FlxG.log.warn('getModSetting: $path could not be found!');
 			#end
@@ -207,7 +209,8 @@ class LuaUtils
 
 		if(settings.exists(saveTag)) return settings.get(saveTag);
 		#if (LUA_ALLOWED || HSCRIPT_ALLOWED)
-		PlayState.instance.addTextToDebug('getModSetting: "$saveTag" could not be found inside $modName\'s settings!', FlxColor.RED);
+		if(PlayState.instance!=null) PlayState.instance.addTextToDebug('getModSetting: "$saveTag" could not be found inside $modName\'s settings!', FlxColor.RED);
+		else FlxG.log.warn('getModSetting: "$saveTag" could not be found inside $modName\'s settings!');
 		#else
 		FlxG.log.warn('getModSetting: "$saveTag" could not be found inside $modName\'s settings!');
 		#end
@@ -221,14 +224,18 @@ class LuaUtils
 	}
 
 	public static function setGroupStuff(leArray:Dynamic, variable:String, value:Dynamic, ?allowMaps:Bool = false) {
-		if (variable.indexOf('.') != -1)
+		if(leArray==null || variable==null) return null;
+		if(variable.indexOf('.')!=-1)
 		{
 			var split:Array<String> = splitPath(variable);
-			if(split.length > 1) {
+			if(split.length>1) {
 				var obj:Dynamic = Reflect.getProperty(leArray, split[0]);
-				for (i in 1...split.length-1)
+				for(i in 1...split.length-1)
+				{
+					if(obj==null) return null;
 					obj = Reflect.getProperty(obj, split[i]);
-
+				}
+				if(obj==null) return null;
 				leArray = obj;
 				variable = split[split.length-1];
 			}
@@ -238,14 +245,18 @@ class LuaUtils
 		return value;
 	}
 	public static function getGroupStuff(leArray:Dynamic, variable:String, ?allowMaps:Bool = false) {
-		if (variable.indexOf('.') != -1)
+		if(leArray==null || variable==null) return null;
+		if(variable.indexOf('.')!=-1)
 		{
 			var split:Array<String> = splitPath(variable);
-			if(split.length > 1) {
+			if(split.length>1) {
 				var obj:Dynamic = Reflect.getProperty(leArray, split[0]);
-				for (i in 1...split.length-1)
+				for(i in 1...split.length-1)
+				{
+					if(obj==null) return null;
 					obj = Reflect.getProperty(obj, split[i]);
-
+				}
+				if(obj==null) return null;
 				leArray = obj;
 				variable = split[split.length-1];
 			}
@@ -258,10 +269,12 @@ class LuaUtils
 	public static function getPropertyLoop(split:Array<String>, ?getProperty:Bool=true, ?allowMaps:Bool = false):Dynamic
 	{
 		var obj:Dynamic = getObjectDirectly(split[0]);
-		var end = split.length;
-		if(getProperty) end = split.length-1;
-
-		for (i in 1...end) obj = getVarInArray(obj, split[i], allowMaps);
+		var end = getProperty ? split.length-1 : split.length;
+		for(i in 1...end)
+		{
+			if(obj==null) return null;
+			obj = getVarInArray(obj, split[i], allowMaps);
+		}
 		return obj;
 	}
 
@@ -328,17 +341,21 @@ class LuaUtils
 	
 	public static function addAnimByIndices(obj:String, name:String, prefix:String, indices:Any = null, framerate:Float = 24, loop:Bool = false)
 	{
-		var obj:FlxSprite = cast LuaUtils.getObjectDirectly(obj);
-		if(obj != null && obj.animation != null)
+		var raw:Dynamic = LuaUtils.getObjectDirectly(obj);
+		if(raw==null || !Std.isOfType(raw, FlxSprite)) return false;
+		var obj:FlxSprite = cast raw;
+		if(obj.animation!=null)
 		{
-			if(indices == null)
+			if(indices==null)
 				indices = [0];
 			else if(Std.isOfType(indices, String))
 			{
 				var strIndices:Array<String> = cast (indices, String).trim().split(',');
 				var myIndices:Array<Int> = [];
-				for (i in 0...strIndices.length) {
-					myIndices.push(Std.parseInt(strIndices[i]));
+				for(i in 0...strIndices.length)
+				{
+					var parsed:Null<Int> = Std.parseInt(strIndices[i].trim());
+					if(parsed!=null) myIndices.push(parsed);
 				}
 				indices = myIndices;
 			}
@@ -383,13 +400,14 @@ class LuaUtils
 
 	public static function destroyObject(tag:String) {
 		var variables = MusicBeatState.getVariables();
-		var obj:FlxSprite = variables.get(tag);
-		if(obj == null || obj.destroy == null)
-			return;
+		var obj:Dynamic = variables.get(tag);
+		if(obj==null) return;
 
-		LuaUtils.getTargetInstance().remove(obj, true);
+		if(Std.isOfType(obj, flixel.FlxBasic))
+			LuaUtils.getTargetInstance().remove(cast obj, true);
 		FlxTween.cancelTweensOf(obj);
-		obj.destroy();
+		if(Reflect.isFunction(Reflect.getProperty(obj, 'destroy')))
+			obj.destroy();
 		variables.remove(tag);
 	}
 
@@ -453,6 +471,7 @@ class LuaUtils
 
 	//buncho string stuffs
 	public static function getTweenTypeByString(?type:String = '') {
+		if(type==null) return FlxTweenType.ONESHOT;
 		switch(type.toLowerCase().trim())
 		{
 			case 'backward': return FlxTweenType.BACKWARD;
@@ -464,6 +483,7 @@ class LuaUtils
 	}
 
 	public static function getTweenEaseByString(?ease:String = '') {
+		if(ease==null) return FlxEase.linear;
 		switch(ease.toLowerCase().trim()) {
 			case 'backin': return FlxEase.backIn;
 			case 'backinout': return FlxEase.backInOut;
@@ -506,6 +526,7 @@ class LuaUtils
 	}
 
 	public static function blendModeFromString(blend:String):BlendMode {
+		if(blend==null) return NORMAL;
 		switch(blend.toLowerCase().trim()) {
 			case 'add': return ADD;
 			case 'alpha': return ALPHA;
@@ -540,13 +561,18 @@ class LuaUtils
 	}
 
 	public static function cameraFromString(cam:String):FlxCamera {
-		switch(cam.toLowerCase()) {
-			case 'camgame' | 'game': return PlayState.instance.camGame;
-			case 'camhud' | 'hud': return PlayState.instance.camHUD;
-			case 'camother' | 'other': return PlayState.instance.camOther;
+		if(cam==null) cam='';
+		var ps = PlayState.instance;
+		if(ps!=null)
+		{
+			switch(cam.toLowerCase()) {
+				case 'camgame' | 'game': return ps.camGame;
+				case 'camhud' | 'hud': return ps.camHUD;
+				case 'camother' | 'other': return ps.camOther;
+			}
 		}
-		var camera:FlxCamera = MusicBeatState.getVariables().get(cam);
-		if (camera == null || !Std.isOfType(camera, FlxCamera)) camera = PlayState.instance.camGame;
-		return camera;
+		var camera:Dynamic = MusicBeatState.getVariables().get(cam);
+		if(camera!=null && Std.isOfType(camera, FlxCamera)) return cast camera;
+		return ps!=null ? ps.camGame : FlxG.camera;
 	}
 }

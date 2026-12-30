@@ -38,6 +38,7 @@ class Paths
 
 	#if MODS_ALLOWED
 	static var _modFileIndex:Map<String, String> = new Map();
+	static var _modRootDirs:Map<String, Bool> = new Map();
 	static var _modIndexBuilt:Bool = false;
 	static var _indexedModDir:String = null;
 	static var _indexedGlobals:Array<String> = null;
@@ -187,8 +188,9 @@ class Paths
 			for (ch in ps.dadMap) checkForGraphics(ch);
 			for (ch in ps.gfMap) checkForGraphics(ch);
 			for (ch in ps.extraCharacters) checkForGraphics(ch);
+			if (ps.noteManager != null && ps.noteManager.unspawnNotes != null)
+				for (n in ps.noteManager.unspawnNotes) checkForGraphics(n);
 		}
-
 		var toRemove:Array<String> = [];
 		for (key in currentTrackedAssets.keys())
 		{
@@ -291,6 +293,7 @@ class Paths
 				if (!_modIndexBuilt || !isSameModConfig(curDir, globals))
 				{
 					var newIndex:Map<String, String> = new Map();
+					var newRootDirs:Map<String, Bool> = new Map();
 
 					if (FileSystem.exists('mods') && FileSystem.isDirectory('mods'))
 					{
@@ -304,6 +307,8 @@ class Paths
 								var mapKey:String = #if windows entry.toLowerCase() #else entry #end;
 								if (!FileSystem.isDirectory(full))
 									newIndex.set(mapKey, full);
+								else if (Mods.ignoreModFolders == null || !Mods.ignoreModFolders.contains(entry))
+									newRootDirs.set(mapKey, true);
 							}
 						}
 						if (Mods.ignoreModFolders != null)
@@ -333,6 +338,7 @@ class Paths
 						indexModDirectory(newIndex, 'mods/' + curDir, '');
 
 					_modFileIndex = newIndex;
+					_modRootDirs = newRootDirs;
 					_indexedModDir = curDir;
 					_indexedGlobals = globals.copy();
 					_modIndexBuilt = true;
@@ -365,8 +371,12 @@ class Paths
 				var hit:String = indexRef.get(norm);
 				if (hit != null) return hit;
 
-				var loose:String = 'mods/' + key;
-				if (FileSystem.exists(loose)) return loose;
+				var slash:Int = norm.indexOf('/');
+				if (slash > 0 && _modRootDirs.exists(norm.substr(0, slash)))
+				{
+					var loose:String = 'mods/' + key;
+					if (FileSystem.exists(loose)) return loose;
+				}
 				return null;
 			}
 		}
@@ -509,7 +519,7 @@ class Paths
 	{
 		var file:String = key;
 		var isDirectPath:Bool = (#if MODS_ALLOWED FileSystem.exists(key) || #end OpenFlAssets.exists(key, IMAGE));
-		if (!isDirectPath && bitmap == null)
+		if (!isDirectPath && bitmap == null && !key.startsWith('assets/') && !key.startsWith('mods/'))
 			file = getPath(key, IMAGE, parentFolder, true);
 
 		var cacheKey:String = file;

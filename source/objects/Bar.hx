@@ -44,6 +44,7 @@ class Bar extends FlxSpriteGroup
 		rightBar = new FlxSprite().makeGraphic(w, h, FlxColor.WHITE);
 		rightBar.color = FlxColor.BLACK;
 		rightBar.antialiasing = aa;
+		bg.active=leftBar.active=rightBar.active=false;
 
 		add(leftBar);
 		add(rightBar);
@@ -154,27 +155,19 @@ class Bar extends FlxSpriteGroup
 		updateBar();
 	}
 
-	override public function setPosition(X:Float = 0, Y:Float = 0):Void
+	inline function updateCenter():Void
 	{
-		super.setPosition(X, Y);
-		updateBar();
+		if(leftBar==null) return;
+		var value:Float=Math.isNaN(percent) ? 0 : FlxMath.bound(percent,0,100);
+		var ratio:Float=leftToRight ? value*0.01 : 1.0-value*0.01;
+		barCenter=leftBar.x+barWidth*ratio+(barOffset!=null ? barOffset.x : 0);
 	}
 
 	override function set_x(Value:Float):Float
 	{
-		var oldX:Float = x;
-		var res:Float = super.set_x(Value);
-		if (res != oldX && leftBar != null && rightBar != null && bg != null)
-			updateBar();
-		return res;
-	}
-
-	override function set_y(Value:Float):Float
-	{
-		var oldY:Float = y;
-		var res:Float = super.set_y(Value);
-		if (res != oldY && leftBar != null && rightBar != null && bg != null)
-			updateBar();
+		var oldX=x;
+		var res=super.set_x(Value);
+		if(res!=oldX) updateCenter();
 		return res;
 	}
 

@@ -61,7 +61,9 @@ class DialogueBoxPsych extends FlxSpriteGroup
 			FlxG.sound.music.fadeIn(2, 0, 1);
 		}
 		
-		bgFade = new FlxSprite(-500, -500).makeGraphic(FlxG.width * 2, FlxG.height * 2, FlxColor.WHITE);
+		bgFade=new FlxSprite(-500,-500).makeGraphic(1,1,FlxColor.WHITE);
+		bgFade.scale.set(FlxG.width*2,FlxG.height*2);
+		bgFade.updateHitbox();
 		bgFade.scrollFactor.set();
 		bgFade.visible = true;
 		bgFade.alpha = 0;
@@ -198,7 +200,7 @@ class DialogueBoxPsych extends FlxSpriteGroup
 					}
 					skipText.visible = false;
 					updateBoxOffsets(box);
-					FlxG.sound.music.fadeOut(1, 0, (_) -> FlxG.sound.music.stop());
+					if(FlxG.sound.music!=null) FlxG.sound.music.fadeOut(1,0,(_)->FlxG.sound.music.stop());
 				} else {
 					startNextDialog();
 				}
@@ -297,17 +299,19 @@ class DialogueBoxPsych extends FlxSpriteGroup
 				}
 			}
 
-			if(box == null && bgFade == null) {
-				for (i in 0...arrayCharacters.length) {
-					var leChar:DialogueCharacter = arrayCharacters[0];
-					if(leChar != null) {
-						arrayCharacters.remove(leChar);
+			if(box==null && bgFade==null)
+			{
+				while(arrayCharacters.length>0)
+				{
+					var leChar=arrayCharacters.pop();
+					if(leChar!=null)
+					{
 						leChar.kill();
-						remove(leChar);
+						remove(leChar,true);
 						leChar.destroy();
 					}
 				}
-				finishThing();
+				if(finishThing!=null) finishThing();
 				kill();
 			}
 		}
@@ -318,10 +322,17 @@ class DialogueBoxPsych extends FlxSpriteGroup
 	var lastBoxType:String = '';
 	function startNextDialog():Void
 	{
-		var curDialogue:DialogueLine = null;
-		do {
-			curDialogue = dialogueList.dialogue[currentText];
-		} while(curDialogue == null);
+		var curDialogue:DialogueLine=null;
+		while(dialogueList!=null && dialogueList.dialogue!=null && currentText<dialogueList.dialogue.length && curDialogue==null)
+		{
+			curDialogue=dialogueList.dialogue[currentText];
+			if(curDialogue==null) currentText++;
+		}
+		if(curDialogue==null || arrayCharacters.length==0)
+		{
+			dialogueEnded=true;
+			return;
+		}
 
 		if(curDialogue.text == null || curDialogue.text.length < 1) curDialogue.text = ' ';
 		if(curDialogue.boxState == null) curDialogue.boxState = 'normal';
@@ -383,12 +394,18 @@ class DialogueBoxPsych extends FlxSpriteGroup
 		}
 	}
 
-	inline public static function parseDialogue(path:String):DialogueFile {
-		#if MODS_ALLOWED
-		return cast (FileSystem.exists(path)) ? Json.parse(File.getContent(path)) : dummy();
-		#else
-		return cast (Assets.exists(path, TEXT)) ? Json.parse(Assets.getText(path)) : dummy();
-		#end
+	public static function parseDialogue(path:String):DialogueFile
+	{
+		try
+		{
+			#if MODS_ALLOWED
+			if(FileSystem.exists(path)) return cast Json.parse(File.getContent(path));
+			#else
+			if(Assets.exists(path,TEXT)) return cast Json.parse(Assets.getText(path));
+			#end
+		}
+		catch(_:Dynamic) {}
+		return dummy();
 	}
 
 	inline public static function dummy():DialogueFile

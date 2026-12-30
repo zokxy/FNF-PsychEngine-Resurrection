@@ -58,8 +58,16 @@ class CameraController
 	{
 		if (!zooming) return;
 		var decay = 3.125 * zoomingDecay * playbackRate;
-		game.zoom = CoolUtil.expLerp(game.zoom, defaultZoom, decay, elapsed);
-		hud.zoom = CoolUtil.expLerp(hud.zoom, 1, decay, elapsed);
+		if (game.zoom != defaultZoom)
+		{
+			var nz = CoolUtil.expLerp(game.zoom, defaultZoom, decay, elapsed);
+			game.zoom = Math.abs(nz - defaultZoom) < 0.0005 ? defaultZoom : nz;
+		}
+		if (hud.zoom != 1)
+		{
+			var nh = CoolUtil.expLerp(hud.zoom, 1, decay, elapsed);
+			hud.zoom = Math.abs(nh - 1) < 0.0005 ? 1 : nh;
+		}
 	}
 
 	public function bop(gameZoom:Float = 0.015, hudZoom:Float = 0.03):Void
@@ -75,10 +83,11 @@ class CameraController
 	{
 		if (char == null) return;
 		var mid = char.getMidpoint();
-		follow.setPosition(
-			mid.x + baseX + (flipX ? -char.cameraPosition[0] : char.cameraPosition[0]) + offset[0],
-			mid.y + baseY + char.cameraPosition[1] + offset[1]
-		);
+		var cx:Float = (char.cameraPosition != null && char.cameraPosition.length > 0) ? char.cameraPosition[0] : 0;
+		var cy:Float = (char.cameraPosition != null && char.cameraPosition.length > 1) ? char.cameraPosition[1] : 0;
+		var ox:Float = (offset != null && offset.length > 0) ? offset[0] : 0;
+		var oy:Float = (offset != null && offset.length > 1) ? offset[1] : 0;
+		follow.setPosition(mid.x + baseX + (flipX ? -cx : cx) + ox, mid.y + baseY + cy + oy);
 		mid.put();
 	}
 }

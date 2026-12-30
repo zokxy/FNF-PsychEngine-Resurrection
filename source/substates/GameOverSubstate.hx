@@ -78,13 +78,13 @@ class GameOverSubstate extends MusicBeatSubstate
 
 		camFollow = new FlxObject(0, 0, 1, 1);
 		camFollow.setPosition(boyfriend.getGraphicMidpoint().x + boyfriend.cameraPosition[0], boyfriend.getGraphicMidpoint().y + boyfriend.cameraPosition[1]);
-		FlxG.camera.focusOn(new FlxPoint(FlxG.camera.scroll.x + (FlxG.camera.width / 2), FlxG.camera.scroll.y + (FlxG.camera.height / 2)));
+		FlxG.camera.focusOn(FlxPoint.weak(FlxG.camera.scroll.x+(FlxG.camera.width/2), FlxG.camera.scroll.y+(FlxG.camera.height/2)));
 		FlxG.camera.follow(camFollow, LOCKON, 0.01);
 		add(camFollow);
-		
+
 		PlayState.instance.setOnScripts('inGameOver', true);
 		PlayState.instance.callOnScripts('onGameOverStart', []);
-		FlxG.sound.music.loadEmbedded(Paths.music(loopSoundName), true);
+		if(FlxG.sound.music!=null) FlxG.sound.music.loadEmbedded(Paths.music(loopSoundName), true);
 
 		if(characterName == 'pico-dead')
 		{
@@ -184,11 +184,9 @@ class GameOverSubstate extends MusicBeatSubstate
 						var exclude:Array<Int> = [];
 						//if(!ClientPrefs.cursing) exclude = [1, 3, 8, 13, 17, 21];
 	
-						FlxG.sound.play(Paths.sound('jeffGameover/jeffGameover-' + FlxG.random.int(1, 25, exclude)), 1, false, null, true, function() {
-							if(!isEnding)
-							{
+						FlxG.sound.play(Paths.sound('jeffGameover/jeffGameover-'+FlxG.random.int(1, 25, exclude)), 1, false, null, true, function() {
+							if(!isEnding && instance!=null && FlxG.sound.music!=null)
 								FlxG.sound.music.fadeIn(0.2, 1, 4);
-							}
 						});
 
 					default:
@@ -196,17 +194,17 @@ class GameOverSubstate extends MusicBeatSubstate
 				}
 			}
 			
-			if (FlxG.sound.music.playing)
-			{
+			if(FlxG.sound.music!=null && FlxG.sound.music.playing)
 				Conductor.songPosition = FlxG.sound.music.time;
-			}
 		}
 		PlayState.instance.callOnScripts('onUpdatePost', [elapsed]);
 	}
 
 	var isEnding:Bool = false;
+	var _endTimer:FlxTimer = null;
 	function coolStartDeath(?volume:Float = 1):Void
 	{
+		if(FlxG.sound.music==null) return;
 		FlxG.sound.music.play(true);
 		FlxG.sound.music.volume = volume;
 	}
@@ -229,7 +227,7 @@ class GameOverSubstate extends MusicBeatSubstate
 			}
 			FlxG.sound.music.stop();
 			FlxG.sound.play(Paths.music(endSoundName));
-			new FlxTimer().start(0.7, function(tmr:FlxTimer)
+			_endTimer = new FlxTimer().start(0.7, function(tmr:FlxTimer)
 			{
 				FlxG.camera.fade(FlxColor.BLACK, 2, false, function()
 				{
@@ -242,6 +240,16 @@ class GameOverSubstate extends MusicBeatSubstate
 
 	override function destroy()
 	{
+		if(_endTimer!=null)
+		{
+			_endTimer.cancel();
+			_endTimer = null;
+		}
+		if(overlayConfirmOffsets!=null)
+		{
+			overlayConfirmOffsets.put();
+			overlayConfirmOffsets = null;
+		}
 		instance = null;
 		super.destroy();
 	}

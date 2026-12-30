@@ -14,32 +14,25 @@ class CallbackHandler
 			//Local functions have the lowest priority
 			//This is to prevent a "for" loop being called in every single operation,
 			//so that it only loops on reserved/special functions
-			if(cbf == null) 
+			if(cbf==null)
 			{
-				//trace('checking last script');
-				var last:FunkinLua = FunkinLua.lastCalledScript;
-				if(last == null || last.lua != l)
+				var last=FunkinLua.lastCalledScript;
+				if(last==null || last.lua!=l)
 				{
-					//trace('looping thru scripts');
-					for (script in PlayState.instance.luaArray)
-						if(script != FunkinLua.lastCalledScript && script != null && script.lua == l)
-						{
-							//trace('found script');
-							cbf = script.callbacks.get(fname);
-							break;
-						}
+					if(PlayState.instance!=null)
+						for(script in PlayState.instance.luaArray)
+							if(script!=last && script!=null && script.lua==l)
+							{
+								cbf=script.callbacks.get(fname);
+								break;
+							}
 				}
-				else cbf = last.callbacks.get(fname);
+				else cbf=last.callbacks.get(fname);
 			}
-			
-			if(cbf == null) return 0;
+			if(cbf==null) return 0;
 
-			var nparams:Int = Lua.gettop(l);
-			var args:Array<Dynamic> = (nparams == 0) ? _emptyArgs : [for (i in 0...nparams) Convert.fromLua(l, i + 1)];
-
-			for (i in 0...nparams) {
-				args[i] = Convert.fromLua(l, i + 1);
-			}
+			var n=Lua.gettop(l);
+			var args:Array<Dynamic>=n==0 ? _emptyArgs : [for(i in 0...n) Convert.fromLua(l,i+1)];
 
 			var ret:Dynamic = null;
 			/* return the number of results */

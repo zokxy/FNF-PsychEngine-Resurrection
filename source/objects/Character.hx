@@ -108,6 +108,10 @@ class Character extends FlxSprite
 
 	public function changeCharacter(character:String)
 	{
+		animation.destroyAnimations();
+		_lastPlayedAnimation = '';
+		_curLoopAnim = null;
+		_curIsSing = _curIsMiss = _curIsHey = false;
 		animationsArray = [];
 		animOffsets.clear();
 		_loopAnimMap.clear();
@@ -304,13 +308,13 @@ class Character extends FlxSprite
 				animationNotes.shift();
 			}
 			if (isAnimationFinished() && !isAnimateAtlas && animation.curAnim != null)
-				playAnim(_lastPlayedAnimation, false, false, animation.curAnim.frames.length - 3);
+				playAnim(_lastPlayedAnimation, false, false, Std.int(Math.max(0, animation.curAnim.frames.length - 3)));
 		}
 
 		if (_curIsSing) holdTimer += elapsed;
 		else if (isPlayer) holdTimer = 0;
 
-		if (!isPlayer && holdTimer >= Conductor.stepCrochet * (0.0011 #if FLX_PITCH / (FlxG.sound.music != null && FlxG.sound.music.pitch != 0 ? FlxG.sound.music.pitch : 1) #end) * singDuration)
+		if (!isPlayer && holdTimer > 0 && holdTimer >= Conductor.stepCrochet * (0.0011 #if FLX_PITCH / (FlxG.sound.music != null && FlxG.sound.music.pitch != 0 ? FlxG.sound.music.pitch : 1) #end) * singDuration)
 		{
 			dance();
 			holdTimer = 0;

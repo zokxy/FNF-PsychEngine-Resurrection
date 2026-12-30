@@ -208,12 +208,14 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 	var changedMusic:Bool = false;
 	function onChangePauseMusic()
 	{
-		if(ClientPrefs.data.pauseMusic == 'None')
-			FlxG.sound.music.volume = 0;
+		if(ClientPrefs.data.pauseMusic=='None')
+		{
+			if(FlxG.sound.music!=null) FlxG.sound.music.volume=0;
+		}
 		else
 			FlxG.sound.playMusic(Paths.music(Paths.formatToSongPath(ClientPrefs.data.pauseMusic)));
 
-		changedMusic = true;
+		changedMusic=true;
 	}
 
 	function onChangeNoteSkin()
@@ -227,12 +229,11 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 
 	function changeNoteSkin(note:StrumNote)
 	{
-		var skin:String = Note.defaultNoteSkin;
-		var customSkin:String = skin + Note.getNoteSkinPostfix();
-		if(Paths.fileExists('images/$customSkin.png', IMAGE)) skin = customSkin;
+		var skin=Note.defaultNoteSkin;
+		var custom=skin+Note.getNoteSkinPostfix();
+		if(Paths.fileExists('images/$custom.png',IMAGE)) skin=custom;
 
-		note.texture = skin; //Load texture and anims
-		note.reloadNote();
+		if(note.texture!=skin) note.texture=skin;
 		note.playAnim('static');
 	}
 
@@ -265,15 +266,14 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 
 			var minFps:Int = 22;
 			var maxFps:Int = 26;
-			if (conf != null)
+			if(conf!=null)
 			{
-				offsets = conf.offsets;
-
-				minFps = conf.fps[0];
-				if (minFps < 0) minFps = 0;
-
-				maxFps = conf.fps[1];
-				if (maxFps < 0) maxFps = 0;
+				offsets=conf.offsets;
+				if(conf.fps!=null && conf.fps.length>0)
+				{
+					minFps=conf.fps[0]<0 ? 0 : conf.fps[0];
+					maxFps=conf.fps.length>1 ? (conf.fps[1]<0 ? 0 : conf.fps[1]) : minFps;
+				}
 			}
 
 			splash.offset.set(10, 10);
@@ -290,8 +290,9 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 
 	override function destroy()
 	{
-		if(changedMusic && !OptionsState.onPlayState) FlxG.sound.playMusic(Paths.music('freakyMenu'), 1, true);
-		Note.globalRgbShaders = [];
+		for(n in notes.members) if(n!=null) FlxTween.cancelTweensOf(n);
+		if(changedMusic && !OptionsState.onPlayState) FlxG.sound.playMusic(Paths.music('freakyMenu'),1,true);
+		Note.globalRgbShaders=[];
 		super.destroy();
 	}
 

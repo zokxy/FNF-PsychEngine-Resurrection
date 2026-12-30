@@ -7,7 +7,6 @@ class CreditsState extends MusicBeatState
 	var curSelected:Int = -1;
 
 	private var grpOptions:FlxTypedGroup<Alphabet>;
-	private var iconArray:Array<AttachedSprite> = [];
 	private var iconByIndex:Array<AttachedSprite> = [];
 	private var creditsStuff:Array<Array<String>> = [];
 
@@ -105,7 +104,6 @@ class CreditsState extends MusicBeatState
 				icon.xAdd = optionText.width + 10;
 				icon.sprTracker = optionText;
 
-				iconArray.push(icon);
 				iconByIndex.push(icon);
 				add(icon);
 				Mods.currentModDirectory = '';
@@ -296,7 +294,11 @@ class CreditsState extends MusicBeatState
 			descBox.setGraphicSize(Std.int(descText.width + 20), Std.int(descText.height + 25));
 			descBox.updateHitbox();
 		}
-		else descText.visible = descBox.visible = false;
+		else
+		{
+			if(moveTween!=null) moveTween.cancel();
+			descText.visible=descBox.visible=false;
+		}
 
 		var url:String = creditsStuff[curSelected][3];
 		if (url != null && url.trim().length > 4)
@@ -331,8 +333,8 @@ class CreditsState extends MusicBeatState
 	}
 	#end
 
-	private function unselectableCheck(num:Int):Bool
-		return creditsStuff[num].length <= 1;
+	function unselectableCheck(num:Int):Bool
+		return creditsStuff[num].length<5; //skip headers
 
 	override function destroy()
 	{

@@ -15,7 +15,7 @@ class ModchartAnimateSprite extends FlxAnimate
 		anim.play(name, forced, reverse, startFrame);
 		
 		var daOffset = animOffsets.get(name);
-		if (animOffsets.exists(name)) offset.set(daOffset[0], daOffset[1]);
+		if (daOffset != null) offset.set(daOffset[0], daOffset[1]);
 	}
 
 	public function addOffset(name:String, x:Float, y:Float)

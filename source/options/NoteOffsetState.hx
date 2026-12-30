@@ -17,7 +17,6 @@ class NoteOffsetState extends MusicBeatState
 	public var camGame:FlxCamera;
 	public var camOther:FlxCamera;
 
-	var coolText:FlxText;
 	var rating:FlxSprite;
 	var comboNums:FlxSpriteGroup;
 	var dumbTexts:FlxTypedGroup<FlxText>;
@@ -73,9 +72,7 @@ class NoteOffsetState extends MusicBeatState
 		add(boyfriend);
 
 		// Combo stuff
-		coolText = new FlxText(0, 0, 0, '', 32);
-		coolText.screenCenter();
-		coolText.x = FlxG.width * 0.35;
+
 
 		rating = new FlxSprite().loadGraphic(Paths.image('sick'));
 		rating.cameras = [camHUD];
@@ -203,9 +200,9 @@ class NoteOffsetState extends MusicBeatState
 			// changed to controller mid state
 			if(controls.controllerMode)
 			{
-				var mousePos = FlxG.mouse.getScreenPosition(camHUD);
-				controllerPointer.x = mousePos.x;
-				controllerPointer.y = mousePos.y;
+				var mousePos=FlxG.mouse.getScreenPosition(camHUD);
+				controllerPointer.setPosition(mousePos.x,mousePos.y);
+				mousePos.put();
 			}
 			updateMode();
 			_lastControllerMode = controls.controllerMode;
@@ -340,9 +337,10 @@ class NoteOffsetState extends MusicBeatState
 						mousePos = controllerPointer.getScreenPosition(camHUD);
 
 					var addNum:Int = holdingObjectType ? 2 : 0;
-					ClientPrefs.data.comboOffset[addNum + 0] = Math.round((mousePos.x - startMousePos.x) + startComboOffset.x);
-					ClientPrefs.data.comboOffset[addNum + 1] = -Math.round((mousePos.y - startMousePos.y) - startComboOffset.y);
+					ClientPrefs.data.comboOffset[addNum+0]=Math.round((mousePos.x-startMousePos.x)+startComboOffset.x);
+					ClientPrefs.data.comboOffset[addNum+1]=-Math.round((mousePos.y-startMousePos.y)-startComboOffset.y);
 					repositionCombo();
+					mousePos.put();
 				}
 			}
 
@@ -401,23 +399,24 @@ class NoteOffsetState extends MusicBeatState
 
 		if(controls.BACK)
 		{
-			if(zoomTween != null) zoomTween.cancel();
-			if(beatTween != null) beatTween.cancel();
+			if(zoomTween!=null) zoomTween.cancel();
+			if(beatTween!=null) beatTween.cancel();
 
-			persistentUpdate = false;
+			persistentUpdate=false;
 			MusicBeatState.switchState(new options.OptionsState());
 			if(OptionsState.onPlayState)
 			{
-				if(ClientPrefs.data.pauseMusic != 'None')
+				if(ClientPrefs.data.pauseMusic!='None')
 					FlxG.sound.playMusic(Paths.music(Paths.formatToSongPath(ClientPrefs.data.pauseMusic)));
-				else
-					FlxG.sound.music.volume = 0;
+				else if(FlxG.sound.music!=null)
+					FlxG.sound.music.volume=0;
 			}
 			else FlxG.sound.playMusic(Paths.music('freakyMenu'));
-			FlxG.mouse.visible = false;
+			FlxG.mouse.visible=false;
+			return;
 		}
 
-		Conductor.songPosition = FlxG.sound.music.time;
+		if(FlxG.sound.music!=null) Conductor.songPosition=FlxG.sound.music.time;
 		super.update(elapsed);
 	}
 
@@ -465,13 +464,14 @@ class NoteOffsetState extends MusicBeatState
 
 	function repositionCombo()
 	{
+		var coolX=FlxG.width*0.35;
 		rating.screenCenter();
-		rating.x = coolText.x - 40 + ClientPrefs.data.comboOffset[0];
-		rating.y -= 60 + ClientPrefs.data.comboOffset[1];
+		rating.x=coolX-40+ClientPrefs.data.comboOffset[0];
+		rating.y-=60+ClientPrefs.data.comboOffset[1];
 
 		comboNums.screenCenter();
-		comboNums.x = coolText.x - 90 + ClientPrefs.data.comboOffset[2];
-		comboNums.y += 80 - ClientPrefs.data.comboOffset[3];
+		comboNums.x=coolX-90+ClientPrefs.data.comboOffset[2];
+		comboNums.y+=80-ClientPrefs.data.comboOffset[3];
 		reloadTexts();
 	}
 
@@ -544,5 +544,12 @@ class NoteOffsetState extends MusicBeatState
 			str2 = Language.getPhrase('switch_on_start', '(Press Start to Switch)');
 
 		changeModeText.text = '< ${str.toUpperCase()} ${str2.toUpperCase()} >';
+	}
+	override public function destroy()
+	{
+		if(zoomTween!=null) zoomTween.cancel();
+		if(beatTween!=null) beatTween.cancel();
+		FlxG.mouse.visible=false;
+		super.destroy();
 	}
 }

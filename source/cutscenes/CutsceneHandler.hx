@@ -33,8 +33,8 @@ class CutsceneHandler extends FlxBasic
 		{
 			if(music != null)
 			{
-				FlxG.sound.playMusic(Paths.music(music), 0, false);
-				FlxG.sound.music.fadeIn();
+				FlxG.sound.playMusic(Paths.music(music),0,false);
+				if(FlxG.sound.music!=null) FlxG.sound.music.fadeIn();
 			}
 			if(onStart != null) onStart();
 		});
@@ -66,10 +66,10 @@ class CutsceneHandler extends FlxBasic
 		}
 
 		cutsceneTime += elapsed;
-		while(timedEvents.length > 0 && timedEvents[0].time <= cutsceneTime)
+		while(timedEvents.length>0 && timedEvents[0].time<=cutsceneTime)
 		{
-			timedEvents[0].func();
-			timedEvents.shift();
+			var ev=timedEvents.shift();
+			ev.func();
 		}
 		
 		if(_canSkip && cutsceneTime > 0.1)
@@ -82,26 +82,32 @@ class CutsceneHandler extends FlxBasic
 			updateSkipAlpha();
 		}
 
-		if(endTime <= cutsceneTime || holdingTime >= _timeToSkip)
+		if(endTime<=cutsceneTime || holdingTime>=_timeToSkip)
 		{
-			if(holdingTime >= _timeToSkip)
+			if(holdingTime>=_timeToSkip)
 			{
 				trace('skipped cutscene');
-				if(skipCallback != null)
-					skipCallback();
+				if(skipCallback!=null) skipCallback();
 			}
-			else finishCallback();
+			else if(finishCallback!=null) finishCallback();
 
-			for (spr in objects)
+			var ps=PlayState.instance;
+			for(spr in objects)
 			{
+				if(spr==null) continue;
 				spr.kill();
-				PlayState.instance.remove(spr);
+				if(ps!=null) ps.remove(spr,true);
 				spr.destroy();
 			}
-			
-			skipSprite = FlxDestroyUtil.destroy(skipSprite);
+			objects.resize(0);
+
+			if(skipSprite!=null)
+			{
+				if(ps!=null) ps.remove(skipSprite,true);
+				skipSprite=FlxDestroyUtil.destroy(skipSprite);
+			}
+			if(ps!=null) ps.remove(this,true);
 			destroy();
-			PlayState.instance.remove(this);
 		}
 	}
 

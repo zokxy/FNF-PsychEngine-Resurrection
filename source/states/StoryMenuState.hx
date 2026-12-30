@@ -384,6 +384,7 @@ class StoryMenuState extends MusicBeatState
 		{
 			var songArray:Array<String> = [];
 			var leWeek:Array<Dynamic> = loadedWeeks[curWeek].songs;
+			if(leWeek==null || leWeek.length==0) return;
 			for (i in 0...leWeek.length)
 				songArray.push(leWeek[i][0]);
 
@@ -515,8 +516,8 @@ class StoryMenuState extends MusicBeatState
 		Difficulty.loadFromWeek();
 		difficultySelectors.visible = unlocked;
 
-		if (Difficulty.list.contains(Difficulty.getDefault()))
-			curDifficulty = Math.round(Math.max(0, Difficulty.defaultList.indexOf(Difficulty.getDefault())));
+		if(Difficulty.list.contains(Difficulty.getDefault()))
+			curDifficulty=Math.round(Math.max(0,Difficulty.list.indexOf(Difficulty.getDefault())));
 		else
 			curDifficulty = 0;
 
@@ -551,5 +552,10 @@ class StoryMenuState extends MusicBeatState
 		#if !switch
 		intendedScore = Highscore.getWeekScore(leWeek.fileName, curDifficulty);
 		#end
+	}
+	override function destroy()
+	{
+		if(sprDifficulty!=null) FlxTween.cancelTweensOf(sprDifficulty);
+		super.destroy();
 	}
 }

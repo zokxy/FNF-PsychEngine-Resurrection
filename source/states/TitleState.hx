@@ -59,14 +59,13 @@ class TitleState extends MusicBeatState
 		super.create();
 		Paths.clearUnusedMemory();
 
-		if (!initialized)
+		if(!initialized)
 		{
 			ClientPrefs.loadPrefs();
 			Language.reloadPhrases();
+			var introList=getIntroTextShit();
+			curWacky=introList.length>0 ? FlxG.random.getObject(introList) : ['friday night','funkin'];
 		}
-
-		var introList = getIntroTextShit();
-		curWacky = (introList.length > 0) ? FlxG.random.getObject(introList) : ['friday night', 'funkin'];
 
 		if (!initialized)
 		{
@@ -347,11 +346,14 @@ class TitleState extends MusicBeatState
 				titleText.alpha = FlxMath.lerp(titleTextAlphas[0], titleTextAlphas[1], timer);
 			}
 
-			if (pressedEnter)
+			if(pressedEnter)
 			{
-				titleText.color = FlxColor.WHITE;
-				titleText.alpha = 1;
-				if (titleText != null) titleText.animation.play('press');
+				if(titleText!=null)
+				{
+					titleText.color=FlxColor.WHITE;
+					titleText.alpha=1;
+					titleText.animation.play('press');
+				}
 
 				FlxG.camera.flash(ClientPrefs.data.flashing ? FlxColor.WHITE : 0x4CFFFFFF, 1);
 				FlxG.sound.play(Paths.sound('confirmMenu'), 0.7);
@@ -602,12 +604,11 @@ class TitleState extends MusicBeatState
 		}
 	}
 
-	override function destroy():Void
+	override function destroy()
 	{
-		deleteCoolText();
-		gfPosition.put();
-		logoPosition.put();
-		enterPosition.put();
+		if(gfPosition!=null){gfPosition.put(); gfPosition=null;}
+		if(logoPosition!=null){logoPosition.put(); logoPosition=null;}
+		if(enterPosition!=null){enterPosition.put(); enterPosition=null;}
 		super.destroy();
 	}
 }

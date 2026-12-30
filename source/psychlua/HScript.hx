@@ -125,7 +125,7 @@ class HScript extends Iris
 		if (parent == null && file != null)
 		{
 			var f:String = file.replace('\\', '/');
-			if (f.contains('/') && !f.contains('\n'))
+			if (f.contains('/') && !f.contains('\n') #if sys && FileSystem.exists(f) && !FileSystem.isDirectory(f) #end)
 			{
 				scriptThing = File.getContent(f);
 				scriptName = f;
@@ -246,7 +246,8 @@ class HScript extends Iris
 		set('debugPrint', function(text:String, ?color:FlxColor = null)
 		{
 			if (color == null) color = FlxColor.WHITE;
-			PlayState.instance.addTextToDebug(text, color);
+			if (PlayState.instance != null) PlayState.instance.addTextToDebug(text, color);
+			else trace(text);
 		});
 		set('getModSetting', function(saveTag:String, ?modName:String = null)
 		{
@@ -344,9 +345,10 @@ class HScript extends Iris
 		#if LUA_ALLOWED
 		set('createGlobalCallback', function(name:String, func:Dynamic)
 		{
-			for (script in PlayState.instance.luaArray)
-				if (script != null && script.lua != null && !script.closed)
-					Lua_helper.add_callback(script.lua, name, func);
+			if (PlayState.instance != null)
+				for (script in PlayState.instance.luaArray)
+					if (script != null && script.lua != null && !script.closed)
+						Lua_helper.add_callback(script.lua, name, func);
 
 			FunkinLua.customFunctions.set(name, func);
 		});
@@ -361,10 +363,13 @@ class HScript extends Iris
 
 		set('addHaxeLibrary', function(libName:String, ?libPackage:String = '')
 		{
+			if (libName == null || libName.length == 0) return;
 			try
 			{
-				var str:String = libPackage.length > 0 ? (libPackage + '.') : '';
-				set(libName, Type.resolveClass(str + libName));
+				var str:String = (libPackage != null && libPackage.length > 0)?(libPackage + '.'):'';
+				var c:Dynamic = Type.resolveClass(str + libName);
+				if (c == null) c = Type.resolveEnum(str + libName);
+				if (c != null) set(libName, c);
 			}
 			catch (e:IrisError)
 			{
@@ -518,12 +523,11 @@ class HScript extends Iris
 		if (funcToRun == null || interp == null) return null;
 
 		var func:Dynamic = interp.variables.get(funcToRun);
-		if (func == null)
+		if (func == null || !Reflect.isFunction(func))
 		{
 			Iris.error('No function named: $funcToRun', this.interp.posInfos());
 			return null;
 		}
-
 		try
 		{
 			final ret = Reflect.callMethod(null, func, args != null ? args : _emptyArgs);
@@ -574,6 +578,9 @@ class HScript extends Iris
 	override public function destroy()
 	{
 		origin = null;
+		varsToBring = null;
+		if (interp != null && Std.isOfType(interp, CustomInterp))
+			cast(interp, CustomInterp).parentInstance = null;
 		#if LUA_ALLOWED parentLua = null; #end
 		super.destroy();
 	}

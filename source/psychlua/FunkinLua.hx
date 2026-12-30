@@ -115,7 +115,7 @@ class FunkinLua {
 		set('difficultyPath', Difficulty.getFilePath());
 		set('difficultyNameTranslation', Difficulty.getString(true));
 		set('weekRaw', PlayState.storyWeek);
-		set('week', WeekData.weeksList[PlayState.storyWeek]);
+		set('week', (PlayState.storyWeek >= 0 && PlayState.storyWeek < WeekData.weeksList.length) ? WeekData.weeksList[PlayState.storyWeek] : '');
 		set('seenCutscene', PlayState.seenCutscene);
 		set('hasVocals', PlayState.SONG.needsVoices);
 
@@ -351,15 +351,18 @@ class FunkinLua {
 			if (scriptPath != null)
 			{
 				var foundAny:Bool = false;
-				for (script in game.hscriptArray)
+				var i:Int = game.hscriptArray.length - 1;
+				while (i >= 0)
 				{
-					if (script.origin == scriptPath)
+					var script = game.hscriptArray[i];
+					if (script != null && script.origin == scriptPath)
 					{
 						trace('Closing hscript $scriptPath');
 						script.destroy();
-						game.hscriptArray.remove(script);
+						game.hscriptArray.splice(i, 1);
 						foundAny = true;
 					}
+					i--;
 				}
 				if (foundAny) return true;
 			}
@@ -437,7 +440,8 @@ class FunkinLua {
 							case TClass(Array):
 								return groupOrArray.indexOf(leObj);
 							default:
-								return Reflect.getProperty(groupOrArray, 'members').indexOf(leObj);
+								var mems:Array<Dynamic> = Reflect.getProperty(groupOrArray, 'members');
+								return mems != null ? mems.indexOf(leObj) : -1;
 						}
 					}
 					else

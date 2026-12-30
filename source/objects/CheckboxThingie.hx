@@ -35,17 +35,30 @@ class CheckboxThingie extends FlxSprite
 		super.update(elapsed);
 	}
 
-	private function set_daValue(check:Bool):Bool {
-		if(check) {
-			if(animation.curAnim.name != 'checked' && animation.curAnim.name != 'checking') {
-				animation.play('checking', true);
-				offset.set(34, 25);
+	function set_daValue(check:Bool):Bool
+	{
+		var cur=animation.curAnim!=null ? animation.curAnim.name : '';
+		if(check)
+		{
+			if(cur!='checked' && cur!='checking')
+			{
+				animation.play('checking',true);
+				offset.set(34,25);
 			}
-		} else if(animation.curAnim.name != 'unchecked' && animation.curAnim.name != 'unchecking') {
-			animation.play("unchecking", true);
-			offset.set(25, 28);
 		}
-		return check;
+		else if(cur!='unchecked' && cur!='unchecking')
+		{
+			animation.play('unchecking',true);
+			offset.set(25,28);
+		}
+		return daValue=check;
+	}
+
+	override function destroy()
+	{
+		sprTracker=null;
+		if(animation!=null) animation.finishCallback=null;
+		super.destroy();
 	}
 
 	private function animationFinished(name:String)

@@ -297,11 +297,13 @@ class ModsMenuState extends MusicBeatState
 	var holdingElapsed:Float = 0;
 	var gottaClickAgain:Bool = false;
 	var holdTime:Float = 0;
+	var exiting:Bool=false;
 
 	override function update(elapsed:Float)
 	{
-		if (controls.BACK && hoveringOnMods)
+		if(controls.BACK && hoveringOnMods && !exiting)
 		{
+			exiting=true;
 			saveTxt();
 
 			FlxG.sound.play(Paths.sound('cancelMenu'));
@@ -371,7 +373,9 @@ class ModsMenuState extends MusicBeatState
 			{
 				if (FlxG.mouse.justPressed)
 				{
-					for (i in centerMod - 2...centerMod + 3)
+					var lo=Std.int(Math.max(0,centerMod-2));
+					var hi=Std.int(Math.min(modsGroup.members.length,centerMod+3));
+					for(i in lo...hi)
 					{
 						var mod = modsGroup.members[i];
 						if (mod != null && mod.visible && FlxG.mouse.overlaps(mod))
@@ -423,7 +427,9 @@ class ModsMenuState extends MusicBeatState
 							if (holdingMod)
 							{
 								var moved:Bool = false;
-								for (i in centerMod - 2...centerMod + 3)
+								var lo=Std.int(Math.max(0,centerMod-2));
+								var hi=Std.int(Math.min(modsGroup.members.length,centerMod+3));
+								for(i in lo...hi)
 								{
 									var mod = modsGroup.members[i];
 									if (mod != null && mod.visible && FlxG.mouse.overlaps(mod) && curSelectedMod != i)
@@ -769,8 +775,7 @@ class ModsMenuState extends MusicBeatState
 
 	override function destroy()
 	{
-		FlxTween.cancelTweensOf(bg);
-		mouseOffsets.put();
+		if(mouseOffsets!=null){mouseOffsets.put(); mouseOffsets=null;}
 		super.destroy();
 	}
 }

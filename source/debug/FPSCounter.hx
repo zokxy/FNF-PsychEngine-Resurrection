@@ -167,6 +167,9 @@ class FPSCounter extends Sprite
 		var showVRAM:Bool = (ClientPrefs.data != null && ClientPrefs.data.showVRAM);
 		var vramBytes:Float = showVRAM ? backend.VRAMMonitor.getProcessVRAM() : -1;
 		var glVramBytes:Float = showVRAM ? backend.VRAMMonitor.getOpenFLVRAM() : -1;
+		var memKey:Float = Math.round(memBytes / 10240.0);
+		var vramKey:Float = showVRAM ? Math.round(vramBytes / 10240.0) : -1;
+		var glVramKey:Float = showVRAM ? Math.round(glVramBytes / 10240.0) : -1;
 		var frameMs10:Int = extended ? Math.round(frameMs * 10) : -1;
 
 		var curState:FlxState = extended ? FlxG.state : null;
@@ -174,9 +177,9 @@ class FPSCounter extends Sprite
 
 		if (currentFPS == _lastFPS
 			&& frameMs10 == _lastFrameMs10
-			&& memBytes == _lastMemBytes
-			&& vramBytes == _lastVramBytes
-			&& glVramBytes == _lastGlVramBytes
+			&& memKey == _lastMemBytes
+			&& vramKey == _lastVramBytes
+			&& glVramKey == _lastGlVramBytes
 			&& extended == _lastExtended
 			&& showVRAM == _lastShowVRAM
 			&& curState == _lastStateRef
@@ -189,9 +192,9 @@ class FPSCounter extends Sprite
 
 		_lastFPS = currentFPS;
 		_lastFrameMs10 = frameMs10;
-		_lastMemBytes = memBytes;
-		_lastVramBytes = vramBytes;
-		_lastGlVramBytes = glVramBytes;
+		_lastMemBytes = memKey;
+		_lastVramBytes = vramKey;
+		_lastGlVramBytes = glVramKey;
 		_lastExtended = extended;
 		_lastShowVRAM = showVRAM;
 

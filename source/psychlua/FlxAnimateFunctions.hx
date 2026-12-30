@@ -14,7 +14,7 @@ class FlxAnimateFunctions
 			if(lastSprite != null)
 			{
 				lastSprite.kill();
-				PlayState.instance.remove(lastSprite);
+				if(PlayState.instance != null) PlayState.instance.remove(lastSprite);
 				lastSprite.destroy();
 			}
 
@@ -37,9 +37,10 @@ class FlxAnimateFunctions
 			obj.anim.addBySymbol(name, symbol, framerate, loop, matX, matY);
 			if(obj.anim.curSymbol == null)
 			{
-				var obj2:ModchartAnimateSprite = cast (obj, ModchartAnimateSprite);
-				if(obj2 != null) obj2.playAnim(name, true); //is ModchartAnimateSprite
-				else obj.anim.play(name, true);
+				if(Std.isOfType(obj, ModchartAnimateSprite))
+					cast(obj, ModchartAnimateSprite).playAnim(name, true);
+				else
+					obj.anim.play(name, true);
 			}
 			return true;
 		});
@@ -55,8 +56,10 @@ class FlxAnimateFunctions
 			{
 				var strIndices:Array<String> = cast (indices, String).trim().split(',');
 				var myIndices:Array<Int> = [];
-				for (i in 0...strIndices.length) {
-					myIndices.push(Std.parseInt(strIndices[i]));
+				for (i in 0...strIndices.length)
+				{
+					var parsed:Null<Int> = Std.parseInt(strIndices[i].trim());
+					if(parsed != null) myIndices.push(parsed);
 				}
 				indices = myIndices;
 			}
@@ -64,9 +67,10 @@ class FlxAnimateFunctions
 			obj.anim.addBySymbolIndices(name, symbol, indices, framerate, loop, matX, matY);
 			if(obj.anim.curSymbol == null)
 			{
-				var obj2:ModchartAnimateSprite = cast (obj, ModchartAnimateSprite);
-				if(obj2 != null) obj2.playAnim(name, true); //is ModchartAnimateSprite
-				else obj.anim.play(name, true);
+				if(Std.isOfType(obj, ModchartAnimateSprite))
+					cast(obj, ModchartAnimateSprite).playAnim(name, true);
+				else
+					obj.anim.play(name, true);
 			}
 			return true;
 		});

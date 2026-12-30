@@ -378,33 +378,39 @@ class JudgementSystem extends FlxSpriteGroup
 		return first;
 	}
 
-	public function checkSustainHolds(notes:FlxTypedGroup<Note>, holdArray:Array<Bool>, guitarHeroSustains:Bool, onHit:Note->Void, ?canHitNote:Note->Bool):Void
+	public function checkSustainHolds(notes:FlxTypedGroup<Note>,holdArray:Array<Bool>,guitarHeroSustains:Bool,onHit:Note->Void,?canHitNote:Note->Bool):Void
 	{
-		if (notes.length <= 0) return;
-		var members = notes.members;
-		var songPos = Conductor.songPosition;
-		var safeZone = Conductor.safeZoneOffset;
+		if(notes.length<=0) return;
+		var members=notes.members;
+		var songPos=Conductor.songPosition;
+		var safeZone=Conductor.safeZoneOffset;
 
-		for (i in 0...members.length)
+		var i=0;
+		while(i<members.length)
 		{
-			var n = members[i];
-			if (n == null || !n.isSustainNote || !n.mustPress || n.tooLate || n.wasGoodHit || n.blockHit || n.ignoreNote)
+			var n=members[i];
+			if(n==null || !n.isSustainNote || !n.mustPress || n.tooLate || n.wasGoodHit || n.blockHit || n.ignoreNote)
+			{
+				i++;
 				continue;
+			}
 
-			var col = n.noteData;
-			if (col < 0 || col >= holdArray.length || !holdArray[col] || strumsBlocked[col] == true)
+			var col=n.noteData;
+			if(col<0 || col>=holdArray.length || !holdArray[col] || strumsBlocked[col]==true)
+			{
+				i++;
 				continue;
+			}
 
-			var inWindow = n.canBeHit || (n.strumTime <= songPos && n.strumTime > songPos - safeZone * n.lateHitMult);
-			if (!inWindow)
+			var inWindow=n.canBeHit || (n.strumTime<=songPos && n.strumTime>songPos-safeZone*n.lateHitMult);
+			if(!inWindow || (guitarHeroSustains && (n.parent==null || !n.parent.wasGoodHit || n.parent.missed)) || (canHitNote!=null && !canHitNote(n)))
+			{
+				i++;
 				continue;
-
-			if (guitarHeroSustains && (n.parent == null || !n.parent.wasGoodHit || n.parent.missed))
-				continue;
-			if (canHitNote != null && !canHitNote(n))
-				continue;
+			}
 
 			onHit(n);
+			if(i<members.length && members[i]==n) i++;
 		}
 	}
 

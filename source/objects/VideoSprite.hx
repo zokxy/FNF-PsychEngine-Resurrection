@@ -56,25 +56,30 @@ class VideoSprite extends FlxSpriteGroup
 
 		if (shouldLoop != true) videoSprite.bitmap.onEndReached.add(finishVideo);
 
-		videoSprite.bitmap.onFormatSetup.add(function()
+		if(videoSprite.bitmap!=null)
 		{
-			if (alreadyDestroyed || videoSprite == null) return;
-			videoSprite.setGraphicSize(FlxG.width);
-			videoSprite.updateHitbox();
-			if (videoSprite.height > FlxG.height)
-			{
-				videoSprite.setGraphicSize(0, FlxG.height);
-				videoSprite.updateHitbox();
-			}
-			videoSprite.screenCenter();
-		});
+			if(shouldLoop!=true) videoSprite.bitmap.onEndReached.add(finishVideo);
 
-		videoSprite.bitmap.onPlaying.add(function()
-		{
-			if (alreadyDestroyed || videoSprite == null) return;
-			isReady = true;
-			if (_preloading) _pendingPause = true;
-		});
+			videoSprite.bitmap.onFormatSetup.add(function()
+			{
+				if(alreadyDestroyed || videoSprite==null) return;
+				videoSprite.setGraphicSize(FlxG.width);
+				videoSprite.updateHitbox();
+				if(videoSprite.height>FlxG.height)
+				{
+					videoSprite.setGraphicSize(0,FlxG.height);
+					videoSprite.updateHitbox();
+				}
+				videoSprite.screenCenter();
+			});
+
+			videoSprite.bitmap.onPlaying.add(function()
+			{
+				if(alreadyDestroyed || videoSprite==null) return;
+				isReady=true;
+				if(_preloading) _pendingPause=true;
+			});
+		}
 
 		var options:Array<String> = ['avcodec-fast', 'file-caching=100', 'drop-late-frames'];
 		if (shouldLoop == true) options.push('input-repeat=65545');
@@ -137,15 +142,16 @@ class VideoSprite extends FlxSpriteGroup
 		finishCallback = null;
 		onSkip = null;
 
-		if (FlxG.state != null)
+		if(FlxG.state!=null)
 		{
-			if (FlxG.state.members.contains(this))
-				FlxG.state.remove(this);
+			if(FlxG.state.members!=null && FlxG.state.members.contains(this))
+				FlxG.state.remove(this,true);
 
-			if (FlxG.state.subState != null && FlxG.state.subState.members.contains(this))
-				FlxG.state.subState.remove(this);
+			if(FlxG.state.subState!=null && FlxG.state.subState.members!=null && FlxG.state.subState.members.contains(this))
+				FlxG.state.subState.remove(this,true);
 		}
 		super.destroy();
+		videoSprite=null;
 	}
 
 	function finishVideo()
