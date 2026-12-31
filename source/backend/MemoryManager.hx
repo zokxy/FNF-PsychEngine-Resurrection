@@ -18,7 +18,7 @@ class MemoryManager
 
 	static var _gameplayBaselineBytes:Float = 0;
 	static var _minorBaselineBytes:Float = 0;
-	static var _inGameplaySession:Bool = false;
+	public static var inGameplaySession:Bool=false;
 	static var _cpuProtectedPrefixes:Array<String> = ['icons/', 'fonts/', 'editors/'];
 	static var _cpuProtectedKeys:Map<String, Bool> = new Map();
 
@@ -188,9 +188,9 @@ class MemoryManager
 	public static function enterGameplay():Void
 	{
 		#if cpp
-		if (!_inGameplaySession)
+		if (!inGameplaySession)
 		{
-			_inGameplaySession = true;
+			inGameplaySession = true;
 			Gc.run(true);
 			_gameplayBaselineBytes = Gc.memInfo64(Gc.MEM_INFO_USAGE);
 			_minorBaselineBytes = _gameplayBaselineBytes;
@@ -218,7 +218,7 @@ class MemoryManager
 		}
 		if (compact)
 		{
-			_inGameplaySession = false;
+			inGameplaySession = false;
 			collect(true);
 		}
 		#else

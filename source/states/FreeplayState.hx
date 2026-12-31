@@ -53,6 +53,7 @@ class FreeplayState extends MusicBeatState
 	var bottomBG:FlxSprite;
 
 	var player:MusicPlayer;
+	var musicTween:FlxTween;
 
 	override function create()
 	{
@@ -411,8 +412,9 @@ class FreeplayState extends MusicBeatState
 				player.playingMusic = false;
 				player.switchPlayMusic();
 
-				FlxG.sound.playMusic(Paths.music('freakyMenu'), 0);
-				FlxTween.tween(FlxG.sound.music, {volume: 1}, 1);
+				FlxG.sound.playMusic(Paths.music('freakyMenu'),0);
+				if(musicTween!=null) musicTween.cancel();
+				musicTween=FlxTween.tween(FlxG.sound.music,{volume:1},1,{onComplete:(_)->musicTween=null});
 			}
 			else
 			{
@@ -432,8 +434,13 @@ class FreeplayState extends MusicBeatState
 		{
 			if (instPlaying != curSelected && !player.playingMusic)
 			{
+				if(musicTween!=null)
+				{
+					musicTween.cancel();
+					musicTween=null;
+				}
 				destroyFreeplayVocals();
-				if (FlxG.sound.music != null) FlxG.sound.music.volume = 0;
+				if(FlxG.sound.music!=null) FlxG.sound.music.volume=0;
 
 				Mods.currentModDirectory = songs[curSelected].folder;
 				var songLowercase:String = Paths.formatToSongPath(songs[curSelected].songName);
@@ -702,6 +709,11 @@ class FreeplayState extends MusicBeatState
 
 	override function destroy():Void
 	{
+		if(musicTween!=null)
+		{
+			musicTween.cancel();
+			musicTween=null;
+		}
 		FlxTween.cancelTweensOf(bg);
 		destroyFreeplayVocals();
 		super.destroy();

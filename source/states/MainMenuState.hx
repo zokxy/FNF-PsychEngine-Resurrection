@@ -42,12 +42,12 @@ class MainMenuState extends MusicBeatState
 
 	override function create()
 	{
-		super.create();
-
 		#if MODS_ALLOWED
 		Mods.pushGlobalMods();
 		#end
 		Mods.loadTopMod();
+
+		super.create();
 
 		#if DISCORD_ALLOWED
 		DiscordClient.changePresence("In the Menus", null);

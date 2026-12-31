@@ -84,8 +84,8 @@ class Character extends FlxSprite
 	var _curIsSing:Bool = false;
 	var _curIsMiss:Bool = false;
 	var _curIsHey:Bool = false;
-	var _isGf:Bool = false;
-
+	var _isGf:Bool=false;
+	var _animNoteIdx:Int=0;
 	public function new(x:Float, y:Float, ?character:String = 'bf', ?isPlayer:Bool = false)
 	{
 		super(x, y);
@@ -109,9 +109,10 @@ class Character extends FlxSprite
 	public function changeCharacter(character:String)
 	{
 		animation.destroyAnimations();
-		_lastPlayedAnimation = '';
-		_curLoopAnim = null;
-		_curIsSing = _curIsMiss = _curIsHey = false;
+		_lastPlayedAnimation='';
+		_curLoopAnim=null;
+		_curIsSing=_curIsMiss=_curIsHey=false;
+		_animNoteIdx=0;
 		animationsArray = [];
 		animOffsets.clear();
 		_loopAnimMap.clear();
@@ -299,16 +300,16 @@ class Character extends FlxSprite
 			finishAnimation();
 		}
 
-		if (curCharacter == 'pico-speaker')
+		if(curCharacter=='pico-speaker')
 		{
-			if (animationNotes.length > 0 && Conductor.songPosition > animationNotes[0][0])
+			if(_animNoteIdx<animationNotes.length && Conductor.songPosition>animationNotes[_animNoteIdx][0])
 			{
-				var noteData:Int = (animationNotes[0][1] > 2 ? 3 : 1) + FlxG.random.int(0, 1);
-				playAnim('shoot' + noteData, true);
-				animationNotes.shift();
+				var noteData:Int=(animationNotes[_animNoteIdx][1]>2 ? 3 : 1)+FlxG.random.int(0,1);
+				playAnim('shoot'+noteData,true);
+				_animNoteIdx++;
 			}
-			if (isAnimationFinished() && !isAnimateAtlas && animation.curAnim != null)
-				playAnim(_lastPlayedAnimation, false, false, Std.int(Math.max(0, animation.curAnim.frames.length - 3)));
+			if(isAnimationFinished() && !isAnimateAtlas && animation.curAnim!=null)
+				playAnim(_lastPlayedAnimation,false,false,Std.int(Math.max(0,animation.curAnim.frames.length-3)));
 		}
 
 		if (_curIsSing) holdTimer += elapsed;
@@ -444,6 +445,8 @@ class Character extends FlxSprite
 
 	function loadMappedAnims():Void
 	{
+		_animNoteIdx=0;
+		animationNotes=[];
 		try
 		{
 			var songData:SwagSong = Song.getChart('picospeaker', Paths.formatToSongPath(Song.loadedSongName));

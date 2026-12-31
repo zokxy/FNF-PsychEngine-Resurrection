@@ -20,7 +20,8 @@ class MusicBeatState extends FlxState
 	public var allowStateScripts:Null<Bool> = null;
 	var _scriptsPostCalled:Bool = false;
 	var _updateArgs:Array<Dynamic> = [0.0];
-	var _beatArgs:Array<Dynamic> = [0];
+	var _beatArgs:Array<Dynamic>=[0];
+	static var _lastFullscreen:Null<Bool>=null;
 
 	public var controls(get, never):Controls;
 	private function get_controls()
@@ -36,10 +37,15 @@ class MusicBeatState extends FlxState
 
 	override function create()
 	{
-		var skip:Bool = FlxTransitionableState.skipNextTransOut;
-		#if MODS_ALLOWED Mods.updatedOnState = false; #end
+		var skip:Bool=FlxTransitionableState.skipNextTransOut;
+		#if MODS_ALLOWED
+		Mods.updatedOnState=false;
+		var clsName=Type.getClassName(Type.getClass(this));
+		Paths.setModIndexEnabled(clsName==null || !clsName.startsWith('states.editors.'));
+		#end
+		StateScriptManager.reloadRedirects();
 
-		if (!_psychCameraInitialized) initPsychCamera();
+		if(!_psychCameraInitialized) initPsychCamera();
 
 		super.create();
 		initStateScripts();
@@ -138,8 +144,11 @@ class MusicBeatState extends FlxState
 			}
 		}
 
-		if (FlxG.save.data != null && FlxG.save.data.fullscreen != FlxG.fullscreen)
-			FlxG.save.data.fullscreen = FlxG.fullscreen;
+		if(_lastFullscreen!=FlxG.fullscreen)
+		{
+			_lastFullscreen=FlxG.fullscreen;
+			if(FlxG.save.data!=null) FlxG.save.data.fullscreen=_lastFullscreen;
+		}
 
 		for (stage in stages)
 			if (stage != null && stage.exists && stage.active)
@@ -202,18 +211,31 @@ class MusicBeatState extends FlxState
 		curStep = lastChange.stepTime + Math.floor(shit);
 	}
 
-	public static function switchState(nextState:FlxState = null)
+	public static function switchState(nextState:FlxState=null)
 	{
-		if (nextState == null) nextState = FlxG.state;
-		if (nextState == FlxG.state)
+		if(nextState==null) nextState=FlxG.state;
+		if(nextState==FlxG.state)
 		{
 			resetState();
 			return;
 		}
 
-		if (FlxTransitionableState.skipNextTransIn) FlxG.switchState(nextState);
+		nextState=StateScriptManager.resolveRedirect(nextState);
+
+		if(Std.isOfType(FlxG.state,MusicBeatState))
+		{
+			var cur:MusicBeatState=cast FlxG.state;
+			if(cur.scripts!=null)
+			{
+				var res=cur.scripts.call('onSwitchState',[nextState]);
+				if(res==StateScript.Function_Stop) return;
+				if(Std.isOfType(res,FlxState)) nextState=cast res;
+			}
+		}
+
+		if(FlxTransitionableState.skipNextTransIn) FlxG.switchState(nextState);
 		else startTransition(nextState);
-		FlxTransitionableState.skipNextTransIn = false;
+		FlxTransitionableState.skipNextTransIn=false;
 	}
 
 	public static function resetState()
@@ -319,18 +341,21 @@ class MusicBeatState extends FlxState
 
 	override function openSubState(SubState:flixel.FlxSubState)
 	{
-		if (scripts != null && !Std.isOfType(SubState, CustomFadeTransition))
-			if (scripts.call('onOpenSubState', [SubState]) == StateScript.Function_Stop)
-				return;
+		var isTrans=Std.isOfType(SubState,CustomFadeTransition);
+		if(scripts!=null && !isTrans)
+			if(scripts.call('onOpenSubState',[SubState])==StateScript.Function_Stop) return;
 		super.openSubState(SubState);
+		if(scripts!=null && !isTrans)
+			scripts.call('onOpenSubStatePost',[SubState]);
 	}
 
 	override function closeSubState()
 	{
-		var wasTransition:Bool = Std.isOfType(subState, CustomFadeTransition);
+		var closed=subState;
+		var wasTransition=Std.isOfType(closed,CustomFadeTransition);
 		super.closeSubState();
-		if (scripts != null && !wasTransition)
-			scripts.call('onCloseSubState');
+		if(scripts!=null && !wasTransition)
+			scripts.call('onCloseSubState',[closed]);
 	}
 
 	override function destroy()
@@ -358,7 +383,7 @@ class MusicBeatState extends FlxState
 			}
 		}
 		variables.clear();
-		if (MemoryManager.gcPausedInGameplay)
+		if(MemoryManager.gcPausedInGameplay || MemoryManager.inGameplaySession)
 			MemoryManager.exitGameplay(true);
 	}
 }

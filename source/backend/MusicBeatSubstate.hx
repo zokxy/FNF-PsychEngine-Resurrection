@@ -103,8 +103,15 @@ class MusicBeatSubstate extends FlxSubState
 		updateCurStep();
 		updateBeat();
 
-		if (oldStep != curStep && curStep > 0)
-			stepHit();
+		if(oldStep!=curStep)
+		{
+			if(curStep>0) stepHit();
+			if(PlayState.SONG!=null)
+			{
+				if(oldStep<curStep) updateSection();
+				else rollbackSection();
+			}
+		}
 
 		super.update(elapsed);
 
@@ -163,7 +170,7 @@ class MusicBeatSubstate extends FlxSubState
 
 	private function rollbackSection():Void
 	{
-		if(curStep < 0) return;
+		if(curStep<0 || PlayState.SONG==null || PlayState.SONG.notes==null) return;
 
 		var lastSection:Int = curSection;
 		curSection = 0;
@@ -191,6 +198,7 @@ class MusicBeatSubstate extends FlxSubState
 	private function updateCurStep():Void
 	{
 		var lastChange = Conductor.getBPMFromSeconds(Conductor.songPosition);
+		if(lastChange.stepCrochet<=0) return;
 
 		var shit = ((Conductor.songPosition - ClientPrefs.data.noteOffset) - lastChange.songTime) / lastChange.stepCrochet;
 		curDecStep = lastChange.stepTime + shit;

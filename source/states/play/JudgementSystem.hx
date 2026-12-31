@@ -113,31 +113,29 @@ class JudgementSystem extends FlxSpriteGroup
 		_comboGraphic = Paths.image(uiFolder + 'combo' + postfix);
 	}
 
-	function acquirePopUp(graphic:FlxGraphic, antialias:Bool):PopUpSprite
+	function acquirePopUp(graphic:FlxGraphic,antialias:Bool):PopUpSprite
 	{
-		var spr:PopUpSprite = cast recycle(null, createPopUpSprite);
-		if (members.length > 1 && members[members.length - 1] != spr)
+		var spr:PopUpSprite=cast recycle(null,createPopUpSprite);
+		if(ClientPrefs.data.comboStacking && members.length>1 && members[members.length-1]!=spr)
 		{
-			remove(spr, true);
+			remove(spr,true);
 			add(spr);
 		}
-		spr.fading = false;
-		if (graphic != null)
+		spr.cameras=_cameras;
+		spr.scrollFactor.copyFrom(scrollFactor);
+		spr.fading=false;
+		spr.scale.set(1,1);
+		if(graphic!=null)
 		{
-			if (spr.graphic != graphic)
-				spr.loadGraphic(graphic);
-			else
-			{
-				spr.scale.set(1, 1);
-				spr.updateHitbox();
-			}
+			if(spr.graphic!=graphic) spr.loadGraphic(graphic);
+			spr.updateHitbox();
 		}
-		spr.alpha = 1;
-		spr.angle = 0;
-		spr.velocity.set(0, 0);
-		spr.acceleration.set(0, 0);
-		spr.antialiasing = antialias;
-		spr.visible = !ClientPrefs.data.hideHud;
+		spr.alpha=alpha;
+		spr.angle=0;
+		spr.velocity.set(0,0);
+		spr.acceleration.set(0,0);
+		spr.antialiasing=antialias;
+		spr.visible=!ClientPrefs.data.hideHud;
 		return spr;
 	}
 
@@ -411,6 +409,11 @@ class JudgementSystem extends FlxSpriteGroup
 
 			onHit(n);
 			if(i<members.length && members[i]==n) i++;
+			else
+			{
+				var idx=members.indexOf(n);
+				if(idx>=0) i=idx+1;
+			}
 		}
 	}
 

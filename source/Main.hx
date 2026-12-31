@@ -21,6 +21,8 @@ import states.TitleState;
 #if HSCRIPT_ALLOWED
 import crowplexus.iris.Iris;
 import psychlua.HScript.HScriptInfos;
+import openfl.text.TextField;
+import openfl.text.TextFormat;
 #end
 
 #if (linux || mac)
@@ -55,6 +57,10 @@ class Main extends Sprite
 	};
 
 	public static var fpsVar:FPSCounter;
+	#if HSCRIPT_ALLOWED
+	static var _scriptErrTxt:TextField;
+	static var _scriptErrGen:Int=0;
+	#end
 
 	public static function main():Void
 	{
@@ -111,8 +117,10 @@ class Main extends Sprite
 			if (newPos.showLine == true)
 				msgInfo += '${newPos.lineNumber}:';
 			msgInfo += ' $x';
-			if (PlayState.instance != null)
-				PlayState.instance.addTextToDebug('$prefix: $msgInfo', color);
+			if(PlayState.instance!=null)
+				PlayState.instance.addTextToDebug('$prefix: $msgInfo',color);
+			else
+				showScriptError('$prefix: $msgInfo',color);
 		}
 
 		Iris.warn = function(x, ?pos:haxe.PosInfos) { Iris.logLevel(WARN, x, pos); formatIrisDebug('WARNING', FlxColor.YELLOW, x, pos); };
@@ -170,6 +178,42 @@ class Main extends Sprite
 			resetSpriteCache(FlxG.game);
 		});
 	}
+
+	#if HSCRIPT_ALLOWED
+	static function showScriptError(msg:String,color:FlxColor):Void
+	{
+		if(Lib.current==null) return;
+		if(_scriptErrTxt==null)
+		{
+			_scriptErrTxt=new TextField();
+			_scriptErrTxt.x=10;
+			_scriptErrTxt.y=45;
+			_scriptErrTxt.width=1260;
+			_scriptErrTxt.height=240;
+			_scriptErrTxt.multiline=true;
+			_scriptErrTxt.wordWrap=true;
+			_scriptErrTxt.selectable=false;
+			_scriptErrTxt.mouseEnabled=false;
+			_scriptErrTxt.background=true;
+			_scriptErrTxt.backgroundColor=0x000000;
+			_scriptErrTxt.alpha=0.85;
+			_scriptErrTxt.defaultTextFormat=new TextFormat("_sans",14,0xFFFFFF,true);
+			Lib.current.addChild(_scriptErrTxt);
+		}
+		_scriptErrTxt.textColor=color.to24Bit();
+		_scriptErrTxt.text=msg+'\n'+_scriptErrTxt.text;
+		if(_scriptErrTxt.text.length>1500) _scriptErrTxt.text=_scriptErrTxt.text.substr(0,1500);
+		_scriptErrTxt.visible=true;
+		var gen=++_scriptErrGen;
+		haxe.Timer.delay(function(){
+			if(_scriptErrGen==gen && _scriptErrTxt!=null)
+			{
+				_scriptErrTxt.text='';
+				_scriptErrTxt.visible=false;
+			}
+		},6000);
+	}
+	#end
 
 	static function resetSpriteCache(sprite:Sprite):Void {
 

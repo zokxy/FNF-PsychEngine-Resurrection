@@ -277,6 +277,7 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 
 	public function loadChart(songData:SwagSong, playbackRate:Float):Array<String>
 	{
+		Note.minMultSpeed=1.0;
 		var noteTypes:Array<String> = [];
 		var oldNote:Note = null;
 		var ghostNotesCaught = 0;
@@ -483,7 +484,7 @@ class NoteManager extends FlxTypedGroup<FlxBasic>
 			if (line != null && line.scrollSpeed != null && line.scrollSpeed > 0 && line.scrollSpeed < minLineSpeed)
 				minLineSpeed = line.scrollSpeed;
 
-		var minEffective:Float = Math.min(minLineSpeed, Note.minMultSpeed);
+		var minEffective:Float=Math.min(minLineSpeed,1.0)*Math.min(Note.minMultSpeed,1.0);
 		var baseTime:Float = spawnTime * playbackRate;
 		var maxScanTime:Float = (minEffective < 1.0) ? (baseTime / minEffective) : baseTime;
 

@@ -143,7 +143,6 @@ class LoadingState extends MusicBeatState
 				{
 					var pos:HScriptInfos = cast {fileName: scriptPath, showLine: false};
 					Iris.error(Printer.errorToString(e, false), pos);
-					hscript = cast (Iris.instances.get(scriptPath), HScript);
 				}
 				if (hscript != null) hscript.destroy();
 				hscript = null;
@@ -521,11 +520,21 @@ class LoadingState extends MusicBeatState
 	static var soundsToPrepare:Array<String> = [];
 	static var musicToPrepare:Array<String> = [];
 	static var songsToPrepare:Array<String> = [];
-	public static function prepare(images:Array<String> = null, sounds:Array<String> = null, music:Array<String> = null)
+	static function isStale(gen:Int):Bool
 	{
-		if (images != null) imagesToPrepare = imagesToPrepare.concat(images);
-		if (sounds != null) soundsToPrepare = soundsToPrepare.concat(sounds);
-		if (music != null) musicToPrepare = musicToPrepare.concat(music);
+		mutex.acquire();
+		var stale=(gen!=_loadGeneration);
+		mutex.release();
+		return stale;
+	}
+
+	public static function prepare(images:Array<String>=null,sounds:Array<String>=null,music:Array<String>=null)
+	{
+		mutex.acquire();
+		if(images!=null) imagesToPrepare=imagesToPrepare.concat(images);
+		if(sounds!=null) soundsToPrepare=soundsToPrepare.concat(sounds);
+		if(music!=null) musicToPrepare=musicToPrepare.concat(music);
+		mutex.release();
 	}
 
 	static var initialThreadCompleted:Bool = true;
@@ -549,40 +558,40 @@ class LoadingState extends MusicBeatState
 	public static function prepareToSong()
 	{
 		preloadedAssets.resize(0);
-		if (PlayState.SONG == null)
+		if(PlayState.SONG==null)
 		{
-			imagesToPrepare = [];
-			soundsToPrepare = [];
-			musicToPrepare = [];
-			songsToPrepare = [];
 			mutex.acquire();
-			loaded = 0;
-			loadMax = 0;
-			initialThreadCompleted = true;
-			isIntrusive = false;
+			_loadGeneration++;
+			imagesToPrepare=[];
+			soundsToPrepare=[];
+			musicToPrepare=[];
+			songsToPrepare=[];
+			loaded=0;
+			loadMax=0;
+			initialThreadCompleted=true;
+			isIntrusive=false;
 			mutex.release();
 			return;
 		}
 
 		_startPool();
 		loadNextDirectory();
-		_dirPrepared = true;
+		_dirPrepared=true;
 
-		imagesToPrepare = [];
-		soundsToPrepare = [];
-		musicToPrepare = [];
-		songsToPrepare = [];
-
-		var imgSnapshot:Map<String, Bool> = [];
-		for (k in Paths.currentTrackedAssets.keys())
-			imgSnapshot.set(k, true);
-		var sndSnapshot:Map<String, Bool> = [];
-		for (k in Paths.currentTrackedSounds.keys())
-			sndSnapshot.set(k, true);
+		var imgSnapshot:Map<String,Bool>=[];
+		for(k in Paths.currentTrackedAssets.keys())
+			imgSnapshot.set(k,true);
+		var sndSnapshot:Map<String,Bool>=[];
+		for(k in Paths.currentTrackedSounds.keys())
+			sndSnapshot.set(k,true);
 
 		mutex.acquire();
-		final gen:Int = ++_loadGeneration;
-		initialThreadCompleted = false;
+		final gen:Int=++_loadGeneration;
+		imagesToPrepare=[];
+		soundsToPrepare=[];
+		musicToPrepare=[];
+		songsToPrepare=[];
+		initialThreadCompleted=false;
 		mutex.release();
 
 		var threadsCompleted:Int = 0;
@@ -613,8 +622,9 @@ class LoadingState extends MusicBeatState
 		var folder:String = Paths.formatToSongPath(Song.loadedSongName);
 		var runAsync:Bool = #if (SHOW_LOADING_SCREEN && MULTITHREADED_LOADING) ClientPrefs.data.loadingScreen #else false #end;
 
-		new Future<Bool>(() -> {
+		new Future<Bool>(()->{
 			try{
+				if(isStale(gen)) return false;
 				if(song.stage==null || song.stage.length<1)
 					song.stage=StageData.vanillaSongStage(folder);
 
@@ -658,104 +668,128 @@ class LoadingState extends MusicBeatState
 								imgs.push(sprite.image);
 					}
 				}
+				if(isStale(gen)) return false;
 				prepare(imgs, snds, mscs);
 			}
 
-			var baseSkin:String = Note.defaultNoteSkin;
-			if (song.arrowSkin != null && song.arrowSkin.length > 1) baseSkin = song.arrowSkin;
-			var skinPostfix:String = Note.getNoteSkinPostfix();
-			var pixelPrefix:String = isPixel ? 'pixelUI/' : '';
-			if (skinPostfix.length > 0 && !Paths.fileExists('images/$pixelPrefix$baseSkin$skinPostfix.png', IMAGE))
-				skinPostfix = '';
-			imagesToPrepare.push(pixelPrefix + baseSkin + skinPostfix);
-			if (isPixel)
-				imagesToPrepare.push(pixelPrefix + baseSkin + 'ENDS' + skinPostfix);
+			var skinImgs:Array<String>=[];
+			var baseSkin:String=Note.defaultNoteSkin;
+			if(song.arrowSkin!=null && song.arrowSkin.length>1) baseSkin=song.arrowSkin;
+			var skinPostfix:String=Note.getNoteSkinPostfix();
+			var pixelPrefix:String=isPixel ? 'pixelUI/' : '';
+			if(skinPostfix.length>0 && !Paths.fileExists('images/$pixelPrefix$baseSkin$skinPostfix.png',IMAGE))
+				skinPostfix='';
+			skinImgs.push(pixelPrefix+baseSkin+skinPostfix);
+			if(isPixel) skinImgs.push(pixelPrefix+baseSkin+'ENDS'+skinPostfix);
 
-			var noteSplash:String = NoteSplash.defaultNoteSplash;
-			if (song.splashSkin != null && song.splashSkin.length > 0) noteSplash = song.splashSkin;
-			else noteSplash += NoteSplash.getSplashSkinPostfix();
-			imagesToPrepare.push(noteSplash);
+			var noteSplash:String=NoteSplash.defaultNoteSplash;
+			if(song.splashSkin!=null && song.splashSkin.length>0) noteSplash=song.splashSkin;
+			else noteSplash+=NoteSplash.getSplashSkinPostfix();
+			skinImgs.push(noteSplash);
+
+			if(isStale(gen)) return false;
+			prepare(skinImgs);
 
 			try
 			{
-				var path:String = Paths.json('$folder/preload');
-				var json:Dynamic = null;
+				var path:String=Paths.json('$folder/preload');
+				var json:Dynamic=null;
 
 				#if MODS_ALLOWED
-				var moddyFile:String = Paths.modsJson('$folder/preload');
-				if (FileSystem.exists(moddyFile)) json = Json.parse(File.getContent(moddyFile));
-				else if (FileSystem.exists(path)) json = Json.parse(File.getContent(path));
+				var moddyFile:String=Paths.modsJson('$folder/preload');
+				if(FileSystem.exists(moddyFile)) json=Json.parse(File.getContent(moddyFile));
+				else if(FileSystem.exists(path)) json=Json.parse(File.getContent(path));
 				#else
-				if (Assets.exists(path)) json = Json.parse(Assets.getText(path));
+				if(Assets.exists(path)) json=Json.parse(Assets.getText(path));
 				#end
 
-				if (json != null)
+				if(json!=null)
 				{
-					var imgs:Array<String> = [];
-					var snds:Array<String> = [];
-					var mscs:Array<String> = [];
-					for (asset in Reflect.fields(json))
+					var imgs:Array<String>=[];
+					var snds:Array<String>=[];
+					var mscs:Array<String>=[];
+					for(asset in Reflect.fields(json))
 					{
-						var filters:Int = Reflect.field(json, asset);
-						var clean:String = asset.trim();
+						var filters:Int=Reflect.field(json,asset);
+						var clean:String=asset.trim();
 
-						if (filters < 0 || StageData.validateVisibility(filters))
+						if(filters<0 || StageData.validateVisibility(filters))
 						{
-							if (clean.startsWith('images/'))
-								imgs.push(clean.substr('images/'.length));
-							else if (clean.startsWith('sounds/'))
-								snds.push(clean.substr('sounds/'.length));
-							else if (clean.startsWith('music/'))
-								mscs.push(clean.substr('music/'.length));
+							if(clean.startsWith('images/')) imgs.push(clean.substr('images/'.length));
+							else if(clean.startsWith('sounds/')) snds.push(clean.substr('sounds/'.length));
+							else if(clean.startsWith('music/')) mscs.push(clean.substr('music/'.length));
 						}
 					}
-					prepare(imgs, snds, mscs);
+					if(isStale(gen)) return false;
+					prepare(imgs,snds,mscs);
 				}
 			}
-			catch (e:Dynamic) {}
+			catch(e:Dynamic){}
 
-			songsToPrepare.push('$folder/Inst');
-
-			var player1:String = song.player1;
-			var player2:String = song.player2;
-			var gfVersion:String = song.gfVersion;
-			var prefixVocals:String = song.needsVoices ? '$folder/Voices' : null;
-			if (gfVersion == null) gfVersion = 'gf';
-
-			dontPreloadDefaultVoices = false;
-			preloadCharacter(player1, prefixVocals, true);
-			if (!dontPreloadDefaultVoices && prefixVocals != null)
+			if(isStale(gen)) return false;
+			mutex.acquire();
+			if(gen==_loadGeneration)
 			{
-				if (Paths.fileExists('$prefixVocals-Player.${Paths.SOUND_EXT}', SOUND, false, 'songs') && Paths.fileExists('$prefixVocals-Opponent.${Paths.SOUND_EXT}', SOUND, false, 'songs'))
+				songsToPrepare.push('$folder/Inst');
+				dontPreloadDefaultVoices=false;
+			}
+			mutex.release();
+
+			var player1:String=song.player1;
+			var player2:String=song.player2;
+			var gfVersion:String=song.gfVersion;
+			var prefixVocals:String=song.needsVoices ? '$folder/Voices' : null;
+			if(gfVersion==null) gfVersion='gf';
+
+			preloadCharacter(player1,prefixVocals,true,gen);
+			if(isStale(gen)) return false;
+			if(!dontPreloadDefaultVoices && prefixVocals!=null)
+			{
+				var toPush:Array<String>=[];
+				if(Paths.fileExists('$prefixVocals-Player.${Paths.SOUND_EXT}',SOUND,false,'songs') && Paths.fileExists('$prefixVocals-Opponent.${Paths.SOUND_EXT}',SOUND,false,'songs'))
 				{
-					songsToPrepare.push('$prefixVocals-Player');
-					songsToPrepare.push('$prefixVocals-Opponent');
+					toPush.push('$prefixVocals-Player');
+					toPush.push('$prefixVocals-Opponent');
 				}
-				else if (Paths.fileExists('$prefixVocals.${Paths.SOUND_EXT}', SOUND, false, 'songs'))
-					songsToPrepare.push(prefixVocals);
+				else if(Paths.fileExists('$prefixVocals.${Paths.SOUND_EXT}',SOUND,false,'songs'))
+					toPush.push(prefixVocals);
+
+				if(toPush.length>0)
+				{
+					mutex.acquire();
+					if(gen==_loadGeneration)
+						for(s in toPush) songsToPrepare.push(s);
+					mutex.release();
+				}
 			}
 
-			var extraChars:Array<{char:String, vocals:String}> = [];
-			if (player2 != player1)
-				extraChars.push({char: player2, vocals: prefixVocals});
-			if ((stageData == null || !stageData.hide_girlfriend) && gfVersion != player2 && gfVersion != player1)
-				extraChars.push({char: gfVersion, vocals: null});
+			var extraChars:Array<{char:String,vocals:String}>=[];
+			if(player2!=player1) extraChars.push({char:player2,vocals:prefixVocals});
+			if((stageData==null || !stageData.hide_girlfriend) && gfVersion!=player2 && gfVersion!=player1)
+				extraChars.push({char:gfVersion,vocals:null});
 
-			threadsMax = extraChars.length;
-			if (threadsMax == 0)
+			threadsMax=extraChars.length;
+			if(threadsMax==0)
 			{
+				if(isStale(gen)) return false;
 				clearInvalids();
-				startThreadsForGen(gen, imgSnapshot, sndSnapshot);
+				startThreadsForGen(gen,imgSnapshot,sndSnapshot);
 				mutex.acquire();
-				if (gen == _loadGeneration) initialThreadCompleted = true;
+				if(gen==_loadGeneration) initialThreadCompleted=true;
 				mutex.release();
 			}
 			else
 			{
-				for (entry in extraChars)
+				mutex.acquire();
+				var pool:FixedThreadPool=(gen==_loadGeneration) ? threadPool : null;
+				mutex.release();
+				if(pool==null) return false;
+
+				for(entry in extraChars)
 				{
-					threadPool.run(() -> {
-						try { preloadCharacter(entry.char, entry.vocals, false); } catch (e:Dynamic) {}
+					pool.run(()->{
+						if(!isStale(gen))
+							try{preloadCharacter(entry.char,entry.vocals,false,gen);}catch(e:Dynamic){}
 						completedThread();
 					});
 				}
@@ -767,11 +801,11 @@ class LoadingState extends MusicBeatState
 				mutex.release();
 			}
 			return true;
-		}, runAsync)
-		.onError((err:Dynamic) -> {
+		},runAsync)
+		.onError((err:Dynamic)->{
 			trace('ERROR! while preparing song: $err');
 			mutex.acquire();
-			initialThreadCompleted = true;
+			if(gen==_loadGeneration) initialThreadCompleted=true;
 			mutex.release();
 		});
 	}
@@ -849,23 +883,27 @@ class LoadingState extends MusicBeatState
 		startThreadsForGen(gen, imgSnapshot, sndSnapshot);
 	}
 
-	static function startThreadsForGen(gen:Int, imgSnapshot:Map<String, Bool>, sndSnapshot:Map<String, Bool>)
+	static function startThreadsForGen(gen:Int,imgSnapshot:Map<String,Bool>,sndSnapshot:Map<String,Bool>)
 	{
 		mutex.acquire();
-		if (gen != _loadGeneration)
+		if(gen!=_loadGeneration)
 		{
 			mutex.release();
 			return;
 		}
-		loadMax = imagesToPrepare.length + soundsToPrepare.length + musicToPrepare.length + songsToPrepare.length;
-		loaded = 0;
+		var snds=soundsToPrepare.copy();
+		var mscs=musicToPrepare.copy();
+		var sngs=songsToPrepare.copy();
+		var imgs=imagesToPrepare.copy();
+		loadMax=imgs.length+snds.length+mscs.length+sngs.length;
+		loaded=0;
 		mutex.release();
 
 		_startPool();
-		for (sound in soundsToPrepare) initThread(() -> preloadSound('sounds/$sound', null, true, gen, sndSnapshot), 'sound $sound', gen);
-		for (music in musicToPrepare) initThread(() -> preloadSound('music/$music', null, true, gen, sndSnapshot), 'music $music', gen);
-		for (song in songsToPrepare) initThread(() -> preloadSound(song, 'songs', true, gen, sndSnapshot), 'song $song', gen);
-		for (image in imagesToPrepare) initThread(() -> preloadGraphic(image, gen, imgSnapshot), 'image $image', gen);
+		for(sound in snds) initThread(()->preloadSound('sounds/$sound',null,true,gen,sndSnapshot),'sound $sound',gen);
+		for(music in mscs) initThread(()->preloadSound('music/$music',null,true,gen,sndSnapshot),'music $music',gen);
+		for(song in sngs) initThread(()->preloadSound(song,'songs',true,gen,sndSnapshot),'song $song',gen);
+		for(image in imgs) initThread(()->preloadGraphic(image,gen,imgSnapshot),'image $image',gen);
 	}
 
 	static function initThread(func:Void->Dynamic, traceData:String, gen:Int)
@@ -893,44 +931,45 @@ class LoadingState extends MusicBeatState
     mutex.release();
 }
 
-	inline private static function preloadCharacter(char:String, ?prefixVocals:String, isPlayer1:Bool = false)
+	private static function preloadCharacter(char:String,?prefixVocals:String,isPlayer1:Bool=false,gen:Int=-1)
 	{
 		try
 		{
-			var path:String = Paths.getPath('characters/$char.json', TEXT);
+			var path:String=Paths.getPath('characters/$char.json',TEXT);
 			#if MODS_ALLOWED
-			var character:Dynamic = Json.parse(File.getContent(path));
+			var character:Dynamic=Json.parse(File.getContent(path));
 			#else
-			var character:Dynamic = Json.parse(Assets.getText(path));
+			var character:Dynamic=Json.parse(Assets.getText(path));
 			#end
 
-			var isAnimateAtlas:Bool = false;
-			var img:String = character.image;
-			img = img.trim();
+			var isAnimateAtlas:Bool=false;
+			var img:String=character.image;
+			img=img.trim();
 			#if flxanimate
-			var animToFind:String = Paths.getPath('images/$img/Animation.json', TEXT);
-			if (#if MODS_ALLOWED FileSystem.exists(animToFind) || #end Assets.exists(animToFind))
-				isAnimateAtlas = true;
+			var animToFind:String=Paths.getPath('images/$img/Animation.json',TEXT);
+			if(#if MODS_ALLOWED FileSystem.exists(animToFind) || #end Assets.exists(animToFind))
+				isAnimateAtlas=true;
 			#end
 
-			if (!isAnimateAtlas)
+			if(!isAnimateAtlas)
 			{
-				var split:Array<String> = img.split(',');
+				var split:Array<String>=img.split(',');
 				mutex.acquire();
-				for (file in split)
-					imagesToPrepare.push(file.trim());
+				if(gen<0 || gen==_loadGeneration)
+					for(file in split) imagesToPrepare.push(file.trim());
 				mutex.release();
 			}
 			#if flxanimate
 			else
 			{
-				for (i in 0...10)
+				for(i in 0...10)
 				{
-					var st:String = (i == 0) ? '' : '$i';
-					if (Paths.fileExists('images/$img/spritemap$st.png', IMAGE))
+					var st:String=(i==0) ? '' : '$i';
+					if(Paths.fileExists('images/$img/spritemap$st.png',IMAGE))
 					{
 						mutex.acquire();
-						imagesToPrepare.push('$img/spritemap$st');
+						if(gen<0 || gen==_loadGeneration)
+							imagesToPrepare.push('$img/spritemap$st');
 						mutex.release();
 						break;
 					}
@@ -938,15 +977,18 @@ class LoadingState extends MusicBeatState
 			}
 			#end
 
-			if (prefixVocals != null && character.vocals_file != null && character.vocals_file.length > 0)
+			if(prefixVocals!=null && character.vocals_file!=null && character.vocals_file.length>0)
 			{
 				mutex.acquire();
-				songsToPrepare.push(prefixVocals + "-" + character.vocals_file);
-				if (isPlayer1) dontPreloadDefaultVoices = true;
+				if(gen<0 || gen==_loadGeneration)
+				{
+					songsToPrepare.push(prefixVocals+"-"+character.vocals_file);
+					if(isPlayer1) dontPreloadDefaultVoices=true;
+				}
 				mutex.release();
 			}
 		}
-		catch (e:haxe.Exception)
+		catch(e:haxe.Exception)
 		{
 			trace(e.details());
 		}
