@@ -17,6 +17,7 @@ class FPSCounter extends Sprite
 {
 	public var currentFPS(default, null):Int = 0;
 	public var memoryMegas(get, never):Float;
+	public var processMemory(get, never):Float;
 	public var updateInterval:Float = 250.0;
 	public var extended:Bool = false;
 
@@ -38,6 +39,7 @@ class FPSCounter extends Sprite
 	var _lastFPS:Int = -1;
 	var _lastFrameMs10:Int = -1;
 	var _lastMemBytes:Float = -1;
+	var _lastProcMemBytes:Float = -1;
 	var _lastVramBytes:Float = -1;
 	var _lastGlVramBytes:Float = -1;
 	var _lastExtended:Bool = false;
@@ -164,10 +166,12 @@ class FPSCounter extends Sprite
 		}
 
 		var memBytes:Float = memoryMegas;
+		var procMemBytes:Float = processMemory;
 		var showVRAM:Bool = (ClientPrefs.data != null && ClientPrefs.data.showVRAM);
 		var vramBytes:Float = showVRAM ? backend.VRAMMonitor.getProcessVRAM() : -1;
 		var glVramBytes:Float = showVRAM ? backend.VRAMMonitor.getOpenFLVRAM() : -1;
 		var memKey:Float = Math.round(memBytes / 10240.0);
+		var procMemKey:Float = procMemBytes > 0 ? Math.round(procMemBytes / 10240.0) : -1;
 		var vramKey:Float = showVRAM ? Math.round(vramBytes / 10240.0) : -1;
 		var glVramKey:Float = showVRAM ? Math.round(glVramBytes / 10240.0) : -1;
 		var frameMs10:Int = extended ? Math.round(frameMs * 10) : -1;
@@ -178,6 +182,7 @@ class FPSCounter extends Sprite
 		if (currentFPS == _lastFPS
 			&& frameMs10 == _lastFrameMs10
 			&& memKey == _lastMemBytes
+			&& procMemKey == _lastProcMemBytes
 			&& vramKey == _lastVramBytes
 			&& glVramKey == _lastGlVramBytes
 			&& extended == _lastExtended
@@ -193,6 +198,7 @@ class FPSCounter extends Sprite
 		_lastFPS = currentFPS;
 		_lastFrameMs10 = frameMs10;
 		_lastMemBytes = memKey;
+		_lastProcMemBytes = procMemKey;
 		_lastVramBytes = vramKey;
 		_lastGlVramBytes = glVramKey;
 		_lastExtended = extended;
@@ -223,7 +229,11 @@ class FPSCounter extends Sprite
 		if (extended)
 			firstLine += ' (${frameMs10 / 10}ms)';
 
-		var newText:String = firstLine + '\nRAM: ${FlxStringUtil.formatBytes(memBytes)}';
+		var ramText:String = FlxStringUtil.formatBytes(memBytes);
+		if (procMemBytes > 0)
+			ramText += ' / ${FlxStringUtil.formatBytes(procMemBytes)}';
+
+		var newText:String = firstLine + '\nRAM: $ramText';
 
 		if (showVRAM)
 		{
@@ -272,5 +282,10 @@ class FPSCounter extends Sprite
 		#else
 		return openfl.system.System.totalMemory;
 		#end
+	}
+
+	inline function get_processMemory():Float
+	{
+		return backend.MemoryManager.getProcessMemoryBytes();
 	}
 }

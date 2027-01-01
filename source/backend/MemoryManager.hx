@@ -10,6 +10,58 @@ import openfl.utils.Assets as OpenFLAssets;
 import cpp.vm.Gc;
 #end
 
+#if (cpp && windows)
+@:cppFileCode('
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <psapi.h>
+
+struct _MemMgrCountersEx2 {
+	PROCESS_MEMORY_COUNTERS_EX base;
+	SIZE_T privateWorkingSet;
+	ULONG64 sharedCommit;
+};
+
+typedef BOOL (WINAPI *_MemMgrGetProcMemInfoFn)(HANDLE, PPROCESS_MEMORY_COUNTERS, DWORD);
+static _MemMgrGetProcMemInfoFn _memmgr_get_proc_mem = nullptr;
+static bool _memmgr_proc_mem_init = false;
+
+static double _memmgr_query_process_ram()
+{
+	if (!_memmgr_proc_mem_init)
+	{
+		_memmgr_proc_mem_init = true;
+		HMODULE hKernel = GetModuleHandleA("kernel32.dll");
+		if (hKernel)
+			_memmgr_get_proc_mem = (_MemMgrGetProcMemInfoFn)GetProcAddress(hKernel, "K32GetProcessMemoryInfo");
+		if (!_memmgr_get_proc_mem)
+		{
+			HMODULE hPsapi = LoadLibraryA("psapi.dll");
+			if (hPsapi)
+				_memmgr_get_proc_mem = (_MemMgrGetProcMemInfoFn)GetProcAddress(hPsapi, "GetProcessMemoryInfo");
+		}
+	}
+	if (!_memmgr_get_proc_mem) return -1.0;
+
+	_MemMgrCountersEx2 ex2;
+	ZeroMemory(&ex2, sizeof(ex2));
+	ex2.base.cb = sizeof(ex2);
+	if (_memmgr_get_proc_mem(GetCurrentProcess(), (PPROCESS_MEMORY_COUNTERS)&ex2, sizeof(ex2)) && ex2.privateWorkingSet > 0)
+		return (double)ex2.privateWorkingSet;
+
+	PROCESS_MEMORY_COUNTERS pmc;
+	pmc.cb = sizeof(pmc);
+	if (_memmgr_get_proc_mem(GetCurrentProcess(), &pmc, sizeof(pmc)))
+		return (double)pmc.WorkingSetSize;
+	return -1.0;
+}
+')
+#end
 class MemoryManager
 {
 	public static var minGPUTextureSize:Int = 256;
@@ -182,6 +234,15 @@ class MemoryManager
 		return Gc.memInfo64(Gc.MEM_INFO_USAGE);
 		#else
 		return System.totalMemory;
+		#end
+	}
+
+	public static function getProcessMemoryBytes():Float
+	{
+		#if (cpp && (windows || mac || linux))
+		return untyped __cpp__("_memmgr_query_process_ram()");
+		#else
+		return -1.0;
 		#end
 	}
 
