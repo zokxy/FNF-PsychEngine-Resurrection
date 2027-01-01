@@ -23,7 +23,6 @@
 	<define name="VIDEOS_ALLOWED" if="windows || linux || android || mac" unless="32bits" />
 
 	<section if="officialBuild">
-		<define name="TITLE_SCREEN_EASTER_EGG" unless="LITE_BUILD" />
 		<define name="BASE_GAME_FILES" unless="LITE_BUILD" />
 	</section>
 
@@ -62,11 +61,6 @@
 	<assets path="assets/videos"        if="VIDEOS_ALLOWED"/>
 	<assets path="assets/songs"         exclude="*.ogg" if="web"/>
 	<assets path="assets/songs"         exclude="*.mp3" unless="web"/>
-
-	<section if="TITLE_SCREEN_EASTER_EGG">
-		<assets path="assets/secrets" rename="assets/shared" exclude="*.ogg" if="web"/>
-		<assets path="assets/secrets" rename="assets/shared" exclude="*.mp3" unless="web"/>
-	</section>
 
 	<section if="TRANSLATIONS_ALLOWED">
 		<assets path="assets/translations" rename="assets" exclude="*.ogg" if="web"/>
