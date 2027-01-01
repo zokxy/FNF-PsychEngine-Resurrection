@@ -122,6 +122,8 @@ class MusicBeatState extends FlxState
 
 	public function initPsychCamera():PsychCamera
 	{
+		FlxG.cameras.bgColor=FlxColor.BLACK;
+		if(FlxG.stage!=null) FlxG.stage.color=0x000000;
 		var camera=new PsychCamera();
 		FlxG.cameras.reset(camera);
 		FlxG.cameras.setDefaultDrawTarget(camera,true);
