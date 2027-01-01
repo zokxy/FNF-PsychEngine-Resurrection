@@ -60,8 +60,12 @@ class FreeplayState extends MusicBeatState
 		Paths.clearStoredMemory();
 		Paths.clearUnusedMemory();
 
-		persistentUpdate = true;
-		PlayState.isStoryMode = false;
+		persistentUpdate=true;
+		PlayState.isStoryMode=false;
+
+		super.create();
+		if(_createStopped) return;
+
 		WeekData.reloadWeekFiles(false);
 
 		#if DISCORD_ALLOWED
@@ -94,8 +98,9 @@ class FreeplayState extends MusicBeatState
 			}
 		}
 		Mods.loadTopMod();
+		callScript('onSongsLoaded',[songs]);
 
-		if (songs.length < 1)
+		if(songs.length<1)
 		{
 			FlxTransitionableState.skipNextTransIn = true;
 			persistentUpdate = false;
@@ -183,15 +188,15 @@ class FreeplayState extends MusicBeatState
 		player = new MusicPlayer(this);
 		add(player);
 
-		changeSelection(0, false);
+		changeSelection(0,false);
 		updateTexts();
-		super.create();
+		callStateScriptsPost();
 	}
 
 	override function closeSubState()
 	{
-		changeSelection(0, false);
-		persistentUpdate = true;
+		if(!_createStopped && player!=null && songs.length>0) changeSelection(0,false);
+		persistentUpdate=true;
 		super.closeSubState();
 	}
 
@@ -214,7 +219,8 @@ class FreeplayState extends MusicBeatState
 
 	function enterSelectedSong(elapsed:Float):Bool
 	{
-		persistentUpdate = false;
+		if(callScript('onSelectSong',[songs[curSelected],curDifficulty])==StateScript.Function_Stop) return false;
+		persistentUpdate=false;
 		FlxG.mouse.visible = false;
 		var songLowercase:String = Paths.formatToSongPath(songs[curSelected].songName);
 		var poop:String = Highscore.formatSong(songLowercase, curDifficulty);
@@ -264,8 +270,12 @@ class FreeplayState extends MusicBeatState
 
 	override function update(elapsed:Float)
 	{
-		if (songs.length < 1)
+		if(preUpdate(elapsed)) return;
+		if(_createStopped || songs.length<1)
+		{
+			super.update(elapsed);
 			return;
+		}
 
 		if (FlxG.sound.music != null && FlxG.sound.music.volume < 0.7)
 			FlxG.sound.music.volume = Math.min(0.7, FlxG.sound.music.volume + 0.5 * elapsed);
@@ -416,10 +426,10 @@ class FreeplayState extends MusicBeatState
 				if(musicTween!=null) musicTween.cancel();
 				musicTween=FlxTween.tween(FlxG.sound.music,{volume:1},1,{onComplete:(_)->musicTween=null});
 			}
-			else
+			else if(callScript('onBack')!=StateScript.Function_Stop)
 			{
-				persistentUpdate = false;
-				FlxG.mouse.visible = false;
+				persistentUpdate=false;
+				FlxG.mouse.visible=false;
 				FlxG.sound.play(Paths.sound('cancelMenu'));
 				MusicBeatState.switchState(new MainMenuState());
 			}
@@ -597,8 +607,9 @@ class FreeplayState extends MusicBeatState
 		diffText.text = (Difficulty.list.length > 1) ? ('< ' + displayDiff.toUpperCase() + ' >') : displayDiff.toUpperCase();
 
 		positionHighscore();
-		missingText.visible = false;
-		missingTextBG.visible = false;
+		missingText.visible=false;
+		missingTextBG.visible=false;
+		callScript('onChangeDiff',[curDifficulty,displayDiff]);
 	}
 
 	function changeSelection(change:Int = 0, playSound:Bool = true)
@@ -644,6 +655,7 @@ class FreeplayState extends MusicBeatState
 
 		changeDiff();
 		_updateSongLastDifficulty();
+		callScript('onChangeSelection',[curSelected,songs[curSelected]]);
 	}
 
 	inline private function _updateSongLastDifficulty()

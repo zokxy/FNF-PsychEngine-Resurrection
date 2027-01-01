@@ -35,6 +35,9 @@ import backend.Difficulty;
 import backend.Mods;
 import backend.Language;
 
+import backend.StateScript;
+import backend.StateScriptManager;
+
 import backend.ui.*; //Psych-UI
 
 import objects.Alphabet;

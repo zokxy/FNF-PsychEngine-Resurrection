@@ -57,11 +57,13 @@ class GameOverSubstate extends MusicBeatSubstate
 	var overlayConfirmOffsets:FlxPoint = FlxPoint.get();
 	override function create()
 	{
-		instance = this;
+		instance=this;
 
-		Conductor.songPosition = 0;
+		Conductor.songPosition=0;
+		super.create();
+		if(_createStopped) return;
 
-		if(boyfriend == null)
+		if(boyfriend==null)
 		{
 			boyfriend = new Character(PlayState.instance.boyfriend.getScreenPosition().x, PlayState.instance.boyfriend.getScreenPosition().y, characterName, true);
 			boyfriend.x += boyfriend.positionArray[0] - PlayState.instance.boyfriend.positionArray[0];
@@ -129,15 +131,14 @@ class GameOverSubstate extends MusicBeatSubstate
 			}
 		}
 
-		super.create();
+		ensureScriptsPost();
 	}
-
 	override function update(elapsed:Float)
 	{
-		super.update(elapsed);
+		if(preUpdate(elapsed)) return;
+		if(_createStopped){super.update(elapsed); return;}
 
-		PlayState.instance.callOnScripts('onUpdate', [elapsed]);
-
+		PlayState.instance.callOnScripts('onUpdate',[elapsed]);
 		var justPlayedLoop:Bool = false;
 		if (!boyfriend.isAnimationNull() && boyfriend.getAnimationName() == 'firstDeath' && boyfriend.isAnimationFinished())
 		{
@@ -156,7 +157,7 @@ class GameOverSubstate extends MusicBeatSubstate
 			{
 				endBullshit();
 			}
-			else if (controls.BACK)
+			else if(controls.BACK && callScript('onBack')!=StateScript.Function_Stop)
 			{
 				#if DISCORD_ALLOWED DiscordClient.resetClientID(); #end
 				FlxG.camera.visible = false;
@@ -195,9 +196,10 @@ class GameOverSubstate extends MusicBeatSubstate
 			}
 			
 			if(FlxG.sound.music!=null && FlxG.sound.music.playing)
-				Conductor.songPosition = FlxG.sound.music.time;
+				Conductor.songPosition=FlxG.sound.music.time;
 		}
-		PlayState.instance.callOnScripts('onUpdatePost', [elapsed]);
+		super.update(elapsed);
+		PlayState.instance.callOnScripts('onUpdatePost',[elapsed]);
 	}
 
 	var isEnding:Bool = false;
@@ -211,9 +213,10 @@ class GameOverSubstate extends MusicBeatSubstate
 
 	function endBullshit():Void
 	{
-		if (!isEnding)
+		if(!isEnding)
 		{
-			isEnding = true;
+			if(callScript('onConfirm')==StateScript.Function_Stop) return;
+			isEnding=true;
 			if(boyfriend.hasAnimation('deathConfirm'))
 				boyfriend.playAnim('deathConfirm', true);
 			else if(boyfriend.hasAnimation('deathLoop'))

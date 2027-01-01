@@ -7,22 +7,30 @@ import flixel.FlxObject;
 import flixel.FlxSprite;
 import flixel.FlxState;
 import flixel.FlxSubState;
+import flixel.effects.FlxFlicker;
 import flixel.group.FlxGroup;
 import flixel.group.FlxGroup.FlxTypedGroup;
 import flixel.group.FlxSpriteGroup;
 import flixel.math.FlxMath;
+import flixel.math.FlxPoint;
 import flixel.sound.FlxSound;
 import flixel.text.FlxText;
 import flixel.tweens.FlxEase;
 import flixel.tweens.FlxTween;
 import flixel.util.FlxAxes;
 import flixel.util.FlxColor;
+import flixel.util.FlxDestroyUtil;
+import flixel.util.FlxGradient;
 import flixel.util.FlxTimer;
 import haxe.Json;
 import objects.Alphabet;
+import objects.AttachedSprite;
+import objects.BGSprite;
 import objects.Bar;
 import objects.Character;
 import objects.HealthIcon;
+import objects.MenuCharacter;
+import objects.MenuItem;
 #if VIDEOS_ALLOWED
 import objects.VideoSprite;
 #end
@@ -30,7 +38,9 @@ import objects.VideoSprite;
 import flixel.addons.display.FlxRuntimeShader;
 import openfl.filters.ShaderFilter;
 #end
+import options.GameplayChangersSubstate;
 import options.OptionsState;
+import psychlua.LuaUtils;
 #if ACHIEVEMENTS_ALLOWED
 import states.AchievementsMenuState;
 #end
@@ -44,6 +54,9 @@ import states.PlayState;
 import states.ScriptedState;
 import states.StoryMenuState;
 import states.TitleState;
+import substates.GameOverSubstate;
+import substates.PauseSubState;
+import substates.ResetScoreSubState;
 import substates.ScriptedSubState;
 
 #if sys
@@ -61,34 +74,65 @@ import crowplexus.iris.IrisConfig.RawIrisConfig;
 
 class StateInterp extends crowplexus.hscript.Interp
 {
-	static var _fieldsCache:Map<String,Map<String,Bool>>=new Map();
+	static var _instCache:Map<String,Map<String,Bool>>=new Map();
+	static var _staticCache:Map<String,Map<String,Bool>>=new Map();
 	public var parentInstance(default,set):Dynamic=null;
-	var _instanceFields:Map<String,Bool>;
+	var _targetClass:Class<Dynamic>;
+	var _instFields:Map<String,Bool>;
+	var _staticFields:Map<String,Bool>;
 
 	function set_parentInstance(inst:Dynamic):Dynamic
 	{
 		parentInstance=inst;
 		if(inst==null)
 		{
-			_instanceFields=null;
+			_targetClass=null;
+			_instFields=null;
+			_staticFields=null;
 			return inst;
 		}
 		var cls=Type.getClass(inst);
+		_targetClass=cls;
 		if(cls==null)
 		{
-			_instanceFields=null;
+			_instFields=null;
+			_staticFields=null;
 			return inst;
 		}
 		var clsName=Type.getClassName(cls);
-		var cached=_fieldsCache.get(clsName);
-		if(cached==null)
+		var ci=_instCache.get(clsName);
+		if(ci==null)
 		{
-			cached=new Map();
-			for(f in Type.getInstanceFields(cls)) cached.set(f,true);
-			_fieldsCache.set(clsName,cached);
+			ci=new Map();
+			for(f in Type.getInstanceFields(cls)) ci.set(f,true);
+			_instCache.set(clsName,ci);
 		}
-		_instanceFields=cached;
+		var cs=_staticCache.get(clsName);
+		if(cs==null)
+		{
+			cs=new Map();
+			for(f in Type.getClassFields(cls)) cs.set(f,true);
+			_staticCache.set(clsName,cs);
+		}
+		_instFields=ci;
+		_staticFields=cs;
 		return inst;
+	}
+
+	override function fcall(o:Dynamic,funcToRun:String,args:Array<Dynamic>):Dynamic
+	{
+		for(_using in usings)
+		{
+			var v=_using.call(o,funcToRun,args);
+			if(v!=null) return v;
+		}
+		var f=get(o,funcToRun);
+		if(f==null)
+		{
+			Iris.error('Tried to call null function $funcToRun',posInfos());
+			return null;
+		}
+		return Reflect.callMethod(o,f,args);
 	}
 
 	override function resolve(id:String):Dynamic
@@ -99,8 +143,10 @@ class StateInterp extends crowplexus.hscript.Interp
 		if(v!=null || variables.exists(id)) return v;
 		var imp:Dynamic=imports.get(id);
 		if(imp!=null) return imp;
-		if(parentInstance!=null && _instanceFields!=null && _instanceFields.exists(id))
+		if(parentInstance!=null && _instFields!=null && _instFields.exists(id))
 			return Reflect.getProperty(parentInstance,id);
+		if(_targetClass!=null && _staticFields!=null && _staticFields.exists(id))
+			return Reflect.getProperty(_targetClass,id);
 		error(EUnknownVariable(id));
 		return null;
 	}
@@ -110,11 +156,20 @@ class StateInterp extends crowplexus.hscript.Interp
 		switch(crowplexus.hscript.Tools.expr(e1))
 		{
 			case EIdent(id):
-				if(!locals.exists(id) && !variables.exists(id) && parentInstance!=null && _instanceFields!=null && _instanceFields.exists(id))
+				if(!locals.exists(id) && !variables.exists(id))
 				{
-					var v=expr(e2);
-					Reflect.setProperty(parentInstance,id,v);
-					return v;
+					if(parentInstance!=null && _instFields!=null && _instFields.exists(id))
+					{
+						var v=expr(e2);
+						Reflect.setProperty(parentInstance,id,v);
+						return v;
+					}
+					if(_targetClass!=null && _staticFields!=null && _staticFields.exists(id))
+					{
+						var v=expr(e2);
+						Reflect.setProperty(_targetClass,id,v);
+						return v;
+					}
 				}
 			default:
 		}
@@ -126,11 +181,13 @@ class StateInterp extends crowplexus.hscript.Interp
 class StateScript
 {
 	public static final Function_Stop:Dynamic="##STATE_SCRIPT_STOP";
+	public static final Function_StopAll:Dynamic="##STATE_SCRIPT_STOP_ALL";
 	public static final Function_Continue:Dynamic="##STATE_SCRIPT_CONTINUE";
 	public static var allowFileSystem:Bool=#if debug true #else false #end;
 
 	static final _emptyArgs:Array<Dynamic>=[];
 	static final _axes={X:FlxAxes.X,Y:FlxAxes.Y,XY:FlxAxes.XY};
+	static final _points={get:FlxPoint.get,weak:FlxPoint.weak};
 	static final _textAlign={LEFT:FlxTextAlign.LEFT,CENTER:FlxTextAlign.CENTER,RIGHT:FlxTextAlign.RIGHT,JUSTIFY:FlxTextAlign.JUSTIFY};
 	static final _borderStyle={NONE:FlxTextBorderStyle.NONE,SHADOW:FlxTextBorderStyle.SHADOW,OUTLINE:FlxTextBorderStyle.OUTLINE,OUTLINE_FAST:FlxTextBorderStyle.OUTLINE_FAST};
 	static final _colors={
@@ -149,14 +206,17 @@ class StateScript
 		PINK:FlxColor.PINK,
 		MAGENTA:FlxColor.MAGENTA,
 		CYAN:FlxColor.CYAN,
+		fromInt:FlxColor.fromInt,
 		fromRGB:FlxColor.fromRGB,
 		fromRGBFloat:FlxColor.fromRGBFloat,
 		fromHSB:FlxColor.fromHSB,
+		fromHSL:FlxColor.fromHSL,
 		fromString:FlxColor.fromString,
 		interpolate:FlxColor.interpolate
 	};
 
 	public var path:String;
+	public var modFolder:String;
 	public var target:FlxState;
 	public var active:Bool=true;
 	public var trackedObjects:Array<FlxBasic>=[];
@@ -174,6 +234,11 @@ class StateScript
 	{
 		this.path=path;
 		this.target=target;
+
+		#if MODS_ALLOWED
+		var parts=path.replace('\\','/').split('/');
+		if(parts.length>1 && parts[0]+'/'==Paths.mods()) modFolder=parts[1];
+		#end
 
 		#if HSCRIPT_ALLOWED
 		try
@@ -243,11 +308,14 @@ class StateScript
 	{
 		#if HSCRIPT_ALLOWED
 		iris.set('Function_Stop',Function_Stop);
+		iris.set('Function_StopAll',Function_StopAll);
 		iris.set('Function_Continue',Function_Continue);
 
 		iris.set('state',target);
+		iris.set('this',target);
 		iris.set('members',target.members);
 		iris.set('controls',Controls.instance);
+		iris.set('modFolder',modFolder);
 
 		iris.set('add',function(obj:FlxBasic):FlxBasic
 		{
@@ -263,6 +331,12 @@ class StateScript
 		{
 			trackedObjects.remove(obj);
 			return target.remove(obj,splice);
+		});
+		iris.set('replace',function(oldObj:FlxBasic,newObj:FlxBasic):FlxBasic
+		{
+			trackedObjects.remove(oldObj);
+			if(newObj!=null && !trackedObjects.contains(newObj)) trackedObjects.push(newObj);
+			return target.replace(oldObj,newObj);
 		});
 		iris.set('addCamera',function(cam:FlxCamera,defaultDraw:Bool=false):FlxCamera
 		{
@@ -289,6 +363,23 @@ class StateScript
 			var c:Dynamic=Type.resolveClass(prefix+libName);
 			if(c==null) c=Type.resolveEnum(prefix+libName);
 			if(c!=null) set(libName,c);
+		});
+		iris.set('getModSetting',function(saveTag:String,?modName:String=null):Dynamic
+		{
+			var folder=modName!=null ? modName : modFolder;
+			if(folder==null) return null;
+			return LuaUtils.getModSetting(saveTag,folder);
+		});
+		iris.set('setVar',function(name:String,value:Dynamic):Dynamic
+		{
+			MusicBeatState.getVariables().set(name,value);
+			return value;
+		});
+		iris.set('getVar',function(name:String):Dynamic return MusicBeatState.getVariables().get(name));
+		iris.set('removeVar',function(name:String):Bool return MusicBeatState.getVariables().remove(name));
+		iris.set('debugPrint',function(text:Dynamic):Void
+		{
+			Iris.print(Std.string(text),cast{fileName:path,showLine:false});
 		});
 		iris.set('trackTween',trackTween);
 		iris.set('trackTimer',trackTimer);
@@ -320,6 +411,11 @@ class StateScript
 		iris.set('FlxEase',FlxEase);
 		iris.set('FlxMath',FlxMath);
 		iris.set('FlxSound',FlxSound);
+		iris.set('FlxFlicker',FlxFlicker);
+		iris.set('FlxGradient',FlxGradient);
+		iris.set('FlxDestroyUtil',FlxDestroyUtil);
+		iris.set('FlxTransitionableState',FlxTransitionableState);
+		iris.set('CustomFadeTransition',CustomFadeTransition);
 		iris.set('FlxTween',{
 			PERSIST:FlxTweenType.PERSIST,
 			LOOPING:FlxTweenType.LOOPING,
@@ -340,6 +436,7 @@ class StateScript
 		});
 
 		iris.set('FlxAxes',_axes);
+		iris.set('FlxPoint',_points);
 		iris.set('FlxTextAlign',_textAlign);
 		iris.set('FlxTextBorderStyle',_borderStyle);
 		iris.set('FlxColor',_colors);
@@ -365,18 +462,28 @@ class StateScript
 		iris.set('PlayState',PlayState);
 		iris.set('TitleState',TitleState);
 		iris.set('MainMenuState',MainMenuState);
+		iris.set('MainMenuColumn',states.MainMenuState.MainMenuColumn);
 		iris.set('FreeplayState',FreeplayState);
 		iris.set('StoryMenuState',StoryMenuState);
 		iris.set('CreditsState',CreditsState);
 		iris.set('OptionsState',OptionsState);
+		iris.set('GameplayChangersSubstate',GameplayChangersSubstate);
 		#if MODS_ALLOWED
 		iris.set('ModsMenuState',ModsMenuState);
 		#end
+		iris.set('LoadingState',LoadingState);
+		iris.set('PauseSubState',PauseSubState);
+		iris.set('GameOverSubstate',GameOverSubstate);
+		iris.set('ResetScoreSubState',ResetScoreSubState);
 		iris.set('ScriptedState',ScriptedState);
 		iris.set('ScriptedSubState',ScriptedSubState);
 		iris.set('Character',Character);
 		iris.set('HealthIcon',HealthIcon);
 		iris.set('Alphabet',Alphabet);
+		iris.set('AttachedSprite',AttachedSprite);
+		iris.set('BGSprite',BGSprite);
+		iris.set('MenuItem',MenuItem);
+		iris.set('MenuCharacter',MenuCharacter);
 		iris.set('Bar',Bar);
 		#if VIDEOS_ALLOWED
 		iris.set('VideoSprite',VideoSprite);

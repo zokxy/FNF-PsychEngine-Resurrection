@@ -35,6 +35,10 @@ class MainMenuState extends MusicBeatState
 	var rightOption:String = 'options';
 
 	var magenta:FlxSprite;
+	var bg:FlxSprite;
+	var resurrectionVer:FlxText;
+	var psychVer:FlxText;
+	var fnfVer:FlxText;
 	var camFollow:FlxObject;
 
 	static var showOutdatedWarning:Bool = true;
@@ -48,6 +52,7 @@ class MainMenuState extends MusicBeatState
 		Mods.loadTopMod();
 
 		super.create();
+		if(_createStopped) return;
 
 		#if DISCORD_ALLOWED
 		DiscordClient.changePresence("In the Menus", null);
@@ -56,7 +61,7 @@ class MainMenuState extends MusicBeatState
 		persistentUpdate = persistentDraw = true;
 
 		var yScroll:Float = 0.25;
-		var bg:FlxSprite = new FlxSprite(-80).loadGraphic(Paths.image('menuBG'));
+		bg = new FlxSprite(-80).loadGraphic(Paths.image('menuBG'));
 		bg.antialiasing = ClientPrefs.data.antialiasing;
 		bg.scrollFactor.set(0, yScroll);
 		bg.setGraphicSize(Std.int(bg.width * 1.175));
@@ -97,19 +102,19 @@ class MainMenuState extends MusicBeatState
 			rightItem.x -= rightItem.width;
 		}
 
-		var resurrectionVer:FlxText = new FlxText(12, FlxG.height - 64, 0, "Psych Engine Resurrection v" + resurrectionVersion, 12);
+		resurrectionVer = new FlxText(12, FlxG.height - 64, 0, "Psych Engine Resurrection v" + resurrectionVersion, 12);
 		resurrectionVer.scrollFactor.set();
 		resurrectionVer.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		resurrectionVer.active = false;
 		add(resurrectionVer);
 
-		var psychVer:FlxText = new FlxText(12, FlxG.height - 44, 0, "Psych Engine v" + psychEngineVersion, 12);
+		psychVer = new FlxText(12, FlxG.height - 44, 0, "Psych Engine v" + psychEngineVersion, 12);
 		psychVer.scrollFactor.set();
 		psychVer.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		psychVer.active = false;
 		add(psychVer);
 
-		var fnfVer:FlxText = new FlxText(12, FlxG.height - 24, 0, "Friday Night Funkin' v" + Application.current.meta.get('version'), 12);
+		fnfVer = new FlxText(12, FlxG.height - 24, 0, "Friday Night Funkin' v" + Application.current.meta.get('version'), 12);
 		fnfVer.scrollFactor.set();
 		fnfVer.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		fnfVer.active = false;
@@ -136,6 +141,7 @@ class MainMenuState extends MusicBeatState
 		#end
 
 		FlxG.camera.follow(camFollow, null, 0.15);
+		callStateScriptsPost();
 	}
 
 	function createMenuItem(name:String, x:Float, y:Float):FlxSprite
@@ -165,6 +171,8 @@ class MainMenuState extends MusicBeatState
 
 	override function update(elapsed:Float)
 	{
+		if(preUpdate(elapsed)) return;
+		if(_createStopped){super.update(elapsed); return;}
 		if (FlxG.sound.music != null && FlxG.sound.music.volume < 0.8)
 			FlxG.sound.music.volume = Math.min(FlxG.sound.music.volume + 0.5 * elapsed, 0.8);
 
@@ -301,97 +309,95 @@ class MainMenuState extends MusicBeatState
 					}
 			}
 
-			if (controls.BACK)
+			if(controls.BACK && callScript('onBack')!=StateScript.Function_Stop)
 			{
-				selectedSomethin = true;
-				FlxG.mouse.visible = false;
+				selectedSomethin=true;
+				FlxG.mouse.visible=false;
 				FlxG.sound.play(Paths.sound('cancelMenu'));
 				MusicBeatState.switchState(new TitleState());
 			}
-			else if (controls.ACCEPT || clickedItem)
+			else if(controls.ACCEPT || clickedItem)
 			{
-				FlxG.sound.play(Paths.sound('confirmMenu'));
-				selectedSomethin = true;
-				FlxG.mouse.visible = false;
-
-				if (ClientPrefs.data.flashing)
-					FlxFlicker.flicker(magenta, 1.1, 0.15, false);
-
 				var item:FlxSprite;
 				var option:String;
-				switch (curColumn)
+				switch(curColumn)
 				{
 					case CENTER:
-						option = optionShit[curSelected];
-						item = menuItems.members[curSelected];
-
+						option=optionShit[curSelected];
+						item=menuItems.members[curSelected];
 					case LEFT:
-						option = leftOption;
-						item = leftItem;
-
+						option=leftOption;
+						item=leftItem;
 					case RIGHT:
-						option = rightOption;
-						item = rightItem;
+						option=rightOption;
+						item=rightItem;
 				}
-
-				FlxFlicker.flicker(item, 1, 0.06, false, false, function(_)
+				if(callScript('onSelectItem',[option,item])!=StateScript.Function_Stop)
 				{
-					switch (option)
+					FlxG.sound.play(Paths.sound('confirmMenu'));
+					selectedSomethin=true;
+					FlxG.mouse.visible=false;
+
+					if(ClientPrefs.data.flashing)
+						FlxFlicker.flicker(magenta,1.1,0.15,false);
+
+					FlxFlicker.flicker(item,1,0.06,false,false,function(_)
 					{
-						case 'story_mode':
-							MusicBeatState.switchState(new StoryMenuState());
-						case 'freeplay':
-							MusicBeatState.switchState(new FreeplayState());
+						if(callScript('onSelectItemPost',[option,item])==StateScript.Function_Stop) return;
+						switch(option)
+						{
+							case 'story_mode':
+								MusicBeatState.switchState(new StoryMenuState());
+							case 'freeplay':
+								MusicBeatState.switchState(new FreeplayState());
+							#if MODS_ALLOWED
+							case 'mods':
+								MusicBeatState.switchState(new ModsMenuState());
+							#end
+							#if ACHIEVEMENTS_ALLOWED
+							case 'achievements':
+								MusicBeatState.switchState(new AchievementsMenuState());
+							#end
+							case 'credits':
+								MusicBeatState.switchState(new CreditsState());
+							case 'options':
+								OptionsState.onPlayState=false;
+								if(PlayState.SONG!=null)
+								{
+									PlayState.SONG.arrowSkin=null;
+									PlayState.SONG.splashSkin=null;
+									PlayState.stageUI='normal';
+								}
+								MusicBeatState.switchState(new OptionsState());
+							case 'donate':
+								CoolUtil.browserLoad('https://ninja-muffin24.itch.io/funkin');
+								selectedSomethin=false;
+								item.visible=true;
+								FlxFlicker.stopFlickering(magenta);
+								magenta.visible=false;
+								for(memb in menuItems)
+								{
+									FlxTween.cancelTweensOf(memb);
+									memb.alpha=1;
+								}
+							default:
+								selectedSomethin=false;
+								item.visible=true;
+								FlxFlicker.stopFlickering(magenta);
+								magenta.visible=false;
+								for(memb in menuItems)
+								{
+									FlxTween.cancelTweensOf(memb);
+									memb.alpha=1;
+								}
+						}
+					});
 
-						#if MODS_ALLOWED
-						case 'mods':
-							MusicBeatState.switchState(new ModsMenuState());
-						#end
-
-						#if ACHIEVEMENTS_ALLOWED
-						case 'achievements':
-							MusicBeatState.switchState(new AchievementsMenuState());
-						#end
-
-						case 'credits':
-							MusicBeatState.switchState(new CreditsState());
-						case 'options':
-							OptionsState.onPlayState = false;
-							if (PlayState.SONG != null)
-							{
-								PlayState.SONG.arrowSkin = null;
-								PlayState.SONG.splashSkin = null;
-								PlayState.stageUI = 'normal';
-							}
-							MusicBeatState.switchState(new OptionsState());
-						case 'donate':
-							CoolUtil.browserLoad('https://ninja-muffin24.itch.io/funkin');
-							selectedSomethin = false;
-							item.visible = true;
-							FlxFlicker.stopFlickering(magenta);
-							magenta.visible=false;
-							for (memb in menuItems)
-							{
-								FlxTween.cancelTweensOf(memb);
-								memb.alpha = 1;
-							}
-						default:
-							selectedSomethin = false;
-							item.visible = true;
-							FlxFlicker.stopFlickering(magenta);
-							magenta.visible=false;
-							for (memb in menuItems)
-							{
-								FlxTween.cancelTweensOf(memb);
-								memb.alpha = 1;
-							}
+					for(memb in menuItems)
+					{
+						if(memb==item) continue;
+						FlxTween.tween(memb,{alpha:0},0.4,{ease:FlxEase.quadOut});
 					}
-				});
-
-				for (memb in menuItems)
-				{
-					if (memb == item) continue;
-					FlxTween.tween(memb, {alpha: 0}, 0.4, {ease: FlxEase.quadOut});
 				}
 			}
 
@@ -420,9 +426,10 @@ class MainMenuState extends MusicBeatState
 		super.update(elapsed);
 	}
 
-	function changeItem(change:Int = 0, playSound:Bool = true)
+	function changeItem(change:Int=0,playSound:Bool=true)
 	{
-		if (change != 0) curColumn = CENTER;
+		if(callScript('onChangeItem',[change,playSound])==StateScript.Function_Stop) return;
+		if(change!=0) curColumn=CENTER;
 		curSelected = FlxMath.wrap(curSelected + change, 0, optionShit.length - 1);
 		if (playSound) FlxG.sound.play(Paths.sound('scrollMenu'));
 
@@ -451,7 +458,8 @@ class MainMenuState extends MusicBeatState
 		{
 			selectedItem.animation.play('selected');
 			selectedItem.centerOffsets();
-			camFollow.y = selectedItem.y + selectedItem.height * 0.5;
+			camFollow.y=selectedItem.y+selectedItem.height*0.5;
 		}
+		callScript('onChangeItemPost',[curSelected,curColumn]);
 	}
 }

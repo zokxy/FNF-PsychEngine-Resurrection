@@ -26,8 +26,12 @@ class CreditsState extends MusicBeatState
 		DiscordClient.changePresence("In the Menus", null);
 		#end
 
-		persistentUpdate = true;
-		bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
+		persistentUpdate=true;
+
+		super.create();
+		if(_createStopped) return;
+
+		bg=new FlxSprite().loadGraphic(Paths.image('menuDesat'));
 		bg.antialiasing = ClientPrefs.data.antialiasing;
 		bg.active = false;
 		add(bg);
@@ -73,10 +77,11 @@ class CreditsState extends MusicBeatState
 			["Join the Psych Ward!", "discord", "", "https://discord.gg/2ka77eMXDv", "5165F6"]
 		];
 
-		for (entry in defaultList)
+		for(entry in defaultList)
 			creditsStuff.push(entry);
+		callScript('onCreditsLoaded',[creditsStuff]);
 
-		for (i => credit in creditsStuff)
+		for(i=>credit in creditsStuff)
 		{
 			var isSelectable:Bool = !unselectableCheck(i);
 			var optionText:Alphabet = new Alphabet(FlxG.width / 2, 300, credit[0], !isSelectable);
@@ -146,9 +151,9 @@ class CreditsState extends MusicBeatState
 			intendedColor = bg.color;
 			changeSelection(0, false);
 		}
-		_lastMouseX = FlxG.mouse.screenX;
-		_lastMouseY = FlxG.mouse.screenY;
-		super.create();
+		_lastMouseX=FlxG.mouse.screenX;
+		_lastMouseY=FlxG.mouse.screenY;
+		callStateScriptsPost();
 	}
 
 	var quitting:Bool = false;
@@ -156,15 +161,20 @@ class CreditsState extends MusicBeatState
 
 	function openCurrentLink():Void
 	{
-		if (curSelected < 0 || curSelected >= creditsStuff.length) return;
-		var url:String = creditsStuff[curSelected][3];
-		if (url != null && url.trim().length > 4)
+		if(curSelected<0 || curSelected>=creditsStuff.length) return;
+		var url:String=creditsStuff[curSelected][3];
+		if(url!=null && url.trim().length>4)
+		{
+			if(callScript('onOpenLink',[url,creditsStuff[curSelected]])==StateScript.Function_Stop) return;
 			CoolUtil.browserLoad(url.trim());
+		}
 	}
 
 	override function update(elapsed:Float)
 	{
-		if (FlxG.sound.music != null && FlxG.sound.music.volume < 0.7)
+		if(preUpdate(elapsed)) return;
+		if(_createStopped){super.update(elapsed); return;}
+		if(FlxG.sound.music!=null && FlxG.sound.music.volume<0.7)
 			FlxG.sound.music.volume = Math.min(0.7, FlxG.sound.music.volume + 0.5 * elapsed);
 
 		if (!quitting)
@@ -224,12 +234,12 @@ class CreditsState extends MusicBeatState
 			if (controls.ACCEPT)
 				openCurrentLink();
 
-			if (controls.BACK)
+			if(controls.BACK && callScript('onBack')!=StateScript.Function_Stop)
 			{
-				FlxG.mouse.visible = false;
+				FlxG.mouse.visible=false;
 				FlxG.sound.play(Paths.sound('cancelMenu'));
 				MusicBeatState.switchState(new MainMenuState());
-				quitting = true;
+				quitting=true;
 			}
 		}
 
@@ -306,7 +316,8 @@ class CreditsState extends MusicBeatState
 			linkText.text = 'ENTER / Click: ' + url.trim();
 			linkText.visible = true;
 		}
-		else linkText.visible = false;
+		else linkText.visible=false;
+		callScript('onChangeSelection',[curSelected,creditsStuff[curSelected]]);
 	}
 
 	#if MODS_ALLOWED

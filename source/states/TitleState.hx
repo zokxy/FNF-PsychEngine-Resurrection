@@ -56,46 +56,50 @@ class TitleState extends MusicBeatState
 	override public function create():Void
 	{
 		Paths.clearStoredMemory();
-		super.create();
 		Paths.clearUnusedMemory();
 
 		if(!initialized)
 		{
 			ClientPrefs.loadPrefs();
 			Language.reloadPhrases();
+			#if MODS_ALLOWED
+			Mods.pushGlobalMods();
+			Mods.loadTopMod();
+			#end
 			var introList=getIntroTextShit();
 			curWacky=introList.length>0 ? FlxG.random.getObject(introList) : ['friday night','funkin'];
+			if(FlxG.save.data!=null && FlxG.save.data.fullscreen)
+				FlxG.fullscreen=FlxG.save.data.fullscreen;
+			persistentUpdate=true;
+			persistentDraw=true;
 		}
 
-		if (!initialized)
-		{
-			if (FlxG.save.data != null && FlxG.save.data.fullscreen)
-				FlxG.fullscreen = FlxG.save.data.fullscreen;
-			persistentUpdate = true;
-			persistentDraw = true;
-		}
+		super.create();
+		if(_createStopped) return;
 
-		if (FlxG.save.data.weekCompleted != null)
-			StoryMenuState.weekCompleted = FlxG.save.data.weekCompleted;
+		if(FlxG.save.data.weekCompleted!=null)
+			StoryMenuState.weekCompleted=FlxG.save.data.weekCompleted;
 
-		FlxG.mouse.visible = false;
+		FlxG.mouse.visible=false;
 		#if FREEPLAY
 		MusicBeatState.switchState(new FreeplayState());
 		#elseif CHARTING
 		MusicBeatState.switchState(new ChartingState());
 		#else
-		if (FlxG.save.data.flashing == null && !FlashingState.leftState)
+		if(FlxG.save.data.flashing==null && !FlashingState.leftState)
 		{
-			FlxTransitionableState.skipNextTransIn = true;
-			FlxTransitionableState.skipNextTransOut = true;
+			FlxTransitionableState.skipNextTransIn=true;
+			FlxTransitionableState.skipNextTransOut=true;
 			MusicBeatState.switchState(new FlashingState());
 		}
 		else
 			startIntro();
 		#end
+		callStateScriptsPost();
 	}
 
 	var logoBl:FlxSprite;
+	var titleBg:FlxSprite;
 	var gfDance:FlxSprite;
 	var danceLeft:Bool = false;
 	var titleText:FlxSprite;
@@ -103,6 +107,7 @@ class TitleState extends MusicBeatState
 
 	function startIntro()
 	{
+		if(callScript('onStartIntro')==StateScript.Function_Stop) return;
 		persistentUpdate = true;
 		if (!initialized && FlxG.sound.music == null)
 			FlxG.sound.playMusic(Paths.music('freakyMenu'), 0);
@@ -187,6 +192,7 @@ class TitleState extends MusicBeatState
 			skipIntro();
 		else
 			initialized = true;
+		callScript('onStartIntroPost');
 	}
 
 	var characterImage:String = 'gfDanceTitle';
@@ -223,10 +229,10 @@ class TitleState extends MusicBeatState
 
 					if (titleJSON.backgroundSprite != null && titleJSON.backgroundSprite.trim().length > 0)
 					{
-						var bg:FlxSprite = new FlxSprite().loadGraphic(Paths.image(titleJSON.backgroundSprite));
-						bg.antialiasing = ClientPrefs.data.antialiasing;
-						bg.active = false;
-						add(bg);
+						titleBg = new FlxSprite().loadGraphic(Paths.image(titleJSON.backgroundSprite));
+						titleBg.antialiasing = ClientPrefs.data.antialiasing;
+						titleBg.active = false;
+						add(titleBg);
 					}
 				}
 				catch (e:haxe.Exception)
@@ -300,6 +306,8 @@ class TitleState extends MusicBeatState
 
 	override function update(elapsed:Float)
 	{
+		if(preUpdate(elapsed)) return;
+		if(_createStopped){super.update(elapsed); return;}
 		if (FlxG.sound.music != null)
 			Conductor.songPosition = FlxG.sound.music.time;
 
@@ -346,7 +354,7 @@ class TitleState extends MusicBeatState
 				titleText.alpha = FlxMath.lerp(titleTextAlphas[0], titleTextAlphas[1], timer);
 			}
 
-			if(pressedEnter)
+			if(pressedEnter && callScript('onConfirmTitle')!=StateScript.Function_Stop)
 			{
 				if(titleText!=null)
 				{
@@ -468,6 +476,7 @@ class TitleState extends MusicBeatState
 	override function beatHit()
 	{
 		super.beatHit();
+		if(_createStopped) return;
 
 		if (logoBl != null)
 			logoBl.animation.play('bump', true);
@@ -481,11 +490,13 @@ class TitleState extends MusicBeatState
 				gfDance.animation.play('idle', true);
 		}
 
-		if (!closedState)
+		if(!closedState)
 		{
 			sickBeats++;
-			switch (sickBeats)
+			if(callScript('onTitleBeat',[sickBeats])!=StateScript.Function_Stop)
 			{
+				switch(sickBeats)
+				{
 				case 1:
 					FlxG.sound.playMusic(Paths.music('freakyMenu'), 0);
 					FlxG.sound.music.fadeIn(4, 0, 0.7);
@@ -518,6 +529,7 @@ class TitleState extends MusicBeatState
 					addMoreText('Funkin');
 				case 17:
 					skipIntro();
+				}
 			}
 		}
 	}
@@ -528,6 +540,7 @@ class TitleState extends MusicBeatState
 	{
 		if (!skippedIntro)
 		{
+			if(callScript('onSkipIntro')==StateScript.Function_Stop) return;
 			deleteCoolText();
 			#if TITLE_SCREEN_EASTER_EGG
 			if (playJingle)

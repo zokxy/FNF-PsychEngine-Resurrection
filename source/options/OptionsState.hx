@@ -19,7 +19,9 @@ class OptionsState extends MusicBeatState
 	public static var menuBG:FlxSprite;
 	public static var onPlayState:Bool = false;
 
-	function openSelectedSubstate(label:String) {
+	function openSelectedSubstate(label:String)
+	{
+		if(callScript('onSelectOption',[label])==StateScript.Function_Stop) return;
 		switch(label)
 		{
 			case 'Note Colors':
@@ -39,16 +41,20 @@ class OptionsState extends MusicBeatState
 		}
 	}
 
+	var bg:FlxSprite;
 	var selectorLeft:Alphabet;
 	var selectorRight:Alphabet;
 
 	override function create()
 	{
+		super.create();
+		if(_createStopped) return;
+
 		#if DISCORD_ALLOWED
-		DiscordClient.changePresence("Options Menu", null);
+		DiscordClient.changePresence("Options Menu",null);
 		#end
 
-		var bg:FlxSprite = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
+		bg=new FlxSprite().loadGraphic(Paths.image('menuDesat'));
 		bg.antialiasing = ClientPrefs.data.antialiasing;
 		bg.color = 0xFFea71fd;
 		bg.updateHitbox();
@@ -76,7 +82,7 @@ class OptionsState extends MusicBeatState
 
 		changeSelection();
 
-		super.create();
+		callStateScriptsPost();
 	}
 
 	override function closeSubState()
@@ -88,15 +94,15 @@ class OptionsState extends MusicBeatState
 		#end
 	}
 
-	override function update(elapsed:Float) {
-		super.update(elapsed);
+	override function update(elapsed:Float)
+	{
+		if(preUpdate(elapsed)) return;
+		if(_createStopped){super.update(elapsed); return;}
 
-		if (controls.UI_UP_P)
-			changeSelection(-1);
-		if (controls.UI_DOWN_P)
-			changeSelection(1);
+		if(controls.UI_UP_P) changeSelection(-1);
+		if(controls.UI_DOWN_P) changeSelection(1);
 
-		if (controls.BACK)
+		if(controls.BACK && callScript('onBack')!=StateScript.Function_Stop)
 		{
 			FlxG.sound.play(Paths.sound('cancelMenu'));
 			if(onPlayState)
@@ -107,7 +113,9 @@ class OptionsState extends MusicBeatState
 			}
 			else MusicBeatState.switchState(new MainMenuState());
 		}
-		else if (controls.ACCEPT) openSelectedSubstate(options[curSelected]);
+		else if(controls.ACCEPT) openSelectedSubstate(options[curSelected]);
+
+		super.update(elapsed);
 	}
 	
 	function changeSelection(change:Int = 0)
@@ -128,6 +136,7 @@ class OptionsState extends MusicBeatState
 			}
 		}
 		FlxG.sound.play(Paths.sound('scrollMenu'));
+		callScript('onChangeSelection',[curSelected,options[curSelected]]);
 	}
 
 	override function destroy()
